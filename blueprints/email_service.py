@@ -13,7 +13,9 @@ Required .env variables:
 """
 
 import os
+import re
 import logging
+from urllib.parse import quote
 from datetime import datetime
 from html import escape
 
@@ -132,6 +134,17 @@ _INTAKE_DETAIL_ROWS = (
 )
 
 
+_PLAIN_EMAIL = re.compile(r"^[^@\s?&,;<>\"'()]+@[^@\s?&,;<>\"'()]+\.[^@\s?&,;<>\"'()]+$")
+
+
+def _plain_email(value) -> str:
+    """The address if it is one plain addr-spec (no ?cc=, extra recipients or
+    display name), else "". Used before a typed address becomes a mailto
+    link or a Reply-To."""
+    value = str(value or "").strip()
+    return value if len(value) <= 254 and _PLAIN_EMAIL.match(value) else ""
+
+
 def _intake_details(fields: dict) -> tuple:
     """(html, text) listing everything the person typed. Every value is
     escaped: it came from a stranger on the public form."""
@@ -144,8 +157,8 @@ def _intake_details(fields: dict) -> tuple:
         if key == "phone":
             digits = "".join(ch for ch in value if ch.isdigit() or ch == "+")
             shown = f'<a href="tel:{escape(digits)}">{shown}</a>' if digits else shown
-        elif key == "email" and "@" in value:
-            shown = f'<a href="mailto:{escape(value)}">{shown}</a>'
+        elif key == "email" and _plain_email(value):
+            shown = f'<a href="mailto:{escape(quote(value, safe="@"))}">{shown}</a>'
         rows_html.append(f"<tr><td style='padding:4px 12px 4px 0;color:#666;white-space:nowrap;"
                          f"vertical-align:top'>{escape(label)}</td><td style='padding:4px 0'>{shown}</td></tr>")
         rows_text.append(f"{label}: {value}")
@@ -412,7 +425,7 @@ def _send_intake_alert(name, email, case_type, urgent_dates, fields) -> None:
             "This intake has not created a client file; the full submission is also saved, "
             "encrypted, for when the portal is turned on.</p>"),
         text_body = f"New intake.\n{urgent_text}{details_text}\n\nReply to this email to answer them directly.",
-        reply_to  = email,
+        reply_to  = _plain_email(email),
     )
 
 

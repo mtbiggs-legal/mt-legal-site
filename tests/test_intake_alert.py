@@ -57,3 +57,12 @@ def test_intake_route_passes_the_fields(client, monkeypatch):
                                         "phone": "615-555-0101", "matter_description": "DUI"})
     assert seen["fields"]["phone"] == "615-555-0101" and seen["fields"]["matter_description"] == "DUI"
 
+
+
+@pytest.mark.parametrize("bad", ["dana@example.com?cc=x@evil.com", "a@b.com,c@d.com", "Dana <dana@example.com>",
+                                 "dana@example.com&body=hi", "no-at-sign", "a b@example.com"])
+def test_odd_addresses_get_no_link_or_reply_to(alerts, monkeypatch, bad):
+    monkeypatch.setattr(shared, "PUBLIC_SITE_ONLY", True)
+    _send({**FIELDS, "email": bad})
+    (a,) = alerts
+    assert a["reply_to"] == "" and "mailto:" not in a["html_body"]
