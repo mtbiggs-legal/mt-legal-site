@@ -226,6 +226,41 @@ Alt text: Portrait of Madison T. Biggs, Esq. with the words "The lawyer you meet
 
 ---
 
+## Veterans Day carousel (November 11)
+Files: `veterans-day/slide-1-thank-you.png`, `veterans-day/slide-2-by-the-numbers.png`, `veterans-day/slide-3-nashville-resources.png`
+
+> To every veteran who served, and to the families who served alongside them:
+> thank you.
+>
+> Some veterans come home to new battles, including in our courtrooms. Swipe
+> for what the numbers show, and for Nashville resources if you or someone you
+> love needs support, or wants to give back.
+>
+> In crisis? Dial 988, then press 1.
+>
+> #VeteransDay #ThankAVeteran #NashvilleVeterans #Nashville #MiddleTennessee
+>
+> General information, not legal advice.
+
+Alt text (slide 1): "To all who served, thank you," with a note of thanks to veterans and their families.
+Alt text (slide 2): "Behind every number, a veteran." An estimated 52,000 veterans were in state prisons in 2023; 1 in 3 veterans report having been arrested at least once, vs. fewer than 1 in 5 non-veterans; 74% of male veterans in state prison had an honorable or general discharge.
+Alt text (slide 3): Nashville resources: the Veterans Crisis Line (988, press 1), Operation Stand Down Tennessee, and the Davidson County Veterans Treatment Court, plus ways to donate or volunteer.
+
+Sources for slide 2 (keep on hand if anyone asks): the 52,000 figure is an
+NYU estimate for state prisons in 2023, cited by the Council on Criminal
+Justice's Veterans Justice Commission in *From Confinement to Community*
+(2024). It leaves out federal prisons and jails, and the researchers believe
+it is an undercount, so don't compare it with BJS's 2016 count of 107,400 in
+state and federal prisons as if it were a decline. The "1 in 3" arrest figure
+is from the same Commission's *From Service Through Reentry* (2022). The 74%
+discharge figure is from Bureau of Justice Statistics, *Veterans in Prison:
+Survey of Prison Inmates, 2016* (NCJ 252646, 2021), self-reported and
+covering male prisoners only. There is no national data on mental health or
+PTSD among incarcerated veterans newer than BJS's 2011–12 survey, so the
+slide leaves those out.
+
+---
+
 ## Stories and Reels ideas
 
 - **"Ask Madison" sticker** each week: answer one question on camera in under 60 seconds.
