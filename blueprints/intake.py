@@ -55,6 +55,7 @@ def intake_submit():
             case_type=fields["case_type"],
             assigned_attorney=entry["assigned_attorney"],
             urgent_dates=entry["urgent_dates"],
+            fields=fields,
         )
     except Exception:
         current_app.logger.exception("Intake acknowledgement email failed")

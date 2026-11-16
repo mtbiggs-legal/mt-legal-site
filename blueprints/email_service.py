@@ -65,7 +65,7 @@ PRACTICE_BLURB = {
 # ── Core send helper ──────────────────────────────────────────────────────────
 
 def _send(to_email: str, to_name: str, subject: str, html_body: str, text_body: str,
-          cc_firm: bool = False) -> bool:
+          cc_firm: bool = False, reply_to: str = "") -> bool:
     """Send one email via SendGrid. Returns True on success, False on failure.
     If cc_firm=True, also sends a notification copy to FIRM_EMAIL.
     """
@@ -95,6 +95,10 @@ def _send(to_email: str, to_name: str, subject: str, html_body: str, text_body: 
             html_content       = Content("text/html",  html_body),
         )
 
+        if reply_to and "@" in reply_to:
+            from sendgrid.helpers.mail import ReplyTo
+            message.reply_to = ReplyTo(reply_to)
+
         # BCC the firm on every outgoing email so nothing gets missed
         if cc_firm and firm_email and firm_email != to_email:
             message.add_bcc(Email(firm_email, from_name))
@@ -112,11 +116,47 @@ def _send(to_email: str, to_name: str, subject: str, html_body: str, text_body: 
         return False
 
 
-def _send_firm_alert(subject: str, html_body: str, text_body: str) -> None:
+def _send_firm_alert(subject: str, html_body: str, text_body: str, reply_to: str = "") -> None:
     """Send a standalone alert directly to the firm inbox (no client CC)."""
     firm_email = _firm_email()
     if firm_email:
-        _send(firm_email, _from_name(), subject, html_body, text_body, cc_firm=False)
+        _send(firm_email, _from_name(), subject, html_body, text_body, cc_firm=False, reply_to=reply_to)
+
+
+# What the firm alert lists while the portal is off, in this order.
+_INTAKE_DETAIL_ROWS = (
+    ("full_name", "Name"), ("phone", "Phone"), ("email", "Email"), ("case_type", "Case type"),
+    ("court_date_1", "Court date"), ("arrest_date", "Arrest date"), ("court_name", "Court"),
+    ("county", "County"), ("case_no", "Case no."), ("opposing_party", "Opposing party"),
+    ("dob", "Date of birth"), ("referral_source", "Referral source"),
+)
+
+
+def _intake_details(fields: dict) -> tuple:
+    """(html, text) listing everything the person typed. Every value is
+    escaped: it came from a stranger on the public form."""
+    rows_html, rows_text = [], []
+    for key, label in _INTAKE_DETAIL_ROWS:
+        value = str(fields.get(key) or "").strip()
+        if not value:
+            continue
+        shown = escape(value)
+        if key == "phone":
+            digits = "".join(ch for ch in value if ch.isdigit() or ch == "+")
+            shown = f'<a href="tel:{escape(digits)}">{shown}</a>' if digits else shown
+        elif key == "email" and "@" in value:
+            shown = f'<a href="mailto:{escape(value)}">{shown}</a>'
+        rows_html.append(f"<tr><td style='padding:4px 12px 4px 0;color:#666;white-space:nowrap;"
+                         f"vertical-align:top'>{escape(label)}</td><td style='padding:4px 0'>{shown}</td></tr>")
+        rows_text.append(f"{label}: {value}")
+    story = str(fields.get("matter_description") or "").strip()
+    html = ("<table style='border-collapse:collapse;font-size:14px;margin:8px 0 16px'>"
+            + "".join(rows_html) + "</table>"
+            + "<p style='margin:0 0 4px;color:#666'>What they wrote:</p>"
+            + "<div style='white-space:pre-wrap;background:#f6f7fb;border-left:3px solid #c9a961;"
+              f"padding:10px 14px;font-size:14px'>{escape(story) or '(nothing)'}</div>")
+    text = "\n".join(rows_text) + "\n\nWhat they wrote:\n" + (story or "(nothing)")
+    return html, text
 
 
 # ── Email template ─────────────────────────────────────────────────────────────
@@ -293,7 +333,7 @@ def _urgent_blocks(urgent_dates: list):
 
 
 def send_intake_email(name: str, email: str, case_type: str, assigned_attorney: str,
-                      urgent_dates: list, **_ignored) -> bool:
+                      urgent_dates: list, fields: dict | None = None, **_ignored) -> bool:
     """Acknowledge a submitted intake form. It contains no account details:
     the attorney reviews the intake first and, if the firm takes the matter,
     the client gets a separate invitation to the portal."""
@@ -336,19 +376,44 @@ def send_intake_email(name: str, email: str, case_type: str, assigned_attorney: 
         text_body = text_body,
     )
 
-    # Firm-side alert: only enough to know to open the portal. The details
-    # stay in the encrypted queue rather than in a mailbox.
+    _send_intake_alert(name, email, case_type, urgent_dates, fields or {})
+    return ok
+
+
+def _send_intake_alert(name, email, case_type, urgent_dates, fields) -> None:
+    """The firm's new-intake alert. Once the portal is live it says only
+    enough to know to open Incoming Leads, so the details stay in the
+    encrypted queue. While the portal is off (PUBLIC_SITE_ONLY) there is no
+    other way to read an intake, so the alert carries everything the person
+    typed, and Reply goes to them."""
+    import shared
     urgent_firm = ("<p style='color:#c62828;font-weight:bold;'>&#9888; Urgent dates: review today</p>"
                    if urgent_dates else "")
+    urgent_text = "URGENT: a court or arrest date is within 30 days.\n\n" if urgent_dates else ""
+    subject = f"[NEW INTAKE] {case_type}" + (" (URGENT)" if urgent_dates else "")
+    if not shared.PUBLIC_SITE_ONLY:
+        _send_firm_alert(
+            subject   = subject,
+            html_body = _html_wrapper(
+                f"<p class='greeting'>&#128276; New intake waiting for review</p>{urgent_firm}"
+                f"<p>Case type: {escape(case_type)}</p>"
+                "<p>Open Incoming Leads in the attorney portal to review and approve it.</p>"),
+            text_body = f"New intake waiting for review ({case_type}). Open Incoming Leads in the portal.",
+        )
+        return
+    details_html, details_text = _intake_details({**fields, "full_name": name, "email": email,
+                                                  "case_type": case_type})
+    who = " ".join(str(name or "").split())[:80]
     _send_firm_alert(
-        subject   = f"[NEW INTAKE] {case_type}" + (" (URGENT)" if urgent_dates else ""),
+        subject   = subject + (f" — {who}" if who else ""),
         html_body = _html_wrapper(
-            f"<p class='greeting'>&#128276; New intake waiting for review</p>{urgent_firm}"
-            f"<p>Case type: {escape(case_type)}</p>"
-            "<p>Open Incoming Leads in the attorney portal to review and approve it.</p>"),
-        text_body = f"New intake waiting for review ({case_type}). Open Incoming Leads in the portal.",
+            f"<p class='greeting'>&#128276; New intake</p>{urgent_firm}{details_html}"
+            "<p style='color:#666;font-size:13px'>Reply to this email to answer them directly. "
+            "This intake has not created a client file; the full submission is also saved, "
+            "encrypted, for when the portal is turned on.</p>"),
+        text_body = f"New intake.\n{urgent_text}{details_text}\n\nReply to this email to answer them directly.",
+        reply_to  = email,
     )
-    return ok
 
 
 # ── Portal invitation email ────────────────────────────────────────────────────
