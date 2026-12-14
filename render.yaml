@@ -61,3 +61,7 @@ services:
       #   value: claude-sonnet-5-5
       - key: CAL_BOOKING_URL
         sync: false
+      - key: GOOGLE_CLIENT_ID         # portal Google Calendar sign-in (docs/DEPLOY.md)
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

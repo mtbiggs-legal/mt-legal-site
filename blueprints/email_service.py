@@ -455,6 +455,30 @@ def send_invite_email(name: str, email: str, username: str, link: str) -> bool:
     return _send(email, name, "Your MT Legal client portal", _html_wrapper(content_html), text)
 
 
+def send_password_reset_email(name: str, email: str, username: str, link: str) -> bool:
+    """A client asked to reset their password: the link (one hour, single use)
+    and their username, since usernames are generated and easy to forget."""
+    if not email:
+        return False
+    first = name.strip().split()[0] if name.strip() else "there"
+    content_html = f"""
+      <p class="greeting">Hi {escape(first)},</p>
+      <p>We received a request to reset the password for your MT Legal client portal.
+         Use the button below to choose a new one. The link works once and expires in one hour.</p>
+      <div class="cta"><a href="{escape(link)}">Choose a New Password &rarr;</a></div>
+      <div class="detail-box">
+        <p><span class="label">Your username:</span> {escape(username)}</p>
+      </div>
+      <p style="font-size:13px;color:#888;">If you didn't ask for this, you can ignore this email:
+         your password stays the same. If it keeps happening, call us at {escape(_firm_phone())}.</p>
+    """
+    text = (f"Hi {first},\n\nWe received a request to reset your MT Legal client portal password. "
+            f"Choose a new one here (works once, expires in one hour):\n{link}\n\n"
+            f"Your username: {username}\n\nDidn't ask for this? Ignore this email; your password "
+            f"stays the same. Questions: {_firm_phone()}.\n")
+    return _send(email, name, "Reset your MT Legal portal password", _html_wrapper(content_html), text)
+
+
 def send_statement_email(name: str, email: str, statement_number: int,
                          amount: float, billed_through: str) -> str:
     """Notify a client that a billing statement was issued.

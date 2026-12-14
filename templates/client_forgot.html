@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Reset Your Password — {{ firm_name }}{% endblock %}
+{% block styles %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="card auth-card">
+    <h2 class="auth-title">Reset Your Password</h2>
+    {% if sent %}
+      <p class="auth-lead">{{ message }}</p>
+      <p class="auth-note">Nothing arrived? Check your spam folder, or call the office.</p>
+      <a href="{{ url_for('auth.client_login') }}" class="portal-back-link">← Back to sign in</a>
+    {% else %}
+      <p class="auth-lead">Enter the email address the office has on file for you. We'll email
+        you a link to choose a new password, along with your username.</p>
+      {% if error %}
+      <div class="alert alert-urgent auth-alert"><span class="alert-icon">⚠</span><div>{{ error }}</div></div>
+      {% endif %}
+      <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-group auth-field">
+          <label for="email">Email address</label>
+          <input type="email" id="email" name="email" required autocomplete="email" maxlength="254" />
+        </div>
+        <button type="submit" class="btn btn-primary auth-submit">Email Me a Reset Link →</button>
+      </form>
+      <a href="{{ url_for('auth.client_login') }}" class="portal-back-link">← Back to sign in</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

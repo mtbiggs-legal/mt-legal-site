@@ -1,6 +1,7 @@
 """services/gcal.py — Google Calendar and Drive."""
 
 import html
+import json
 from datetime import datetime, timedelta, timezone
 
 import shared
@@ -20,6 +21,45 @@ except ImportError:
 
 # ── Google Calendar / Drive helpers ───────────────────────────────────────────
 
+# The token holds a refresh token for the firm's calendar and Drive, so it is
+# stored encrypted with the data key. A plain token from before is still read
+# and is encrypted the next time it is saved.
+
+def save_token(token_json: str) -> None:
+    from services import storage
+    shared.TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    storage._atomic_write(shared.TOKEN_FILE, storage.encrypt_bytes(token_json.encode("utf-8")))
+
+
+def load_token_info():
+    """The stored token as a dict, or None."""
+    from services import storage
+    if not shared.TOKEN_FILE.exists():
+        return None
+    raw = shared.TOKEN_FILE.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+        if text.lstrip().startswith("{"):
+            return json.loads(text)                       # plain token from before
+    except (UnicodeDecodeError, ValueError):
+        pass
+    try:
+        return json.loads(storage.decrypt_bytes(raw).decode("utf-8"))
+    except Exception:
+        return None
+
+
+def oauth_client_config():
+    """The OAuth client for the authorize flow: the web client from the
+    environment, else credentials.json (local machine only), else None."""
+    if shared.GOOGLE_CLIENT_ID and shared.GOOGLE_CLIENT_SECRET:
+        return {"web": {"client_id": shared.GOOGLE_CLIENT_ID,
+                        "client_secret": shared.GOOGLE_CLIENT_SECRET,
+                        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                        "token_uri": "https://oauth2.googleapis.com/token"}}
+    return None
+
+
 def _google_credentials(not_authorized_message: str):
     """Load stored Google credentials, refreshing them if they have expired.
 
@@ -28,14 +68,12 @@ def _google_credentials(not_authorized_message: str):
     """
     if not GOOGLE_LIBS:
         raise ValueError("Google libraries not installed. Run: pip install -r requirements.txt")
-    creds = None
-    if shared.TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(str(shared.TOKEN_FILE), shared.CALENDAR_SCOPES)
+    info = load_token_info()
+    creds = Credentials.from_authorized_user_info(info, shared.CALENDAR_SCOPES) if info else None
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(GoogleRequest())
-            with open(shared.TOKEN_FILE, "w") as f:
-                f.write(creds.to_json())
+            save_token(creds.to_json())
         else:
             raise ValueError(not_authorized_message)
     return creds
@@ -186,6 +224,41 @@ def _gcal_all_day_body(summary: str, description: str, date_str: str):
     return {"summary": summary, "description": description,
             "start": {"date": date_str},
             "end":   {"date": (day + timedelta(days=1)).isoformat()}}
+
+
+COURT_TZ = "America/Chicago"
+
+
+def _court_event_body(summary: str, description: str, date_str: str, time_str):
+    """Timed (one hour, Central) when the setting has a time, else all day."""
+    if not time_str:
+        return _gcal_all_day_body(summary, description, date_str)
+    start = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
+    end = start + timedelta(hours=1)
+    return {"summary": summary, "description": description,
+            "start": {"dateTime": start.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ},
+            "end":   {"dateTime": end.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ}}
+
+
+def gcal_court_event(event_id, summary: str, description: str, date_str: str, time_str=None):
+    """Create or move a client's court-date event. Returns (outcome, event_id)
+    with outcome "ok", "not_connected" or "error"."""
+    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists():
+        return "not_connected", event_id
+    body = _court_event_body(summary, description, date_str, time_str)
+    try:
+        events = get_calendar_service().events()
+        if event_id:
+            try:
+                events.update(calendarId="primary", eventId=event_id, body=body).execute()
+                return "ok", event_id
+            except Exception as exc:
+                if _gcal_status(exc) not in (404, 410):
+                    return "error", event_id
+        created = events.insert(calendarId="primary", body=body).execute()
+        return "ok", created.get("id")
+    except Exception:
+        return "error", event_id
 
 
 def gcal_create_all_day(summary: str, description: str, date_str: str):

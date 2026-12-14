@@ -50,6 +50,10 @@ function renderDocList(files) {
           ? _el("button", {type: "button", className: "doc-btn", title: "Read dates",
                            onclick: () => openSchedReview(name)}, "📅 Read dates")
           : null,
+        window.courtSettingReadable && courtSettingReadable(name, _docCategory)
+          ? _el("button", {type: "button", className: "doc-btn", title: "Read the next court date from this notice, docket or screenshot",
+                           onclick: () => openCourtSetting(name)}, "⚖ Court date")
+          : null,
         window.esignSignable && esignSignable(name) && _docCategory !== "Signed Documents"
           ? _el("button", {type: "button", className: "doc-btn", title: "Send for e-signature",
                            onclick: () => openEsign(name)}, "✍ Sign")

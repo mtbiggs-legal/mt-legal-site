@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Set Up Your Portal — {{ firm_name }}{% endblock %}
+{% block title %}{{ "Reset Your Password" if reset else "Set Up Your Portal" }} — {{ firm_name }}{% endblock %}
 {% block styles %}<meta name="robots" content="noindex">{% endblock %}
 
 {% block content %}
@@ -7,12 +7,17 @@
   <div class="card auth-card">
     {% if invalid %}
       <h2 class="auth-title">This link has expired</h2>
+      {% if reset %}
+      <p class="auth-lead">Password reset links work once and expire after one hour.
+        <a href="{{ url_for('auth.client_forgot') }}">Request a new link</a>.</p>
+      {% else %}
       <p class="auth-lead">Invitation links work once and expire after 7 days.
         Please contact the office and we'll send you a new one.</p>
+      {% endif %}
     {% else %}
-      <h2 class="auth-title">Set Up Your Client Portal</h2>
+      <h2 class="auth-title">{{ "Choose a New Password" if reset else "Set Up Your Client Portal" }}</h2>
       <p class="auth-lead">Your username is <strong>{{ username }}</strong>.
-        Choose a password to finish.</p>
+        {{ "Choose a new password to sign in." if reset else "Choose a password to finish." }}</p>
 
       {% if error %}
       <div class="alert alert-urgent auth-alert"><span class="alert-icon">⚠</span><div>{{ error }}</div></div>

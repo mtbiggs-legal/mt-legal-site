@@ -9,6 +9,7 @@ const ENG_FIELDS = {
   hourly:         ["matter", "hourly_rate", "retainer"],
   evergreen:      ["matter", "scope", "hourly_rate", "retainer"],
   limited:        ["matter", "scope", "hourly_rate", "retainer", "flat_full"],
+  contingency:    ["matter", "pct_pre_suit", "pct_suit", "pct_appeal"],
   non_engagement: ["matter"],
 };
 const ENG_LABELS = {
@@ -22,6 +23,9 @@ const ENG_LABELS = {
   scope: ["Scope / tasks", "e.g. reviewing and negotiating the lease"],
   hourly_rate: ["Hourly rate ($)", "e.g. 350"],
   retainer: ["Retainer ($)", "e.g. 2500"],
+  pct_pre_suit: ["Before suit is filed (%)", "e.g. 33.33 for one-third"],
+  pct_suit: ["After suit is filed (%)", "e.g. 40"],
+  pct_appeal: ["After an appeal is filed (%, optional)", "Blank: appeals not covered"],
 };
 const ENG_WIDE = new Set(["second_due", "included", "matter", "scope"]);
 

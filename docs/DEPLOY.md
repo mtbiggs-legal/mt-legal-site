@@ -211,7 +211,16 @@ separate apps with separate cookies, from this one service and disk.
    you to set up an authenticator app; do that straight away and store the
    recovery codes. A lost phone is reset with `scripts\reset_attorney_2fa.py`.
 4. Point the Stripe, Coinbase and Dropbox Sign webhooks at the portal host
-   (`https://<portal host>/webhooks/...`), and configure Google Calendar.
+   (`https://<portal host>/webhooks/...`).
+5. Google Calendar and Drive: in Google Cloud Console (APIs & Services →
+   Credentials), create an OAuth client of type **Web application** with the
+   authorized redirect URI `https://<portal host>/calendar/oauth2callback`
+   (add `http://127.0.0.1:5000/calendar/oauth2callback` too to use it
+   locally). Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Render, then
+   click **Authorize Google Calendar** on the portal Dashboard and sign in with
+   the firm's Google account. The token is stored encrypted on the disk.
+   While the OAuth consent screen is in "Testing" Google expires the token
+   after 7 days, so publish the app (internal, if it is a Workspace account).
 
 Clients never register themselves: an intake waits under Incoming Leads until
 you approve it, which emails the client a single-use link to set a password.

@@ -1,5 +1,8 @@
 """blueprints/auth.py — attorney login (password + authenticator code), client
-login, logout, and portal invitations."""
+login, logout, portal invitations, and client password reset."""
+
+import logging
+import threading
 
 from flask import Blueprint, render_template, request, redirect, url_for, session
 
@@ -8,15 +11,16 @@ from shared import ATTORNEYS, portal_public
 from services import audit, two_factor
 from services.accounts import (
     acceptable_password, check_password, check_invite, hash_password, redeem_invite,
-    MIN_PASSWORD_LENGTH,
+    MIN_PASSWORD_LENGTH, check_reset, clients_with_email, issue_reset, redeem_reset, reset_url,
 )
 from services.storage import load_client, _log_activity
 from services.security import (
-    begin_login_attempt, clear_login_failures, lockout_message, reset_session,
+    begin_login_attempt, clear_login_failures, lockout_message, rate_limited, reset_session,
     start_login_session, _now,
 )
 
 auth_bp = Blueprint("auth", __name__)
+log = logging.getLogger(__name__)
 
 _DUMMY_HASH = None
 # How long the password step stays good while the attorney finds their phone.
@@ -201,4 +205,82 @@ def accept_invite(token):
             start_login_session("client", username)
             return redirect(url_for("portal_client.client_portal"))
     return render_template("accept_invite.html", invalid=False, error=error,
+                           username=client["username"])
+
+
+# ── Client password reset ─────────────────────────────────────────────────────
+# The client gives the email on file. Whatever happens, the page says the same
+# thing, and the lookup and email run after the response in a thread, so
+# neither the wording nor the timing tells anyone whether an email is on file.
+
+RESET_SENT = ("If that email address is on file, we've sent a link to reset your password "
+              "and a reminder of your username. The link expires in one hour.")
+
+
+def _send_reset_links(email: str) -> None:
+    from blueprints.email_service import send_password_reset_email
+    try:
+        for c in clients_with_email(email):
+            token = issue_reset(c["username"])
+            if not token:
+                continue                         # one was sent in the last few minutes
+            sent = send_password_reset_email(c.get("client_name") or "", c["email"].strip(),
+                                             c["username"], reset_url(token))
+            _log_activity(c["username"], "password_reset_requested",
+                          "Password reset link emailed." if sent else "Password reset link could not be emailed.")
+            audit.record("password_reset_requested", client=c["username"], actor="", role="",
+                         ip="", detail="emailed" if sent else "email failed")
+    except Exception:
+        log.exception("Password reset email failed")
+
+
+def _dispatch(fn, *args) -> None:
+    """Run after the response (tests replace this to run inline)."""
+    threading.Thread(target=fn, args=args, daemon=True).start()
+
+
+@auth_bp.route("/client-login/forgot", methods=["GET", "POST"])
+@portal_public
+def client_forgot():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()[:254]
+        ip = request.remote_addr or ""
+        # Per IP only: a per-address limit would let anyone block a client's
+        # own reset. Each account gets at most one email per five minutes
+        # (accounts.RESET_COOLDOWN), so an address can't be flooded either.
+        if rate_limited("password_reset", ip, 5, 3600):
+            return render_template("client_forgot.html", sent=False,
+                                   error="Too many requests. Please try again later or call the office."), 429
+        if "@" in email:
+            _dispatch(_send_reset_links, email)
+        return render_template("client_forgot.html", sent=True, message=RESET_SENT)
+    return render_template("client_forgot.html", sent=False)
+
+
+@auth_bp.route("/client-portal/reset/<token>", methods=["GET", "POST"])
+@portal_public
+def client_reset(token):
+    client = check_reset(token)
+    if not client:
+        return render_template("accept_invite.html", invalid=True, reset=True), 404
+    error = None
+    if request.method == "POST":
+        new_pw  = request.form.get("new_password", "")
+        confirm = request.form.get("confirm_password", "")
+        if not acceptable_password(new_pw, client["username"]):
+            error = (f"Choose a password of at least {MIN_PASSWORD_LENGTH} characters "
+                     "that isn't a common one or your username.")
+        elif new_pw != confirm:
+            error = "Passwords do not match."
+        else:
+            username = redeem_reset(token, new_pw)
+            if not username:
+                return render_template("accept_invite.html", invalid=True, reset=True), 404
+            _log_activity(username, "password_changed", "Client reset their portal password.")
+            audit.record("password_changed", client=username, actor=username, role="client",
+                         detail="reset link")
+            clear_login_failures("client", username, request.remote_addr or "")
+            start_login_session("client", username)
+            return redirect(url_for("portal_client.client_portal"))
+    return render_template("accept_invite.html", invalid=False, reset=True, error=error,
                            username=client["username"])

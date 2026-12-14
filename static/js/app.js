@@ -372,14 +372,13 @@ function loadCalendarStatus() {
       } else {
         var msg = {
           "libraries_missing":  "Google packages not installed. Run <code>pip install -r requirements.txt</code> then restart the app.",
-          "no_credentials_file":"<code>credentials.json</code> not found. See <strong>GOOGLE_CALENDAR_SETUP.md</strong> in the app folder for how to create it.",
-          "not_authorized":     "credentials.json found but not yet authorized.",
+          "no_credentials_file":"Google isn't set up yet: add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> (see <strong>docs/DEPLOY.md</strong>), or <code>credentials.json</code> on this computer.",
+          "not_authorized":     "Not yet authorized.",
           "token_invalid":      "Authorization expired.",
         }[res.reason] || "Not connected.";
         card.innerHTML = '<div style="font-family:Arial,sans-serif;font-size:.92rem">' +
           '<p style="color:var(--gray-4);margin-bottom:1rem">' + msg + '</p>' +
           '<a href="/calendar/authorize" class="btn btn-calendar" style="text-decoration:none">Authorize Google Calendar →</a>' +
-          '<p style="margin-top:.85rem;font-size:.8rem;color:var(--gray-3)">See <strong>GOOGLE_CALENDAR_SETUP.md</strong> in the app folder for step-by-step instructions.</p>' +
           '</div>';
       }
     })

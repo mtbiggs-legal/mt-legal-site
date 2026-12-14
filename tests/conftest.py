@@ -153,6 +153,11 @@ def patch_dirs(tmp_path, monkeypatch, sent_statement_emails):
     # Email reviewer: results and the Gmail token live in tmp_path, never real.
     monkeypatch.setattr(shared, "EMAIL_REVIEW_DIR", tmp_path / "email-review", raising=False)
     monkeypatch.setattr(shared, "GMAIL_TOKEN_FILE", tmp_path / "gmail-token.json", raising=False)
+    # Google Calendar: the token and the OAuth client never come from the real setup.
+    monkeypatch.setattr(shared, "TOKEN_FILE", tmp_path / "calendar-token.json", raising=False)
+    monkeypatch.setattr(shared, "CREDENTIALS_FILE", tmp_path / "credentials.json", raising=False)
+    monkeypatch.setattr(shared, "GOOGLE_CLIENT_ID", "", raising=False)
+    monkeypatch.setattr(shared, "GOOGLE_CLIENT_SECRET", "", raising=False)
     # Billing: treat the opening-statement migration as done, send notices
     # inline, and never call SendGrid. Tests that need otherwise override these.
     (settings_dir / "migrations.json").write_text('{"opening_statements": "test"}')

@@ -31,7 +31,10 @@ function renderOverviewStats(c) {
   document.getElementById("ov-name").textContent      = c.client_name || c.username;
   document.getElementById("ov-case-type").textContent = c.case_type   || "";
   document.getElementById("ov-hours").textContent     = c.hours_billed || 0;
-  document.getElementById("ov-court").textContent     = c.next_court_date    || "TBD";
+  const cs = c.next_court_setting || {};
+  document.getElementById("ov-court").textContent     = !c.next_court_date ? "TBD"
+    : c.next_court_date + (cs.date === c.next_court_date
+        ? [cs.time, cs.setting_type, cs.courtroom].filter(Boolean).map(x => " · " + x).join("") : "");
   document.getElementById("ov-lastcomm").textContent  = c.last_communication || "—";
   document.getElementById("ov-meeting").textContent   = c.next_meeting       || "None scheduled";
   document.getElementById("ov-legal-issue").textContent = c.legal_issue_summary || c.legal_issue || "No summary entered yet.";

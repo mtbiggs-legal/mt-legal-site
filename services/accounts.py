@@ -202,9 +202,102 @@ def invite_url(token: str) -> str:
     return f"{base}/client-portal/invite/{token}"
 
 
+# ── Password reset ────────────────────────────────────────────────────────────
+# "Forgot password" emails a link like an invitation's, but it lasts an hour.
+# Only a SHA-256 of the secret is stored, it works once, and setting the
+# password ends every other session. A new request replaces the old link.
+
+RESET_TTL = timedelta(hours=1)
+RESET_COOLDOWN = timedelta(minutes=5)       # per account: no flood of emails
+
+
+def clients_with_email(email: str) -> list:
+    """Active client accounts whose email on file is `email` (case-insensitive)."""
+    from services.storage import all_clients
+    want = (email or "").strip().lower()
+    if "@" not in want:
+        return []
+    return [c for c in all_clients()
+            if str(c.get("email") or "").strip().lower() == want and not c.get("archived")]
+
+
+def issue_reset(username: str):
+    """A fresh reset token for `username`, or None if the account doesn't exist
+    or one was issued within RESET_COOLDOWN."""
+    from services.storage import update_client_atomic
+    secret = secrets.token_urlsafe(32)
+    now = datetime.now()
+    out = {}
+
+    def _set(c):
+        old = c.get("password_reset") or {}
+        try:
+            issued = datetime.strptime(old.get("issued", ""), "%Y-%m-%dT%H:%M:%S")
+            if now - issued < RESET_COOLDOWN:
+                return
+        except ValueError:
+            pass
+        c["password_reset"] = {"digest": _invite_digest(secret),
+                               "issued": now.strftime("%Y-%m-%dT%H:%M:%S"),
+                               "expires": (now + RESET_TTL).strftime("%Y-%m-%dT%H:%M:%S")}
+        out["ok"] = True
+    if not update_client_atomic(username, _set) or not out:
+        return None
+    return f"{username}.{secret}"
+
+
+def check_reset(token: str):
+    """The client a valid, unexpired reset token belongs to, else None."""
+    username, secret = _split_invite(token)
+    if not username:
+        return None
+    client = load_client(username)
+    rst = (client or {}).get("password_reset") or {}
+    if not rst.get("digest") or not hmac.compare_digest(rst["digest"], _invite_digest(secret)):
+        return None
+    try:
+        if datetime.strptime(rst.get("expires", ""), "%Y-%m-%dT%H:%M:%S") < datetime.now():
+            return None
+    except ValueError:
+        return None
+    if client.get("archived"):
+        return None
+    return client
+
+
+def redeem_reset(token: str, new_password: str):
+    """Set the new password and use up the link. Returns the username or None."""
+    from services.storage import update_client_atomic
+    if not check_reset(token):
+        return None
+    username, secret = _split_invite(token)
+    hashed = hash_password(new_password)
+    used = {}
+
+    def _apply(c):
+        rst = c.get("password_reset") or {}
+        if not rst.get("digest") or not hmac.compare_digest(rst["digest"], _invite_digest(secret)):
+            return
+        c["password"] = hashed
+        c["must_change_password"] = False
+        c["password_reset"] = None
+        c["invite"] = None                    # an old invitation can't set it again
+        used["ok"] = True
+    update_client_atomic(username, _apply)
+    if not used.get("ok"):
+        return None
+    from services.security import bump_session_version
+    bump_session_version("client", username)
+    return username
+
+
+def reset_url(token: str) -> str:
+    return f"{shared.portal_base()}/client-portal/reset/{token}"
+
+
 # ── Attorney access control & access log ──────────────────────────────────────
 
-_PRIVATE_CLIENT_FIELDS = frozenset({"password", "must_change_password", "invite",
+_PRIVATE_CLIENT_FIELDS = frozenset({"password", "must_change_password", "invite", "password_reset",
                                     "session_version", "client_folder",
                                     "access_log", "conflict_checks"})
 

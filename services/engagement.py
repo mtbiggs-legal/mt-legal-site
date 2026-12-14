@@ -8,6 +8,7 @@ the blank templates in business/engagement-letters all print the same text:
 - hourly          hourly with a retainer held in trust
 - evergreen       ongoing advisory work with an evergreen retainer
 - limited         limited scope (RPC 1.2(c)), hourly or flat
+- contingency     contingency fee (personal injury), per RPC 1.5(c)
 - non_engagement  declining the matter
 
 A letter is drafted automatically when a client file is opened (create-client
@@ -33,11 +34,15 @@ KINDS = {
     "hourly":         "Standard Engagement Letter (Hourly)",
     "evergreen":      "Evergreen Advisory Engagement Letter",
     "limited":        "Limited-Scope Engagement Letter",
+    "contingency":    "Contingency Fee Engagement Letter (Personal Injury)",
     "non_engagement": "Non-Engagement Letter",
 }
 # Fee terms a letter can carry. Amounts are dollars ("3000", "$3,000.00").
 AMOUNT_TERMS = ("flat_full", "flat_split_total", "flat_first", "flat_second", "hourly_rate", "retainer")
 TEXT_TERMS = ("matter", "second_due", "included", "scope")
+# Contingency percentages of the gross recovery, by stage.
+PERCENT_TERMS = ("pct_pre_suit", "pct_suit", "pct_appeal")
+MAX_PERCENT = 50
 MAX_TEXT = 600
 MAX_AMOUNT = 1_000_000
 
@@ -70,6 +75,14 @@ def clean_terms(raw) -> dict:
         if not re.fullmatch(r"\d{1,7}(\.\d{1,2})?", s) or not 0 < float(s) <= MAX_AMOUNT:
             raise LetterError(f"{k.replace('_', ' ')} must be a dollar amount.")
         out[k] = s
+    for k in PERCENT_TERMS:
+        s = str(raw.get(k) or "").strip().replace("%", "").replace("⅓", ".33").strip()
+        if not s:
+            continue
+        if not re.fullmatch(r"\d{1,2}(\.\d{1,2})?", s) or not 0 < float(s) <= MAX_PERCENT:
+            raise LetterError(f"{k.replace('pct_', '').replace('_', ' ')} percentage must be a number "
+                              f"from 1 to {MAX_PERCENT}.")
+        out[k] = s
     for k in TEXT_TERMS:
         s = " ".join(str(raw.get(k) or "").split())[:MAX_TEXT]
         if s:
@@ -77,8 +90,24 @@ def clean_terms(raw) -> dict:
     return out
 
 
+def percent(value) -> str:
+    """'33.33' -> '33⅓%'; '40' -> '40%'; blank -> the blank line."""
+    s = str(value or "").strip()
+    if not s:
+        return BLANK + "%"
+    n = float(s)
+    if abs(n - 100 / 3) < 0.01:
+        return "33⅓%"
+    return f"{n:g}%"
+
+
 def default_kind(client: dict) -> str:
-    return "flat_fee" if str(client.get("case_type") or "").startswith("Criminal") else "hourly"
+    case_type = str(client.get("case_type") or "")
+    if case_type.startswith("Criminal"):
+        return "flat_fee"
+    if case_type.startswith("Personal Injury"):
+        return "contingency"
+    return "hourly"
 
 
 def default_terms(client: dict, kind: str) -> dict:
@@ -90,6 +119,8 @@ def default_terms(client: dict, kind: str) -> dict:
     if kind in ("hourly", "evergreen", "limited"):
         rate = float(shared.HOURLY_RATE)
         terms["hourly_rate"] = str(int(rate)) if rate == int(rate) else f"{rate:.2f}"
+    if kind == "contingency":
+        terms.update(pct_pre_suit="33.33", pct_suit="40")
     return terms
 
 
@@ -113,6 +144,8 @@ def _ctx(client: dict, terms: dict) -> dict:
         "matter": matter.rstrip(".") or "[describe the matter]",
         "re_matter": _re_matter(matter.rstrip(".")) or "[Matter]",
         **{k: money(terms.get(k)) for k in AMOUNT_TERMS},
+        **{k: percent(terms.get(k)) for k in PERCENT_TERMS},
+        "has_appeal_pct": bool(terms.get("pct_appeal")),
         "second_due": terms.get("second_due") or "[date] or before the [first court setting], whichever comes first",
         "included": terms.get("included") or "",
         "scope": terms.get("scope") or "[describe the specific tasks]",
@@ -362,6 +395,79 @@ def _limited(x: dict) -> list:
                            "representation, please contact me before signing.")
 
 
+def _contingency(x: dict) -> list:
+    appeal = (f"{x['pct_appeal']} of the gross recovery if the matter is resolved after a notice of appeal "
+              "is filed by either side." if x["has_appeal_pct"] else
+              "An appeal by either side is not covered by this agreement; if one is filed, we will discuss "
+              "and put in writing whether and on what terms MT Legal will handle it.")
+    return _head(x, f"Contingency Fee Engagement: {x['re_matter']}") + [
+        f"Thank you for choosing MT Legal to represent you regarding {x['matter']}. This letter sets out the "
+        "terms of our engagement, including how the contingency fee and case expenses are calculated. Rule "
+        "1.5(c) of the Tennessee Rules of Professional Conduct requires these terms to be in a writing you sign, "
+        "so please read it carefully.",
+        "SCOPE OF REPRESENTATION",
+        f"MT Legal will represent you in your claims for personal injuries and related damages arising from "
+        f"{x['matter']}. This includes investigating the claim, gathering medical records and bills, presenting "
+        "the claim to the responsible parties and their insurers (and to your own insurer for any uninsured or "
+        "underinsured motorist coverage), negotiating a settlement, and, if needed and with your agreement, filing "
+        "suit and handling the case through trial in the trial court.",
+        "Unless we agree otherwise in writing, the representation does not include: (a) any appeal, except as "
+        "stated below; (b) your property damage claim; (c) workers' compensation, Social Security, or other benefit "
+        "claims; (d) defending any claim made against you; (e) bankruptcy, probate, or tax matters; or (f) any "
+        "other matter.",
+        "CONTINGENCY FEE",
+        "You owe MT Legal a fee only if there is a recovery. The fee is a percentage of the gross recovery, "
+        "determined by the stage at which the matter is resolved:",
+        f"{x['pct_pre_suit']} of the gross recovery if the matter is resolved before a lawsuit is filed;",
+        f"{x['pct_suit']} of the gross recovery if the matter is resolved after a lawsuit is filed; and",
+        appeal,
+        "\"Gross recovery\" means the total amount or value received on your claims, whether by settlement, "
+        "judgment, or arbitration award, including payments under your own uninsured or underinsured motorist "
+        "coverage, before expenses, liens, or medical bills are paid. If no recovery is made, you owe no fee.",
+        "If this claim is a health care liability action, the fee will not exceed one-third (33⅓%) of the "
+        "recovery, as required by T.C.A. § 29-26-120, whatever the percentages above say.",
+        "CASE EXPENSES",
+        "Case expenses are the costs of pursuing your claim, such as filing and service fees, medical records "
+        "and bill charges, deposition and court reporter fees, expert witness fees, accident reconstruction, "
+        "mediation fees, and travel. MT Legal will advance these expenses as needed. Advanced expenses will be "
+        "repaid to MT Legal from your share of any recovery, after the contingency fee has been calculated on "
+        "the gross recovery. If there is no recovery, you will not owe MT Legal for expenses it advanced. I will "
+        "consult with you before incurring any single expense over $1,000.",
+        "MEDICAL BILLS, LIENS, AND REIMBURSEMENT CLAIMS",
+        "Hospitals, health insurers, Medicare, Medicaid (TennCare), and others may claim repayment from your "
+        "recovery for bills they paid. Valid liens and reimbursement claims, and medical bills that remain "
+        "unpaid, will be paid from your share of the recovery. MT Legal will work to identify these claims and "
+        "to negotiate them down where possible, but you remain responsible for them whether or not they are "
+        "reduced.",
+        "SETTLEMENT IS YOUR DECISION",
+        "MT Legal will not settle your claim without your consent. I will tell you about every settlement offer "
+        "and give you my advice, but the decision to accept or reject an offer is yours.",
+        "CLOSING STATEMENT",
+        "When the matter ends with a recovery, you will receive a written closing statement showing the outcome, "
+        "the gross recovery, the fee and how it was calculated, each expense, each lien or bill paid, and the "
+        "amount paid to you. Settlement funds will be deposited into MT Legal's client trust (IOLTA) account and "
+        "paid out only as the closing statement shows, after you sign it.",
+        "YOUR OBLIGATIONS",
+        "You agree to be truthful with me; to keep your medical appointments and follow your providers' advice; "
+        "to keep me informed of any change in your phone number, email, or address; to refer all insurance "
+        "adjusters and other parties to me and not give recorded statements; and not to post about the accident, "
+        "your injuries, or your activities on social media.",
+        "DEADLINES",
+        "Personal injury claims in Tennessee generally must be filed within one year (T.C.A. § 28-3-104), and "
+        "some claims have shorter notice requirements. MT Legal will track the deadline that applies to your "
+        "claim. If the engagement ends for any reason, any deadline continues to run, and you should consult "
+        "another lawyer promptly.",
+        NO_GUARANTEE,
+        "ENDING THE REPRESENTATION",
+        "You may end this engagement at any time. MT Legal may withdraw as permitted by the Tennessee Rules of "
+        "Professional Conduct and, where required, with the court's permission. If the engagement ends before a "
+        "recovery, MT Legal may be entitled to a fee for the reasonable value of the services it performed, "
+        "payable only from any later recovery on your claims and not more than the contingency fee stated above, "
+        "together with repayment of expenses it advanced.",
+        FILE_RETENTION,
+    ] + _sign(x, ask="please sign and date below and return it to me. Keep a copy for your records")
+
+
 def _non_engagement(x: dict) -> list:
     return _head(x, f"Non-Engagement: {x['re_matter']}") + [
         f"Thank you for contacting MT Legal about {x['matter']}. I appreciate the opportunity to consider your "
@@ -390,7 +496,7 @@ def _non_engagement(x: dict) -> list:
     ]
 
 
-_BUILDERS = {"flat_fee": _flat_fee, "hourly": _hourly, "evergreen": _evergreen,
+_BUILDERS = {"flat_fee": _flat_fee, "hourly": _hourly, "evergreen": _evergreen, "contingency": _contingency,
              "limited": _limited, "non_engagement": _non_engagement}
 
 

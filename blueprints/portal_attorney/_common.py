@@ -21,7 +21,7 @@ from shared import (
 )
 from services.gcal import (
     GOOGLE_LIBS, get_calendar_service, _push_court_date_to_gcal, _fetch_gcal_events,
-    gcal_create_all_day, gcal_update_all_day, gcal_delete_event, gcal_connected,
+    gcal_create_all_day, gcal_update_all_day, gcal_delete_event, gcal_connected, gcal_court_event,
 )
 from services.storage import (
     load_client, save_client, all_clients, safe_username,

@@ -198,3 +198,43 @@ def test_assistant_letter_tool(make_client):
         tools._prep_letter("Endocide", {"client": "testclient", "kind": "bogus"})
     with pytest.raises(tools.ToolError):
         tools._prep_letter("Endocide", {"client": "testclient", "retainer": -1})
+
+
+# ── Contingency (personal injury) ────────────────────────────────────────────
+
+def test_contingency_letter_states_rpc_1_5_c_terms():
+    terms = engagement.clean_terms({"pct_pre_suit": "33.33", "pct_suit": "40%", "pct_appeal": "45",
+                                    "matter": "the collision on September 22, 2026"})
+    text = engagement.letter_text("contingency", {"client_name": "Dee Carver", "case_type": "Personal Injury"}, terms)
+    for s in ("33⅓% of the gross recovery if the matter is resolved before a lawsuit is filed",
+              "40% of the gross recovery if the matter is resolved after a lawsuit is filed",
+              "45% of the gross recovery if the matter is resolved after a notice of appeal",
+              "after the contingency fee has been calculated on the gross recovery",
+              "If there is no recovery, you will not owe MT Legal for expenses",
+              "written closing statement", "will not settle your claim without your consent",
+              "T.C.A. § 29-26-120", "T.C.A. § 28-3-104", "BPR No. 039446"):
+        assert s in text, s
+
+
+def test_contingency_without_appeal_pct_excludes_appeals():
+    text = engagement.letter_text("contingency", {"client_name": "Al"}, {"pct_pre_suit": "33.33", "pct_suit": "40"})
+    assert "An appeal by either side is not covered by this agreement" in text
+
+
+@pytest.mark.parametrize("bad", [{"pct_suit": "60"}, {"pct_pre_suit": "abc"}, {"pct_appeal": "0"}])
+def test_bad_percentages_are_refused(bad):
+    with pytest.raises(engagement.LetterError):
+        engagement.clean_terms(bad)
+
+
+def test_personal_injury_files_get_the_contingency_letter(attorney_session):
+    attorney_session.post("/portal/attorney/create-client",
+                          json={"username": "pi1", "client_name": "P I", "case_type": "Personal Injury"})
+    rec = storage.load_client("pi1")["engagement_letter"]
+    assert rec["kind"] == "contingency" and rec["terms"] == {"pct_pre_suit": "33.33", "pct_suit": "40"}
+
+
+def test_assistant_contingency(make_client):
+    make_client("testclient", client_name="Dee", case_type="Personal Injury")
+    _, kind, terms, summary = tools._prep_letter("Endocide", {"client": "testclient", "pct_suit": 35})
+    assert kind == "contingency" and terms["pct_suit"] == "35" and "35%" in summary and "33⅓%" in summary

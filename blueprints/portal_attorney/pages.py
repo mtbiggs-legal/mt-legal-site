@@ -2,6 +2,7 @@
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
+from services.court_settings import SETTING_TYPES as COURT_SETTING_TYPES
 from .clients import _admin_items
 from .scheduling import _case_date_entries
 
@@ -30,7 +31,8 @@ def attorney_portal():
                            attorneys=[{"username": u, "display": i["display"]}
                                       for u, i in ATTORNEYS.items()],
                            viewer=atty_user,
-                           case_date_labels=[{"kind": k, "label": CASE_DATE_LABELS[k]} for k in CASE_DATE_KINDS])
+                           case_date_labels=[{"kind": k, "label": CASE_DATE_LABELS[k]} for k in CASE_DATE_KINDS],
+                           court_setting_types=list(COURT_SETTING_TYPES))
 
 
 @portal_attorney_bp.route("/portal/attorney/dashboard")

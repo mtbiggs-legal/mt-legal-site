@@ -1,13 +1,16 @@
 """blueprints/calendar.py — Google Calendar integration routes."""
 
 import logging
+import secrets
 
 import os
 from datetime import datetime, timedelta
-from flask import Blueprint, request, jsonify, session
+from flask import Blueprint, redirect, request, jsonify, session
 
-from shared import require_auth, require_attorney, CALENDAR_SCOPES, CREDENTIALS_FILE, TOKEN_FILE
-from services.gcal import GOOGLE_LIBS, get_calendar_service
+import shared
+from shared import require_auth, require_attorney
+from services import audit
+from services.gcal import GOOGLE_LIBS, get_calendar_service, load_token_info, oauth_client_config, save_token
 from services.storage import all_clients, _log_activity
 from services.accounts import can_access_client
 
@@ -22,13 +25,14 @@ calendar_bp = Blueprint("calendar", __name__)
 def calendar_status():
     if not GOOGLE_LIBS:
         return jsonify({"authorized": False, "reason": "libraries_missing"})
-    if not CREDENTIALS_FILE.exists():
+    if not oauth_client_config() and not shared.CREDENTIALS_FILE.exists() and not shared.TOKEN_FILE.exists():
         return jsonify({"authorized": False, "reason": "no_credentials_file"})
-    if not TOKEN_FILE.exists():
+    info = load_token_info()
+    if not info:
         return jsonify({"authorized": False, "reason": "not_authorized"})
     try:
         from google.oauth2.credentials import Credentials
-        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), CALENDAR_SCOPES)
+        creds = Credentials.from_authorized_user_info(info, shared.CALENDAR_SCOPES)
         if creds.valid or (creds.expired and creds.refresh_token):
             return jsonify({"authorized": True})
     except Exception:
@@ -36,10 +40,29 @@ def calendar_status():
     return jsonify({"authorized": False, "reason": "token_invalid"})
 
 
+def _redirect_uri() -> str:
+    base = shared.PORTAL_URL or request.host_url.rstrip("/")
+    return f"{base}/calendar/oauth2callback"
+
+
+def _web_flow(state=None):
+    from google_auth_oauthlib.flow import Flow
+    return Flow.from_client_config(oauth_client_config(), scopes=shared.CALENDAR_SCOPES,
+                                   redirect_uri=_redirect_uri(), state=state)
+
+
 @calendar_bp.route("/calendar/authorize")
 @require_auth
 @require_attorney
 def calendar_authorize():
+    if GOOGLE_LIBS and oauth_client_config():
+        # Web flow: works from the hosted portal. State and the PKCE verifier
+        # stay in this attorney's session until Google sends them back.
+        flow = _web_flow()
+        url, state = flow.authorization_url(access_type="offline", prompt="consent",
+                                            include_granted_scopes="true")
+        session["gcal_oauth"] = {"state": state, "verifier": flow.code_verifier}
+        return redirect(url)
     if request.remote_addr not in ("127.0.0.1", "::1"):
         return (
             "<h2 style='font-family:Arial;padding:2rem'>Authorization must be completed "
@@ -49,24 +72,53 @@ def calendar_authorize():
         )
     if not GOOGLE_LIBS:
         return "Google libraries not installed. Run: pip install -r requirements.txt", 400
-    if not CREDENTIALS_FILE.exists():
+    if not shared.CREDENTIALS_FILE.exists():
         return (
             f"<h2 style='font-family:Arial;padding:2rem'>credentials.json not found.<br><br>"
-            f"The app is looking here:<br><code>{CREDENTIALS_FILE}</code><br><br>"
+            f"The app is looking here:<br><code>{shared.CREDENTIALS_FILE}</code><br><br>"
             f"Make sure the file is named exactly <strong>credentials.json</strong> "
             f"and is in that folder.</h2>",
             400,
         )
     from google_auth_oauthlib.flow import InstalledAppFlow
-    flow  = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), CALENDAR_SCOPES)
+    flow  = InstalledAppFlow.from_client_secrets_file(str(shared.CREDENTIALS_FILE), shared.CALENDAR_SCOPES)
     creds = flow.run_local_server(port=0, open_browser=True)
-    with open(TOKEN_FILE, "w") as f:
-        f.write(creds.to_json())
+    save_token(creds.to_json())
     return (
         "<h2 style='font-family:Arial;padding:2rem;color:#1e7e34'>"
         "&#10003; Google Calendar authorized! You can close this tab and return to the app.</h2>"
     )
 
+
+
+_DONE = ("<h2 style='font-family:Arial;padding:2rem;color:#1e7e34'>&#10003; Google Calendar authorized! "
+         "<a href='/attorney-portal'>Return to the portal</a>.</h2>")
+
+
+@calendar_bp.route("/calendar/oauth2callback")
+@require_auth
+@require_attorney
+def calendar_oauth_callback():
+    """Google sends the attorney back here with a one-time code."""
+    pending = session.pop("gcal_oauth", None) or {}
+    state = request.args.get("state", "")
+    if not oauth_client_config() or not pending.get("state") \
+            or not secrets.compare_digest(state, pending["state"]):
+        return "<h2 style='font-family:Arial;padding:2rem'>That authorization link has expired. " \
+               "Start again from the Dashboard.</h2>", 400
+    if request.args.get("error") or not request.args.get("code"):
+        return "<h2 style='font-family:Arial;padding:2rem'>Google Calendar was not authorized.</h2>", 400
+    flow = _web_flow(state=state)
+    flow.code_verifier = pending.get("verifier")
+    try:
+        flow.fetch_token(code=request.args["code"])
+    except Exception:
+        log.warning("Google token exchange failed", exc_info=True)
+        return "<h2 style='font-family:Arial;padding:2rem'>Google didn't accept the authorization. " \
+               "Start again from the Dashboard.</h2>", 400
+    save_token(flow.credentials.to_json())
+    audit.record("google_calendar_authorized")
+    return _DONE
 
 @calendar_bp.route("/calendar/schedule", methods=["POST"])
 @require_auth

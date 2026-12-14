@@ -1000,3 +1000,6 @@
 .eng-grid { margin-top: .4rem; }
 .eng-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: .6rem; }
 .eng-btn { font-size: .82rem; padding: .4rem .9rem; }
+
+/* Court setting reader (Documents) */
+.cs-found { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0 .8rem; font-size: .86rem; }

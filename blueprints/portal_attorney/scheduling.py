@@ -1,4 +1,5 @@
-"""blueprints/portal_attorney/scheduling.py — Scheduling orders: extract case dates from an order, confirm them."""
+"""blueprints/portal_attorney/scheduling.py — Scheduling orders (case dates) and court
+setting notices (the next court date): read with AI, confirm, save to the calendar."""
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
@@ -184,3 +185,129 @@ def portal_sched_confirm():
     _log_activity(username, "case_dates_updated", f"Case dates updated from {source}.")
     return jsonify({"success": True, "case_dates": updated, "warnings": warnings,
                     "case_dates_history": client.get("case_dates_history") or []})
+
+
+# ── Court setting notices, dockets and clerk-portal screenshots ──────────────
+
+_COURT_HISTORY_MAX = 20
+
+
+@portal_attorney_bp.route("/portal/attorney/court-setting/extract", methods=["POST"])
+@require_attorney
+def portal_court_setting_extract():
+    from services.court_settings import extract_court_setting
+    data   = _json_body()
+    client = load_client_for_attorney(str(data.get("username") or ""))
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    category = str(data.get("category") or "")
+    if category not in DOCS_CATEGORIES:
+        return jsonify({"error": "Unknown folder."}), 400
+    path = resolve_doc_path(client["username"], category, str(data.get("filename") or ""))
+    if path is None:
+        return jsonify({"error": "File not found."}), 404
+    log_access_atomic(client["username"], "court_setting_read", path.name)
+    current = _current_setting(client)
+    try:
+        extraction = extract_court_setting(path, client)
+    except ExtractionError as exc:
+        return jsonify({"success": False, "error": str(exc), "current": current})
+    except Exception as exc:
+        print(f"court setting extraction failed: {exc!r}", file=sys.stderr)
+        return jsonify({"success": False, "current": current,
+                        "error": "The AI reader is unavailable right now; enter the court date manually."})
+    usage = extraction.pop("usage", None)
+    if usage is not None:
+        _log_token_usage(session["username"], "Court Setting Extraction", usage)
+    return jsonify({"success": True, "extraction": extraction, "current": current})
+
+
+def _current_setting(client) -> dict:
+    s = client.get("next_court_setting") if isinstance(client.get("next_court_setting"), dict) else {}
+    return {"date": client.get("next_court_date") or "", "time": s.get("time") or "",
+            "setting_type": s.get("setting_type") or "", "courtroom": s.get("courtroom") or "",
+            "court": client.get("court") or "", "case_no": client.get("case_no") or ""}
+
+
+@portal_attorney_bp.route("/portal/attorney/court-setting/confirm", methods=["POST"])
+@require_attorney
+def portal_court_setting_confirm():
+    """Save the reviewed setting as the client's next court date and put it on
+    Google Calendar (moving the existing court-date event if there is one)."""
+    from services.court_settings import SETTING_TYPES, clean_time
+    data   = _json_body()
+    client = load_client_for_attorney(str(data.get("username") or ""))
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    username = client["username"]
+    category = str(data.get("category") or "")
+    if category not in DOCS_CATEGORIES:
+        return jsonify({"error": "Unknown folder."}), 400
+    path = resolve_doc_path(username, category, str(data.get("filename") or ""))
+    if path is None:
+        return jsonify({"error": "File not found."}), 404
+    try:
+        parsed = datetime.strptime(str(data.get("date") or "").strip(), "%Y-%m-%d")
+        if not (datetime(2000, 1, 1) <= parsed <= datetime(2100, 12, 31)):
+            raise ValueError
+    except ValueError:
+        return jsonify({"error": "Enter the court date."}), 400
+    new_date = parsed.date().isoformat()
+    raw_time = str(data.get("time") or "").strip()
+    new_time = clean_time(raw_time)
+    if raw_time and not new_time:
+        return jsonify({"error": "Enter the time as HH:MM."}), 400
+    setting_type = str(data.get("setting_type") or "Other")
+    if setting_type not in SETTING_TYPES:
+        return jsonify({"error": "Unknown setting type."}), 400
+
+    def text(key, limit=200):
+        return " ".join(str(data.get(key) or "").split())[:limit]
+    courtroom, court, case_no = text("courtroom"), text("court"), text("case_no", 60)
+
+    cname = client.get("client_name") or username
+    where = ", ".join(x for x in (court or client.get("court") or "", courtroom) if x)
+    summary = f"Court: {setting_type} — {cname}" + (f" ({courtroom})" if courtroom else "")
+    desc = (f"{setting_type} for {cname}" + (f", case {case_no or client.get('case_no')}" if (case_no or client.get("case_no")) else "")
+            + (f". {where}" if where else "") + f". From {path.name}. MT Legal")
+    outcome, event_id = gcal_court_event(client.get("court_date_gcal_event_id"), summary, desc, new_date, new_time)
+    warnings = []
+    if outcome == "not_connected":
+        warnings.append("Google Calendar not connected — the court date is saved in the app only.")
+    elif outcome == "error":
+        warnings.append("Google Calendar couldn't be updated — add or move the event manually.")
+
+    now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    setting = {"date": new_date, "time": new_time or "", "setting_type": setting_type,
+               "courtroom": courtroom, "source": path.name, "confirmed_by": session["username"],
+               "confirmed_at": now}
+
+    def mutate(c):
+        prev = {"date": c.get("next_court_date") or "", **(c.get("next_court_setting") or {})}
+        if prev.get("date"):
+            hist = c.setdefault("court_settings_history", [])
+            hist.append({"replaced_at": now, "replaced_by": session["username"], "previous": prev})
+            del hist[:-_COURT_HISTORY_MAX]
+        c["next_court_date"] = new_date
+        c["next_court_setting"] = setting
+        if event_id:
+            c["court_date_gcal_event_id"] = event_id
+        if court:
+            c["court"] = court
+        if case_no:
+            c["case_no"] = case_no
+        c.setdefault("billing_log", []).append(billing.auto_entry(
+            date=date.today().isoformat(), hours=0.1,
+            note=f"Court setting reviewed and calendared — {setting_type} {new_date} ({path.name})",
+            category="Filing", type="court_setting"))
+        recalc_hours(c)
+    saved = update_client_atomic(username, mutate)
+    if not saved:
+        return jsonify({"error": "Client not found."}), 404
+    _log_access(saved, "court_setting_confirmed", path.name)
+    _log_activity(username, "court_date_updated",
+                  f"Next court date set to {new_date}{' ' + new_time if new_time else ''} "
+                  f"({setting_type}) from {path.name}.")
+    return jsonify({"success": True, "warnings": warnings, "next_court_date": new_date,
+                    "next_court_setting": setting, "court": saved.get("court", ""),
+                    "case_no": saved.get("case_no", "")})

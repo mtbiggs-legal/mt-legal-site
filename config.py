@@ -217,7 +217,13 @@ class Settings:
             "https://www.googleapis.com/auth/drive.file",
         ]
         self.CREDENTIALS_FILE = self.BASE_DIR / "credentials.json"
-        self.TOKEN_FILE       = root / "calendar-token.json"
+        self.TOKEN_FILE       = root / "calendar-token.json"    # encrypted at rest
+        # A "Web application" OAuth client from Google Cloud. With these set,
+        # Authorize Google Calendar works from the hosted portal (redirect URI
+        # <portal>/calendar/oauth2callback); without them it only works on
+        # the local machine with credentials.json.
+        self.GOOGLE_CLIENT_ID     = get("GOOGLE_CLIENT_ID")
+        self.GOOGLE_CLIENT_SECRET = get("GOOGLE_CLIENT_SECRET")
 
         # ── Email reviewer (Gmail) ───────────────────────────────────────────
         # Its own token, so the firm mailbox can be a different Google account

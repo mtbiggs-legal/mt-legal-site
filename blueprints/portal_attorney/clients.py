@@ -325,6 +325,9 @@ def portal_update_client():
                   "case_no", "charges", "charge_level", "county", "court"):
         if field in data:
             client[field] = data[field]
+    setting = client.get("next_court_setting")
+    if isinstance(setting, dict) and setting.get("date") != client.get("next_court_date"):
+        client.pop("next_court_setting", None)
     prev_opp = set(client.get("opposing_parties") or [])
     prev_rel = {r.get("name") for r in client.get("related_parties") or []}
     if "opposing_parties" in data:

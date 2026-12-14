@@ -186,6 +186,7 @@ def get_client_details(attorney: str, client: str) -> str:
         "legal_issue": c.get("legal_issue", ""), "summary": c.get("legal_issue_summary", ""),
         "opposing_parties": c.get("opposing_parties") or [],
         "next_court_date": c.get("next_court_date", ""), "next_meeting": c.get("next_meeting", ""),
+        "next_court_setting": c.get("next_court_setting") or {},
         "case_dates": {CASE_DATE_LABELS.get(k, k): v.get("date") for k, v in case_dates.items()
                        if isinstance(v, dict) and v.get("date")},
         "last_communication": c.get("last_communication", ""),
@@ -579,7 +580,8 @@ def _prep_letter(attorney, inp):
     kind = (inp.get("kind") or engagement.default_kind(c)).strip()
     if kind not in engagement.KINDS:
         raise ToolError("kind must be one of: " + ", ".join(engagement.KINDS))
-    given = {k: inp[k] for k in engagement.AMOUNT_TERMS + engagement.TEXT_TERMS if inp.get(k) not in (None, "")}
+    given = {k: inp[k] for k in engagement.AMOUNT_TERMS + engagement.TEXT_TERMS + engagement.PERCENT_TERMS
+             if inp.get(k) not in (None, "")}
     # Start from what the current letter of this type says, so changing one
     # amount keeps the others.
     current = c.get("engagement_letter") if isinstance(c.get("engagement_letter"), dict) else {}
@@ -588,7 +590,8 @@ def _prep_letter(attorney, inp):
         terms = engagement.clean_terms({**base, **{k: str(v) for k, v in given.items()}})
     except engagement.LetterError as exc:
         raise ToolError(str(exc))
-    shown = [f"{k.replace('_', ' ')} {engagement.money(v) if k in engagement.AMOUNT_TERMS else v}"
+    shown = [f"{k.replace('_', ' ')} " + (engagement.money(v) if k in engagement.AMOUNT_TERMS else
+                                         engagement.percent(v) if k in engagement.PERCENT_TERMS else v)
              for k, v in terms.items()]
     summary = (f"{'Redraft' if current else 'Draft'} the {engagement.KINDS[kind]} for {_name(c)}"
                + (" (" + "; ".join(shown) + ")" if shown else "") + ", saved to Drafts")
@@ -770,13 +773,16 @@ ACTION_TOOLS = {
                                 "declining the matter) from the firm's standard wording, filled in from the "
                                 "client file, as a Word document on the letterhead in the attorney-only Drafts "
                                 "folder. kind: flat_fee (criminal flat fee, DUI and misdemeanors), hourly, "
-                                "evergreen (advisory, evergreen retainer), limited (limited scope), or "
-                                "non_engagement. Defaults to the client's current letter type. Amounts are "
+                                "evergreen (advisory, evergreen retainer), limited (limited scope), contingency "
+                                "(personal injury, percent of recovery), or non_engagement. Defaults to the client's current letter type. Amounts are "
                                 "dollars; unspecified terms keep their current values. Redrafting replaces the "
                                 "previous draft.",
                                 _schema({"client": _CLIENT,
                                          "kind": {"type": "string", "enum": ["flat_fee", "hourly", "evergreen",
-                                                                             "limited", "non_engagement"]},
+                                                                             "limited", "contingency", "non_engagement"]},
+                                         "pct_pre_suit": {"type": "number", "description": "Contingency % if resolved before suit (33.33 = one-third)"},
+                                         "pct_suit": {"type": "number", "description": "Contingency % if resolved after suit is filed"},
+                                         "pct_appeal": {"type": "number", "description": "Contingency % after an appeal; omit if appeals aren't covered"},
                                          "flat_full": {"type": "number", "description": "Flat fee paid in full"},
                                          "flat_split_total": {"type": "number", "description": "Two-payment total"},
                                          "flat_first": {"type": "number"}, "flat_second": {"type": "number"},
