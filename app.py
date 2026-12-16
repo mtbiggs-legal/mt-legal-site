@@ -123,7 +123,9 @@ def create_app(kind: str = "all") -> Flask:
     # Registered first, so it also covers the gate below.
     @a.before_request
     def _watch_request():
-        watchdog.start(request.method, request.path)
+        # The route pattern, never the raw path: paths can carry secret codes
+        # (invite, reset and device links) and client usernames.
+        watchdog.start(request.method, request.url_rule.rule if request.url_rule else "(no route)")
 
     @a.teardown_request
     def _unwatch_request(_exc):

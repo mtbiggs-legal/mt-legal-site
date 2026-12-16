@@ -30,3 +30,10 @@ def test_stuck_request_is_logged_once(caplog):
 def test_finished_requests_are_forgotten(client):
     client.get("/client-login")
     assert watchdog.check(time.monotonic() + 1000) == []
+
+
+def test_route_pattern_not_raw_path_is_recorded(client, monkeypatch):
+    seen = []
+    monkeypatch.setattr(watchdog, "start", lambda method, path: seen.append(path))
+    client.get("/client-portal/reset/c100.secret-token")
+    assert seen == ["/client-portal/reset/<token>"]

@@ -2,7 +2,7 @@
 
 Every request is noted when it starts and forgotten when it ends. A
 background thread checks every 5 seconds; a request still running after
-STUCK_SECONDS is logged once, with its method, path (no query string) and
+STUCK_SECONDS is logged once, with its method, route pattern (never the raw path) and
 the code location its thread is waiting at. Only code locations are logged,
 never request data, so the log stays free of client information.
 """
