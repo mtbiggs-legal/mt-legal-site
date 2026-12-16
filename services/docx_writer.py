@@ -265,7 +265,9 @@ _WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 #                                )
 #         Defendant.             )
 
-_CASE_NO = re.compile(r"(?i)^(case|docket|warrant|civil action|criminal action|cause|file)?\s*(no\.|number|#)\s*\S")
+# "Case No.", "Case Nos.", "Docket No:", "Warrant Numbers", "No. 26-C-1", "Case #4"...
+_CASE_NO = re.compile(r"(?i)^(case|docket|warrant|civil action|criminal action|cause|file|indictment|citation)?"
+                      r"\s*(nos?\s*[.:]|numbers?\s*:?|#)\s*\S")
 _VERSUS = re.compile(r"(?i)^vs?\.?$")
 _ROLE = re.compile(r"(?i)^(counter-?|cross-?|third-party )?(plaintiffs?|defendants?|petitioners?|respondents?|"
                    r"appellants?|appellees?|movants?|intervenors?|claimants?|garnishees?)"

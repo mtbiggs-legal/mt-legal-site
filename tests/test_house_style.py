@@ -104,3 +104,22 @@ def test_caption_without_parties_stays_as_before():
 
 def test_house_style_asks_for_role_lines():
     assert '"Plaintiff,"' in house_style.FORMAT_RULES and "column of \")\"" in house_style.FORMAT_RULES
+
+
+import pytest
+
+
+@pytest.mark.parametrize("line", ["Case No. GS1074680", "Case Nos. GS1074680; GS1074679", "Docket No: 25-GC1",
+                                  "Warrant Numbers GS1, GS2", "No. 2026-C-1", "Case # 44", "Indictment No. 2026-A-9"])
+def test_case_number_variants_go_on_the_right(line):
+    from services.docx_writer import _caption_parts
+    _, rows = _caption_parts(["IN THE GENERAL SESSIONS COURT OF DAVIDSON COUNTY, TENNESSEE", "DIVISION II",
+                              "STATE OF TENNESSEE,", "v.", "JUAN MANUEL MORA,", "Defendant.", line])
+    assert line not in [r[0] for r in rows] and [r[2] for r in rows].index(line) == 2
+
+
+def test_party_names_are_not_mistaken_for_case_numbers():
+    from services.docx_writer import _caption_parts
+    _, rows = _caption_parts(["IN THE CHANCERY COURT FOR DAVIDSON COUNTY, TENNESSEE", "NOAH SMITH,", "Plaintiff,",
+                              "v.", "NOBLE HOMES, LLC,", "Defendant.", "Case No. 26-0001-I"])
+    assert [r[0] for r in rows if r[0]] == ["NOAH SMITH,", "Plaintiff,", "v.", "NOBLE HOMES, LLC,", "Defendant."]
