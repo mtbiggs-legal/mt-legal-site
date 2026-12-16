@@ -79,12 +79,25 @@ def _google_credentials(not_authorized_message: str):
     return creds
 
 
+# Every Google call gets a time limit. Without one a slow Google response
+# holds a server thread indefinitely, and the public site shares those threads.
+GOOGLE_TIMEOUT = 20
+
+
+def build_service(name: str, version: str, creds):
+    """A Google API client whose HTTP calls give up after GOOGLE_TIMEOUT seconds."""
+    import google_auth_httplib2
+    import httplib2
+    http = google_auth_httplib2.AuthorizedHttp(creds, http=httplib2.Http(timeout=GOOGLE_TIMEOUT))
+    return google_build(name, version, http=http, cache_discovery=False)
+
+
 def get_drive_service():
     creds = _google_credentials(
         "Google Drive not authorized. "
         "Go to the Dashboard and click 'Authorize Google Calendar'."
     )
-    return google_build("drive", "v3", credentials=creds)
+    return build_service("drive", "v3", creds)
 
 
 def get_calendar_service():
@@ -92,7 +105,7 @@ def get_calendar_service():
         "Google Calendar not authorized. "
         "Go to the Dashboard and click 'Authorize Google Calendar'."
     )
-    return google_build("calendar", "v3", credentials=creds)
+    return build_service("calendar", "v3", creds)
 
 
 def create_intake_doc(record, urgent_dates):

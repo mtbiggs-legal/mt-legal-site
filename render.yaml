@@ -13,7 +13,7 @@ services:
     # several processes, and the schedulers take a lock so only one process
     # runs them. One worker is still plenty for a solo practice; the in-memory
     # rate limits and assistant chats are per process if you raise it.
-    startCommand: gunicorn wsgi:application --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
+    startCommand: gunicorn wsgi:application --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:$PORT
     healthCheckPath: /healthz
     disk:
       name: mt-legal-data

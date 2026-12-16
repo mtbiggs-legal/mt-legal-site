@@ -76,7 +76,8 @@ def save_token(creds) -> None:
 
 def get_service():
     creds = _credentials()      # raises GmailError first, before any Google call
-    return google_build("gmail", "v1", credentials=creds, cache_discovery=False)
+    from services.gcal import build_service
+    return build_service("gmail", "v1", creds)      # with a time limit on every call
 
 
 def status() -> dict:

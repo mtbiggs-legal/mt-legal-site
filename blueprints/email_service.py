@@ -88,6 +88,7 @@ def _send(to_email: str, to_name: str, subject: str, html_body: str, text_body: 
         from sendgrid.helpers.mail import Mail, Email, To, Content
 
         sg = sendgrid.SendGridAPIClient(api_key=api_key)
+        sg.client.timeout = 20      # never hold a server thread waiting on SendGrid
 
         message = Mail(
             from_email         = Email(from_addr, from_name),
