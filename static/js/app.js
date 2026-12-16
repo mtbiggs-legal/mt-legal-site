@@ -368,7 +368,7 @@ function loadCalendarStatus() {
     .then(function (r) { return r.json(); })
     .then(function (res) {
       if (res.authorized) {
-        card.innerHTML = '<div class="alert alert-success" style="margin-bottom:0"><span class="alert-icon">✓</span><div><strong>Connected</strong> — Google Calendar is authorized. Schedule Meeting buttons are ready.</div></div>';
+        card.innerHTML = '<p class="dash-cal-ok">✓ Google Calendar connected</p>';
       } else {
         var msg = {
           "libraries_missing":  "Google packages not installed. Run <code>pip install -r requirements.txt</code> then restart the app.",
@@ -376,8 +376,8 @@ function loadCalendarStatus() {
           "not_authorized":     "Not yet authorized.",
           "token_invalid":      "Authorization expired.",
         }[res.reason] || "Not connected.";
-        card.innerHTML = '<div style="font-family:Arial,sans-serif;font-size:.92rem">' +
-          '<p style="color:var(--gray-4);margin-bottom:1rem">' + msg + '</p>' +
+        card.innerHTML = '<div style="font-family:Arial,sans-serif;font-size:.88rem">' +
+          '<p style="color:var(--gray-4);margin:0 0 .6rem">Google Calendar: ' + msg + '</p>' +
           '<a href="/calendar/authorize" class="btn btn-calendar" style="text-decoration:none">Authorize Google Calendar →</a>' +
           '</div>';
       }
