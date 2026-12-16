@@ -129,3 +129,11 @@ def test_guessing_is_rate_limited(portal, portal_app):
         portal_app.config["RATE_LIMITS_ENABLED"] = False
         security._rate_hits.clear()
     assert set(codes) == {404} and blocked.status_code == 404
+
+
+def test_production_combined_app_is_locked_too(client, monkeypatch):
+    # Render started with `gunicorn app:app` serves the combined app: still locked.
+    monkeypatch.setattr(shared, "ATTORNEY_DEVICE_LOCK", True)
+    monkeypatch.setattr(shared, "IS_PRODUCTION", True)
+    assert client.get("/attorney-login").status_code == 404
+    assert client.get("/client-login").status_code == 200

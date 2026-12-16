@@ -72,7 +72,10 @@ def _save(data: dict) -> None:
 
 
 def lock_active(app_kind: str) -> bool:
-    return app_kind == "portal" and bool(shared.ATTORNEY_DEVICE_LOCK)
+    """On for the hosted portal, and for any production server however it was
+    started (gunicorn app:app serves the combined app). Only the local app,
+    which is never production, is left unlocked."""
+    return bool(shared.ATTORNEY_DEVICE_LOCK) and (app_kind == "portal" or bool(shared.IS_PRODUCTION))
 
 
 # ── Checking a browser ───────────────────────────────────────────────────────
