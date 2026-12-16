@@ -214,7 +214,10 @@ separate apps with separate cookies, from this one service and disk.
    computer and name it. The setup code adds only that first device; add the
    others from Insights → Trusted Devices → Add a device (a 30-minute,
    single-use link), then delete the setting. If every device is ever
-   removed, setting a new setup code is the way back in.
+   removed, setting a new setup code is the way back in. Locked out with a
+   device still on the list? Set `ATTORNEY_DEVICE_RESET` to any new value:
+   the next start removes every trusted device (once per value), and the
+   setup code works again.
    Set `ATTORNEY_ENDOCIDE_HASH`. At the first attorney sign-in the portal asks
    you to set up an authenticator app; do that straight away and store the
    recovery codes. A lost phone is reset with `scripts\reset_attorney_2fa.py`.

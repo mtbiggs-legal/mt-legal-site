@@ -67,3 +67,5 @@ services:
         sync: false
       - key: ATTORNEY_DEVICE_SETUP_CODE   # adds the first trusted attorney device; delete after (docs/DEPLOY.md)
         sync: false
+      - key: ATTORNEY_DEVICE_RESET        # any new value removes all trusted devices at the next start
+        sync: false

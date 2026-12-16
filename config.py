@@ -113,6 +113,9 @@ class Settings:
         # remove it from the host's settings once your devices are added.
         self.ATTORNEY_DEVICE_LOCK       = flag("ATTORNEY_DEVICE_LOCK", default=True)
         self.ATTORNEY_DEVICE_SETUP_CODE = get("ATTORNEY_DEVICE_SETUP_CODE")
+        # Locked out? Set this to any new value: at the next start every trusted
+        # device is removed (once per value), so the setup code works again.
+        self.ATTORNEY_DEVICE_RESET      = get("ATTORNEY_DEVICE_RESET")
         # The site's own base URL for links in emails and payment redirects.
         # Never built from the request's Host header, which the sender controls.
         self.SITE_URL = (get("SITE_URL") or get("FIRM_WEBSITE") or "http://127.0.0.1:5000").rstrip("/")

@@ -373,6 +373,9 @@ def _auto_migrate_records() -> None:
 
 def prepare_for_serving() -> None:
     """Refuse to start on a broken configuration, then fix what can be fixed."""
+    if trusted_devices.apply_reset_setting():
+        log.warning("ATTORNEY_DEVICE_RESET: all trusted attorney devices removed; "
+                    "add one with ATTORNEY_DEVICE_SETUP_CODE.")
     _auto_migrate_records()
     problems = check_startup_config()
     if problems:

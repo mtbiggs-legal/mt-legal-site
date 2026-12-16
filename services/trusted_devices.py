@@ -153,6 +153,24 @@ def enroll(code: str, name: str, ip: str = ""):
     return f"{dev_id}.{secret}"
 
 
+# ── Recovery ─────────────────────────────────────────────────────────────────
+
+def apply_reset_setting() -> bool:
+    """If ATTORNEY_DEVICE_RESET holds a value not used before, remove every
+    trusted device and pending link (once per value: a reset value left in the
+    settings does nothing on later starts). Returns True if it reset."""
+    value = shared.ATTORNEY_DEVICE_RESET or ""
+    if not value:
+        return False
+    with _lock:
+        data = _load()
+        if data.get("reset_done") == _digest(value):
+            return False
+        data.update(devices=[], links=[], reset_done=_digest(value))
+        _save(data)
+    return True
+
+
 # ── Listing and removing ─────────────────────────────────────────────────────
 
 def list_devices(current_cookie: str = "") -> list:

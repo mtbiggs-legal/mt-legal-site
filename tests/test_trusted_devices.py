@@ -137,3 +137,16 @@ def test_production_combined_app_is_locked_too(client, monkeypatch):
     monkeypatch.setattr(shared, "IS_PRODUCTION", True)
     assert client.get("/attorney-login").status_code == 404
     assert client.get("/client-login").status_code == 200
+
+
+def test_reset_setting_clears_devices_once_per_value(portal, monkeypatch):
+    _trust(portal)
+    monkeypatch.setattr(shared, "ATTORNEY_DEVICE_RESET", "locked-out-1")
+    assert trusted_devices.apply_reset_setting()
+    assert trusted_devices.list_devices() == []
+    assert portal.get("/attorney-login").status_code == 404           # old cookie no longer works
+    _trust(portal)                                                     # setup code works again
+    assert not trusted_devices.apply_reset_setting()                   # same value: no second reset
+    assert len(trusted_devices.list_devices()) == 1
+    monkeypatch.setattr(shared, "ATTORNEY_DEVICE_RESET", "")
+    assert not trusted_devices.apply_reset_setting()
