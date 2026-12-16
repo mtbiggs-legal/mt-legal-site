@@ -531,7 +531,7 @@ function saveResearchDraft() {
   const motionType = document.getElementById("res-motion-type").value;
   const category   = document.getElementById("res-save-cat").value;
   const ts = new Date().toISOString().slice(0,10).replace(/-/g,"");
-  const filename = motionType.toLowerCase().replace(/[^a-z0-9]+/g,"_") + "_" + ts + ".txt";
+  const filename = motionType.toLowerCase().replace(/[^a-z0-9]+/g,"_") + "_" + ts + ".docx";
   const resEl = document.getElementById("res-save-result");
   resEl.textContent = "Saving…";
   fetch("/portal/attorney/research/save-draft", {

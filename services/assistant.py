@@ -53,18 +53,12 @@ Drafting documents:
   save_draft_document. Then reply in two or three sentences: what you drafted, where it was saved,
   and anything left as [TO BE COMPLETED] that the attorney must fill in or check.
 - If no client is named and it isn't clear which client it's for, ask which client before drafting.
-- Write the document as plain text for a Tennessee court or practice: for court filings, a caption
-  naming the court, county, parties and case number, numbered paragraphs, the signature block at
-  the end of these instructions, and a Certificate of Service. No markdown.
-- The Word file is formatted automatically from the text's layout, so write one paragraph per
-  line (never wrap a paragraph across lines) and, for court filings: start with the caption, one
-  element per line ("IN THE ... COURT ..." first, then the parties, "v.", and "Case No. ..."); put
-  the document title (e.g. MOTION TO SUPPRESS) in capitals on its own line; put each section
-  heading (e.g. STATEMENT OF FACTS, ARGUMENT, I. THE STOP WAS UNLAWFULLY PROLONGED) in capitals on
-  its own line; begin the signature block with "Respectfully submitted,"; and head the certificate
-  CERTIFICATE OF SERVICE. Don't add your own spacing, centering or indentation.
-- Use only facts from the file or from the attorney. Mark anything you don't know as
-  [TO BE COMPLETED] rather than inventing it, and don't cite a case or statute you aren't sure of.
+- Follow the house style at the end of these instructions for every document: its layout rules,
+  the firm details, and the filing or letter signature block. Take the client's name, court,
+  county, case number and charges from the client file.
+- Engagement, fee and non-engagement letters: use draft_engagement_letter, never save_draft_document.
+  It fills the firm's reviewed fee wording (flat fee, hourly, evergreen, limited scope, contingency,
+  non-engagement) from the client file.
 - Drafts are Word files in the client's Drafts folder, which only the attorney can see. To share or
   file one, the attorney finalizes it, saves it as PDF and uploads it to the right folder; the
   "Prepare filing" button on that PDF builds the filing package. Say so if sharing or filing comes up.
@@ -80,27 +74,20 @@ Safety:
 - Keep client information inside this conversation. Don't write one client's details into another
   client's message.
 
-Signature block for drafts (leave the signature line blank; the attorney signs):
-{signature_block}"""
+{house_style}"""
 
 
 def _signature_block() -> str:
-    """The attorney's details for drafts, from configuration ([TO BE COMPLETED] where unset)."""
-    p = shared.MANAGING_PARTNER
-    lines = ["______________________________", p["display"],
-             f"BPR No. {shared.ATTORNEY_BPR or '[TO BE COMPLETED]'}", shared.FIRM_NAME]
-    if shared.FIRM_ADDRESS:
-        lines += [part.strip() for part in shared.FIRM_ADDRESS.split(";") if part.strip()]
-    for label, name in (("Phone", "FIRM_PHONE"), ("Email", "FIRM_EMAIL")):
-        if shared._env(name):
-            lines.append(f"{label}: {shared._env(name)}")
-    return "\n".join(lines)
+    """The filing signature block (used by the discovery request and the assistant)."""
+    from services import house_style
+    return house_style.filing_signature()
 
 
 def system_prompt() -> str:
     # Built from configuration that is fixed for the life of the process, so the
     # prompt stays byte-identical between requests and the cache keeps working.
-    return SYSTEM_PROMPT.replace("{signature_block}", _signature_block())
+    from services import house_style
+    return SYSTEM_PROMPT.replace("{house_style}", house_style.style_guide())
 
 
 class AssistantError(Exception):

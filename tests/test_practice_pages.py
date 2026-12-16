@@ -202,5 +202,5 @@ def test_criminal_sub_types_use_the_criminal_portal_prompts():
     from services import prompts
     for t in ("Criminal Defense — DUI", "Criminal Defense — Domestic Violence"):
         assert prompts.issuespot_prompt(t) == prompts.ISSUESPOT_PROMPTS["Criminal Defense"]
-        assert prompts.draft_prompt(t) == prompts.DRAFT_PROMPTS["Criminal Defense"]
+        assert prompts.draft_prompt(t).startswith(prompts.DRAFT_PROMPTS["Criminal Defense"])
 

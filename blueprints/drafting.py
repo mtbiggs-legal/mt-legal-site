@@ -28,7 +28,12 @@ Use formal legal language appropriate for the document type.
 Leave blanks as [TO BE COMPLETED] if a required variable is missing.
 For court filings (complaints, answers, petitions, motions, notices, discovery), use Tennessee
 format: a caption naming the court, county, parties and docket number; numbered paragraphs;
-a signature block for the attorney with "BPR No. [TO BE COMPLETED]"; and a Certificate of Service."""
+the filing signature block; and a Certificate of Service."""
+
+
+def drafting_system_prompt() -> str:
+    from services import house_style
+    return DRAFTING_SYSTEM_PROMPT + "\n\n" + house_style.style_guide()
 
 # ── Template prompts (trimmed to essentials; full set preserved from app.py) ──
 
@@ -467,7 +472,7 @@ def drafting_generate():
     try:
         message = client.messages.create(
             model=MODEL, max_tokens=4096,
-            system=DRAFTING_SYSTEM_PROMPT,
+            system=drafting_system_prompt(),
             messages=[{"role": "user", "content": user_prompt}],
         )
         draft_text = message.content[0].text

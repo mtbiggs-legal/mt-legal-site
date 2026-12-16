@@ -1,0 +1,74 @@
+"""One drafting style and the firm's fixed details, in every drafting path."""
+
+import io
+import types
+import zipfile
+
+import shared
+from config import Settings
+from services import assistant, house_style, prompts, storage, client_files
+import blueprints.drafting as drafting
+
+
+def test_fixed_details_default_when_unset():
+    s = Settings(env={})
+    assert s.ATTORNEY_BPR == "039446"
+    assert s.FIRM_ADDRESS == "611 Commerce Street, Suite 2611; Nashville, TN 37203"
+    assert Settings(env={"ATTORNEY_BPR": "111111"}).ATTORNEY_BPR == "111111"
+
+
+def test_style_guide_has_the_firm_details(monkeypatch):
+    monkeypatch.setattr(shared, "ATTORNEY_BPR", "039446")
+    monkeypatch.setattr(shared, "FIRM_ADDRESS", "611 Commerce Street, Suite 2611; Nashville, TN 37203")
+    g = house_style.style_guide()
+    for s in ("BPR No. 039446", "611 Commerce Street, Suite 2611", "Nashville, TN 37203",
+              "Phone: ", "Email: ", "Respectfully submitted,", "Sincerely,", "/s/ Madison T. Biggs",
+              "no markdown", "letterhead (it is added automatically)", "[TO BE COMPLETED]"):
+        assert s in g, s
+    assert "[TO BE COMPLETED]" not in house_style.filing_signature()
+
+
+def test_every_drafting_path_uses_it():
+    g = house_style.style_guide()
+    assert g in assistant.system_prompt()
+    assert g in drafting.drafting_system_prompt()
+    assert prompts.draft_prompt("Criminal Defense").endswith(g)
+    assert "BPR No. [TO BE COMPLETED]" not in drafting.drafting_system_prompt()
+    assert "[CLIENT NAME]" not in prompts.draft_prompt("Criminal Defense")
+
+
+def test_assistant_points_fee_letters_to_the_engagement_tool():
+    assert "use draft_engagement_letter, never save_draft_document" in assistant.system_prompt()
+
+
+def test_motion_draft_gets_the_client_file(attorney_session, make_client, monkeypatch):
+    make_client("testclient", client_name="Evan R. Mercer", court="Davidson County Criminal Court",
+                case_no="2026-C-1234", county="Davidson", charges="T.C.A. 39-17-417")
+    seen = {}
+
+    def create(**kw):
+        seen.update(kw)
+        return types.SimpleNamespace(content=[types.SimpleNamespace(text="MOTION")],
+                                     usage=types.SimpleNamespace(input_tokens=1, output_tokens=1))
+    import blueprints.research as research
+    monkeypatch.setattr(research, "get_anthropic_client",
+                        lambda: types.SimpleNamespace(messages=types.SimpleNamespace(create=create)))
+    r = attorney_session.post("/portal/attorney/research/draft", json={
+        "username": "testclient", "motion_type": "Motion to Suppress", "issues": "Stop was prolonged."})
+    assert r.get_json()["success"]
+    msg = seen["messages"][0]["content"]
+    for s in ("Evan R. Mercer", "Davidson County Criminal Court", "2026-C-1234", "39-17-417"):
+        assert s in msg, s
+    assert "BPR No." in seen["system"]
+
+
+def test_saved_motion_is_a_word_document(attorney_session, make_client):
+    make_client("testclient")
+    d = attorney_session.post("/portal/attorney/research/save-draft", json={
+        "username": "testclient", "category": "Motions", "motion_type": "Motion to Suppress",
+        "filename": "motion_to_suppress_20261216.docx",
+        "draft": "IN THE CRIMINAL COURT FOR DAVIDSON COUNTY, TENNESSEE\nCase No. 1\nMOTION TO SUPPRESS\nText."}).get_json()
+    assert d["success"] and d["filename"] == "motion_to_suppress_20261216.docx"
+    path = shared.CLIENT_FILES_DIR / "testclient" / "documents" / "Motions" / d["filename"]
+    xml = zipfile.ZipFile(io.BytesIO(client_files.read_bytes(path))).read("word/document.xml").decode()
+    assert "MOTION TO SUPPRESS" in xml and "IN THE CRIMINAL COURT FOR DAVIDSON COUNTY" in xml

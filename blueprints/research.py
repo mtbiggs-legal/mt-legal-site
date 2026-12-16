@@ -13,6 +13,7 @@ import anthropic
 from services import billing, client_files
 from services.html_sanitize import html_document
 
+import shared
 from shared import (
     require_auth, require_attorney, require_client, RESEARCH_HISTORY_DIR, MODEL,
     DOCS_CATEGORIES, get_anthropic_client,
@@ -247,11 +248,13 @@ def research_draft():
     if not issues_text:
         return jsonify({"error": "No issues to draft from."}), 400
     case_type = "Civil Litigation"
+    client_facts = ""
     if username:
         client = load_client_for_attorney(username)
         if not client:
             return jsonify({"error": "Client not found."}), 404
         case_type = client.get("case_type", "Civil Litigation")
+        client_facts = _client_facts(client)
     try:
         ai = get_anthropic_client()
     except ValueError as exc:
@@ -259,7 +262,8 @@ def research_draft():
     user_msg = (
         f"Motion/Document Type: {motion_type}\n\n"
         f"Practice Area: {case_type}\n\n"
-        f"Case Context:\n{case_context}\n\n"
+        + (f"Client file (use these for the caption and facts):\n{client_facts}\n\n" if client_facts else "")
+        + f"Case Context:\n{case_context}\n\n"
         f"Identified Issues:\n{issues_text}"
     )
     try:
@@ -273,6 +277,16 @@ def research_draft():
     except Exception as exc:
         current_app.logger.exception("research request failed")
         return jsonify({"error": "The research service is unavailable right now."}), 500
+
+
+def _client_facts(client) -> str:
+    """The caption facts from the client file, for the motion drafter."""
+    rows = [("Client", client.get("client_name")), ("Court", client.get("court")),
+            ("County", client.get("county")), ("Case No.", client.get("case_no")),
+            ("Charges", client.get("charges")), ("Charge level", client.get("charge_level")),
+            ("Opposing parties", ", ".join(client.get("opposing_parties") or [])),
+            ("Next court date", client.get("next_court_date"))]
+    return "\n".join(f"{k}: {v}" for k, v in rows if v)
 
 
 @research_bp.route("/portal/attorney/research/save-draft", methods=["POST"])
@@ -292,15 +306,14 @@ def research_save_draft():
     if category not in DOCS_CATEGORIES:
         category = "Motions"
     dest_dir  = _client_docs_dir(username, category)
-    safe_name = secure_filename(filename)
-    if not safe_name.lower().endswith(".txt"):
-        safe_name += ".txt"
-    dest = dest_dir / safe_name
-    stem, n = Path(safe_name).stem, 2
+    safe_name = secure_filename(Path(filename).stem) or "draft"
+    dest = dest_dir / f"{safe_name}.docx"
+    stem, n = safe_name, 2
     while dest.exists():
-        dest = dest_dir / f"{stem}_{n}.txt"
+        dest = dest_dir / f"{stem}_{n}.docx"
         n += 1
-    client_files.write_path(dest, draft_text.encode("utf-8"))
+    from services.docx_writer import text_to_docx
+    client_files.write_path(dest, text_to_docx(motion_type, draft_text, shared.MANAGING_PARTNER["display"]))
 
     today     = datetime.now().strftime("%Y-%m-%d")
     entry_ai  = billing.auto_entry(date=today, hours=0.2,

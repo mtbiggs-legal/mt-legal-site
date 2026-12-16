@@ -136,7 +136,7 @@ Output ONLY the issue list — no intro, no closing remarks.""",
 DRAFT_PROMPTS = {
     "Criminal Defense": """You are an expert criminal defense attorney drafting a motion for Tennessee state court.
 Draft a complete, professional legal motion. Include:
-- Proper caption (use [CLIENT NAME] and [CASE NO.] as placeholders)
+- Proper caption (from the case facts given; [TO BE COMPLETED] for anything missing)
 - Introduction stating the relief sought
 - Statement of Facts (incorporate facts from the case context)
 - Legal Standard / Standard of Review
@@ -149,7 +149,7 @@ Output ONLY the motion text — no markdown, no asterisks, no commentary.""",
 
     "Civil": """You are an expert civil litigation attorney drafting a legal document for Tennessee state court.
 Draft a complete, professional legal document. Include:
-- Proper caption (use [CLIENT NAME] and [CASE NO.] as placeholders)
+- Proper caption (from the case facts given; [TO BE COMPLETED] for anything missing)
 - Introduction stating the relief sought or purpose of the filing
 - Statement of Facts
 - Legal Standard / Standard of Review (where applicable)
@@ -162,7 +162,7 @@ Output ONLY the document text — no markdown, no asterisks, no commentary.""",
 
     "DeFi / Crypto Law": """You are an expert attorney specializing in DeFi, cryptocurrency, and blockchain law drafting a legal document.
 Draft a complete, professional legal document. Include:
-- Proper heading and identification of parties (use [CLIENT NAME] and [ENTITY] as placeholders)
+- Proper heading and identification of parties (from the case facts given; [TO BE COMPLETED] for anything missing)
 - Clear statement of purpose
 - Factual background including relevant blockchain/protocol details
 - Legal analysis with citations to SEC guidance, CFTC rules, FinCEN guidance, state law, and relevant case law (SEC v. Ripple, SEC v. Coinbase, Howey, Reves)
@@ -222,6 +222,12 @@ def issuespot_prompt(case_type: str) -> str:
 
 
 def draft_prompt(case_type: str) -> str:
+    """The drafting prompt for a practice area, with the firm's house style."""
+    from services import house_style
+    return _draft_prompt(case_type) + "\n\n" + house_style.style_guide()
+
+
+def _draft_prompt(case_type: str) -> str:
     case_type = prompt_case_type(case_type)
     if case_type == "Crypto LLC Formation":
         return DRAFT_PROMPTS.get("Crypto LLC", DRAFT_PROMPTS["Civil"])

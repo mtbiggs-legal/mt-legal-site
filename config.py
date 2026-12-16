@@ -211,8 +211,9 @@ class Settings:
         self.DROPBOX_SIGN_TEST_MODE = flag("DROPBOX_SIGN_TEST_MODE", default=True)
         # Signature block on filing packages (the managing partner's Tennessee
         # BPR number). Some .env files name it ATTORNEY_BPR_NUMBER.
-        self.ATTORNEY_BPR = get("ATTORNEY_BPR") or get("ATTORNEY_BPR_NUMBER")
-        self.FIRM_ADDRESS = get("FIRM_ADDRESS")
+        self.ATTORNEY_BPR = get("ATTORNEY_BPR") or get("ATTORNEY_BPR_NUMBER") or "039446"
+        # Office address lines, separated by ";".
+        self.FIRM_ADDRESS = get("FIRM_ADDRESS") or "611 Commerce Street, Suite 2611; Nashville, TN 37203"
         # Letterhead contact line on firm letters (the public numbers on the
         # business card).
         self.FIRM_PHONE_DISPLAY = get("FIRM_PHONE") or "615-606-2603"
