@@ -28,7 +28,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 load_dotenv(Path(__file__).resolve().with_name(".env"))
 
 import shared  # noqa: E402
-from services import accounts, security, storage, trusted_devices  # noqa: E402
+from services import accounts, security, storage, trusted_devices, watchdog  # noqa: E402
 from services import blog_scheduler, email_review_scheduler, firm_admin_scheduler  # noqa: E402
 
 from blueprints.auth            import auth_bp            # noqa: E402
@@ -119,6 +119,15 @@ def create_app(kind: str = "all") -> Flask:
     )
     if shared.IS_PRODUCTION:
         _production_wsgi(a, kind)
+
+    # Registered first, so it also covers the gate below.
+    @a.before_request
+    def _watch_request():
+        watchdog.start(request.method, request.path)
+
+    @a.teardown_request
+    def _unwatch_request(_exc):
+        watchdog.finish()
 
     @a.before_request
     def _access_gate():
