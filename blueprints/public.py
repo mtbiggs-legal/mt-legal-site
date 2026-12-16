@@ -117,8 +117,9 @@ def _llms_header():
         "",
         f"> {FIRM_NAME} is a client-centered solo law practice in Nashville, Tennessee, led by "
         f"{MANAGING_PARTNER['display']}, {MANAGING_PARTNER['title']}. It pairs traditional "
-        "practice (criminal defense, civil rights litigation, estate and family planning, "
-        "personal injury) with dedicated support for DeFi and digital-asset operations "
+        "practice (DUI, drug possession and probation violation defense, domestic violence "
+        "and orders of protection, civil rights litigation, estate and family planning) "
+        "with dedicated support for DeFi and digital-asset operations "
         "(digital asset structuring, stablecoins and agentic commerce, real-world asset "
         "tokenization).",
         "",
@@ -250,6 +251,7 @@ def emerging_tech():
 _MOVED_PRACTICE_AREAS = {
     "civil-litigation":         "civil-rights",
     "real-estate-tokenization": "rwa-tokenization",
+    "criminal-defense":         "dui-drugs-probation",
 }
 
 
@@ -405,9 +407,10 @@ def chat_message():
         f"practice led by {MANAGING_PARTNER['display']}. It is a client-centered firm "
         "with dedicated support for DeFi and digital-asset operations: digital asset "
         "structuring, stablecoins and agentic commerce, and real-world asset tokenization. "
-        "It also provides traditional practice: criminal defense, civil rights litigation, "
-        "estate and family planning, and personal injury, across Nashville and Middle "
-        "Tennessee. The attorney is a trial attorney who has been involved in the crypto space since "
+        "It also provides traditional practice: DUI, drug possession and probation "
+        "violation defense, domestic violence and orders of protection, civil rights "
+        "litigation, and estate and family planning, across Nashville and Middle "
+        "Tennessee. It does not handle personal injury cases. The attorney is a trial attorney who has been involved in the crypto space since "
         "2017, and the firm focuses on representing individuals against bigger players. A core "
         "belief of the firm is that client representation and decentralization share one idea: protecting the individual, their privacy, and their "
         "fundamental rights from overreaching power. You help answer "

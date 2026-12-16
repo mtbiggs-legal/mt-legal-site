@@ -29,11 +29,15 @@
         <label for="case_type">Case Type <span class="field-optional">(optional)</span></label>
         <select id="case_type" name="case_type" data-on-change='[["updateDynamicFields",[]]]'>
           <option value="">— Select —</option>
-          <option value="Criminal Defense">Criminal Defense</option>
+          <option value="Criminal Defense — DUI">DUI</option>
+          <option value="Criminal Defense — Drug Possession">Drug Possession</option>
+          <option value="Criminal Defense — Probation Violation">Probation Violation</option>
+          <option value="Criminal Defense — Domestic Violence">Domestic Violence Charge</option>
+          <option value="Order of Protection">Order of Protection</option>
+          <option value="Criminal Defense">Other Criminal Charge</option>
           <option value="Civil Rights">Civil Rights</option>
           <option value="Civil Litigation">Civil Litigation</option>
           <option value="Contract Dispute">Contract Dispute</option>
-          <option value="Personal Injury">Personal Injury</option>
           <option value="Family Law — Divorce">Family Law — Divorce</option>
           <option value="Family Law — Child Custody">Family Law — Child Custody</option>
           <option value="Family Law — Other">Family Law — Other</option>
@@ -153,52 +157,6 @@
             <option value="Visitation rights">Visitation rights only</option>
             <option value="Modifying existing order">Modifying existing order</option>
           </select>
-        </div>
-      </div>
-
-      <!-- ── PERSONAL INJURY fields ─────────────────────────────────────────── -->
-      <div id="fields-pi" class="dynamic-fields" style="display:none;contents:''">
-        <div class="form-section-title">Personal Injury Details</div>
-        <div class="form-group">
-          <label for="incident_date">Incident Date <span class="field-optional">(optional)</span></label>
-          <input type="date" id="incident_date" name="incident_date" />
-        </div>
-        <div class="form-group">
-          <label for="incident_type">Type of Incident <span class="field-optional">(optional)</span></label>
-          <select id="incident_type" name="incident_type">
-            <option value="">— Select —</option>
-            <option value="Auto / Vehicle Accident">Auto / Vehicle Accident</option>
-            <option value="Slip and Fall / Premises Liability">Slip and Fall / Premises Liability</option>
-            <option value="Medical Malpractice">Medical Malpractice</option>
-            <option value="Product Liability">Product Liability</option>
-            <option value="Workplace Injury">Workplace Injury</option>
-            <option value="Dog Bite / Animal Attack">Dog Bite / Animal Attack</option>
-            <option value="Other Personal Injury">Other Personal Injury</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="injuries_sustained">Injuries Sustained <span class="field-optional">(optional)</span></label>
-          <input type="text" id="injuries_sustained" name="injuries_sustained" placeholder="e.g. Broken arm, herniated disc, concussion" />
-        </div>
-        <div class="form-group">
-          <label for="at_fault_party">At-Fault Party / Defendant <span class="field-optional">(optional)</span></label>
-          <input type="text" id="at_fault_party" name="at_fault_party" placeholder="Person, business, or government entity" />
-        </div>
-        <div class="form-group">
-          <label for="insurance_company">Their Insurance Company <span class="field-optional">(optional)</span></label>
-          <input type="text" id="insurance_company" name="insurance_company" placeholder="e.g. State Farm, Allstate" />
-        </div>
-        <div class="form-group">
-          <label for="claim_number">Claim Number (if filed) <span class="field-optional">(optional)</span></label>
-          <input type="text" id="claim_number" name="claim_number" placeholder="e.g. CLM-2026-00142" />
-        </div>
-        <div class="form-group">
-          <label for="medical_treatment">Medical Treatment Received <span class="field-optional">(optional)</span></label>
-          <input type="text" id="medical_treatment" name="medical_treatment" placeholder="e.g. ER visit, surgery, physical therapy" />
-        </div>
-        <div class="form-group">
-          <label for="approx_medical_bills">Approximate Medical Bills to Date <span class="field-optional">(optional)</span></label>
-          <input type="text" id="approx_medical_bills" name="approx_medical_bills" placeholder="e.g. $12,500" />
         </div>
       </div>
 
@@ -586,10 +544,13 @@
   // Map case type values to their dynamic field block IDs
   var FIELD_MAP = {
     "Criminal Defense":           "fields-criminal",
+    "Criminal Defense — DUI":                 "fields-criminal",
+    "Criminal Defense — Drug Possession":     "fields-criminal",
+    "Criminal Defense — Probation Violation": "fields-criminal",
+    "Criminal Defense — Domestic Violence":   "fields-criminal",
     "Family Law — Divorce":       "fields-family",
     "Family Law — Child Custody": "fields-family",
     "Family Law — Other":         "fields-family",
-    "Personal Injury":            "fields-pi",
     "Employment Law":             "fields-employment",
     "Real Estate":                "fields-realestate",
     "Contract Dispute":           "fields-contract",
@@ -599,7 +560,7 @@
     "Estate Planning":            "fields-estate",
   };
 
-  var ALL_FIELD_IDS = ["fields-criminal","fields-family","fields-pi",
+  var ALL_FIELD_IDS = ["fields-criminal","fields-family",
                        "fields-employment","fields-realestate","fields-contract","fields-defi",
                        "fields-crypto-llc","fields-tokenization","fields-estate"];
 

@@ -53,16 +53,24 @@ RETIRED = {
 }
 
 
+# Criminal-defense posts keep their area, but the criminal practice is now two
+# pages; the general posts (arrests, DUI) link to the DUI and drug page.
+CRIMINAL_LABEL = "Criminal Defense"
+CRIMINAL_PAGE = "dui-drugs-probation"
+
+
 def area_label(slug: str) -> str:
     """The name readers see for a blog area ("" for an unknown area)."""
     if slug == "estate-business":
         return ESTATE_LABEL
+    if slug == "criminal-defense":
+        return CRIMINAL_LABEL
     return PRACTICE_AREAS.get(slug, {}).get("name", "")
 
 
 def area_page(slug: str) -> str:
     """The practice page a blog area links to."""
-    return ESTATE_PAGE if slug == "estate-business" else slug
+    return {"estate-business": ESTATE_PAGE, "criminal-defense": CRIMINAL_PAGE}.get(slug, slug)
 
 
 def _posts_dir():

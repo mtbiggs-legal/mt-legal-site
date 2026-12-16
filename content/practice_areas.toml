@@ -120,107 +120,234 @@ a = """\
     Tennessee franchise and excise tax and whether an S-election makes sense."""
 
 
-[practice_areas.criminal-defense]
-name = "Criminal Defense"
+[practice_areas.dui-drugs-probation]
+name = "DUI, Drug Possession & Probation Violations"
 tagline = """\
-    Standing between you and the full weight of the state: DUI, drug, assault, \
-    theft, and felony defense in Davidson, Rutherford, and surrounding county \
-    courts."""
-case_types = ["Criminal Defense"]
+    Defense for DUI, drug possession, and probation violation charges in \
+    Davidson, Rutherford, and surrounding Middle Tennessee courts."""
+case_types = [
+    "Criminal Defense — DUI",
+    "Criminal Defense — Drug Possession",
+    "Criminal Defense — Probation Violation",
+]
 helps = [
     """\
-        Protects your rights from the first police contact. No statements, searches, \
-        or interviews without counsel.""",
+        Reviews the traffic stop, the search, and the testing for problems that can \
+        keep evidence out of court.""",
     """\
-        Challenges the State's evidence: the stop, the search, lab results, and \
-        witness credibility.""",
-    "Negotiates with prosecutors for dismissal, diversion, or reduced charges.",
+        Handles the license side of a DUI, including implied-consent issues, \
+        restricted licenses, and ignition interlock.""",
     """\
-        Takes your case to trial when the State can't prove it, and pursues \
-        expungement afterward.""",
+        Pursues diversion, treatment-based options, or reduced charges where the law \
+        allows, and trial when it doesn't.""",
+    """\
+        Stands beside you at a probation violation hearing and argues for keeping \
+        you at home, at work, and with your family.""",
 ]
 overview = """\
-    Madison Biggs spent more than five years with the Nashville Defenders, handling \
-    every kind of criminal case, often as an uphill battle from the first day. \
-    Before law school he worked inside the Rutherford County criminal court clerk's \
-    office. He knows how these cases move from General Sessions through Criminal \
-    Court, and what it takes to get a charge reduced, diverted, or dismissed."""
+    A DUI, a possession charge, or a probation violation warrant can put your \
+    license, your job, and your freedom at risk all at once. These cases move \
+    quickly, often starting in General Sessions Court within days of an arrest, and \
+    the early decisions shape everything that follows. MT Legal builds each defense \
+    from the evidence up: the reason for the stop, how the search was done, how the \
+    test was given, and what the State can actually prove."""
 focus = [
-    """\
-        Constitutional protections under the Fourth, Fifth, and Sixth Amendment \
-        challenges""",
-    "Suppression arguments and Brady/Giglio material",
-    "Sentencing guidelines and mitigation",
-    "Procedural defenses and challenges to the state’s case",
-    "DUI defense, implied-consent hearings, and restricted licenses",
+    "DUI defense, including first and repeat offenses",
+    "Implied-consent violations, restricted licenses, and ignition interlock",
+    "Breath and blood test challenges and field sobriety testing",
+    "Simple possession, casual exchange, and possession with intent charges",
+    "Suppression of evidence from unlawful stops and searches",
+    "Probation violation hearings, for technical and new-offense violations",
     "Judicial diversion, pretrial diversion, and expungement eligibility",
 ]
 local = """\
-    Most Nashville cases begin in Davidson County General Sessions Court, where \
-    bond, preliminary hearings, and many misdemeanor resolutions happen. Felonies \
-    bound over go to the grand jury and Davidson County Criminal Court. We also \
-    appear in Rutherford, Williamson, Wilson, and Sumner County courts."""
+    Most Nashville DUI and drug cases begin in Davidson County General Sessions \
+    Court, where bond, preliminary hearings, and many misdemeanor resolutions \
+    happen. A probation violation warrant usually goes back to the court that \
+    imposed the sentence. We also appear in Rutherford, Williamson, Wilson, and \
+    Sumner County courts."""
 
-[practice_areas.criminal-defense.story]
+[practice_areas.dui-drugs-probation.story]
 heading = "Where passion meets the courtroom"
 paras = [
     """\
-        I learned how criminal cases really work from inside the system. Before law \
-        school I spent two years as a deputy court clerk in Rutherford County's \
-        criminal court, watching cases move from filing to disposition, and I saw \
-        how often the person at the center of it all had the least say. In law \
-        school I interned with the District Attorney's Office, so I know how the \
-        other side builds a case. Then I chose the defense table, and spent more \
-        than five years with the Nashville Defenders taking on every sort of case, \
-        many of them uphill battles against long odds.""",
+        Before law school I spent two years as a deputy court clerk in Rutherford \
+        County's criminal court, and I saw how a single arrest ripples through a \
+        person's life: the license, the job, the family that depends on both. In \
+        law school I interned with the District Attorney's Office, so I know how \
+        the other side builds these cases. Then I chose the defense table, and I \
+        have spent more than five years defending people in Nashville's criminal \
+        courts.""",
     """\
-        That is still the job: you against the full weight of the state, and me \
-        making sure the state has to prove every word. I read the discovery myself, \
-        I stand beside you in court myself, and you can reach me directly. The same \
-        belief that pulled me into crypto in 2017, that individuals deserve control \
-        over their own lives and property, is the one I bring to your defense.""",
+        A DUI or possession charge is often someone's first time in a courtroom, \
+        and a probation violation can feel like the system has already decided. \
+        Neither is the end of the story. I read the discovery myself, I stand \
+        beside you in court myself, and you can reach me directly.""",
 ]
 
-[[practice_areas.criminal-defense.process]]
+[[practice_areas.dui-drugs-probation.process]]
 title = "Call early"
 detail = """\
-    Ideally before your first court date. Bond, no-contact conditions, and evidence \
+    Ideally before your first court date. Bond, license deadlines, and evidence \
     preservation can be addressed right away."""
 
-[[practice_areas.criminal-defense.process]]
-title = "Discovery and investigation"
+[[practice_areas.dui-drugs-probation.process]]
+title = "Review the evidence"
 detail = """\
-    Body-cam, dash-cam, lab results, and witness statements, reviewed for \
-    suppression issues and weaknesses in the State's case."""
+    Dash-cam and body-cam video, test records, lab reports, and the reason for the \
+    stop, checked for suppression issues and weaknesses in the State's case."""
 
-[[practice_areas.criminal-defense.process]]
+[[practice_areas.dui-drugs-probation.process]]
 title = "Negotiate or litigate"
 detail = "Diversion, reduced charges, or dismissal where available. Trial when it isn't."
 
-[[practice_areas.criminal-defense.process]]
+[[practice_areas.dui-drugs-probation.process]]
 title = "Clean up the record"
 detail = """\
     Expungement and record relief once the case is over, where Tennessee law allows \
     it."""
 
-[[practice_areas.criminal-defense.faqs]]
-q = "Should I talk to the police about my case?"
+[[practice_areas.dui-drugs-probation.faqs]]
+q = "Will I lose my license after a DUI arrest?"
 a = """\
-    Not without a lawyer. You can politely decline to answer questions and ask for \
-    counsel. Anything you say can be used against you."""
+    A DUI conviction in Tennessee generally carries a license revocation, and \
+    refusing a test can carry a separate one. In many cases a restricted license is \
+    available, often with an ignition interlock device, so you can keep driving to \
+    work, school, and court."""
 
-[[practice_areas.criminal-defense.faqs]]
+[[practice_areas.dui-drugs-probation.faqs]]
+q = "Can a drug possession charge be dismissed?"
+a = """\
+    Sometimes. Problems with the stop or the search can keep the evidence out of \
+    court, and many first-time possession charges qualify for diversion, which \
+    ends in dismissal and expungement once completed. Eligibility depends on the \
+    charge and your record."""
+
+[[practice_areas.dui-drugs-probation.faqs]]
+q = "What happens at a probation violation hearing?"
+a = """\
+    The judge decides whether you violated the terms of your probation and, if so, \
+    what happens next. That can range from continuing probation with new conditions \
+    to serving some or all of the original sentence. The State's burden is lower \
+    than at trial, so preparation matters."""
+
+[[practice_areas.dui-drugs-probation.faqs]]
 q = "Can my charge be expunged in Tennessee?"
 a = """\
     Often, yes. Dismissed charges, completed diversion, and many eligible \
     convictions can be expunged under T.C.A. § 40-32-101. Eligibility depends on the \
     offense and your record."""
 
-[[practice_areas.criminal-defense.faqs]]
-q = "What is judicial diversion?"
+
+[practice_areas.domestic-violence]
+name = "Domestic Violence & Orders of Protection"
+tagline = """\
+    Defense for domestic assault charges, and representation for people seeking \
+    or answering an order of protection in Middle Tennessee."""
+case_types = ["Criminal Defense — Domestic Violence", "Order of Protection"]
+helps = [
+    """\
+        Explains bond conditions and no-contact orders so nothing is violated while \
+        the case is pending.""",
+    """\
+        Investigates what actually happened: messages, call logs, photos, \
+        witnesses, and prior history.""",
+    """\
+        Prepares for the order of protection hearing, whether you are asking for \
+        protection or responding to a petition.""",
+    """\
+        Plans for the effects that reach beyond the case: firearms, housing, \
+        custody, and immigration.""",
+]
+overview = """\
+    A domestic violence accusation can change where you live, when you see your \
+    children, and whether you can own a firearm, often before a court has heard a \
+    single fact. An order of protection can do the same on a fast timeline. MT Legal \
+    represents people charged with domestic assault and people on either side of an \
+    order of protection hearing, and treats each case with the care its consequences \
+    demand."""
+focus = [
+    "Domestic assault and aggravated domestic assault charges",
+    "Bond conditions, no-contact orders, and alleged violations",
+    "Temporary (ex parte) and extended orders of protection",
+    "Order of protection hearings for petitioners and respondents",
+    "Firearm surrender and restrictions tied to orders and convictions",
+    "Coordination with related divorce, custody, and housing matters",
+]
+local = """\
+    In Davidson County, domestic violence charges and order of protection petitions \
+    are heard in General Sessions Court. Tennessee law generally calls for a hearing \
+    within 15 days after a temporary order of protection is served, so preparation \
+    has to start right away. We also appear in Rutherford, Williamson, Wilson, and \
+    Sumner County courts."""
+
+[practice_areas.domestic-violence.story]
+heading = "Where passion meets the courtroom"
+paras = [
+    """\
+        Domestic cases are some of the most personal in any courthouse. Behind every \
+        file is a household, often children, and a set of facts that rarely fits \
+        neatly into a police report. In Middle Tennessee's criminal courts I have \
+        seen how quickly one night can lead to an arrest, a no-contact order, and a \
+        family split apart before anyone has been heard.""",
+    """\
+        My job is to make sure the court hears the whole story. Whether you have been \
+        accused or you need protection, I will tell you plainly where you stand, move \
+        quickly to gather the evidence, and stand beside you at every hearing.""",
+]
+
+[[practice_areas.domestic-violence.process]]
+title = "Act quickly"
+detail = """\
+    Hearing dates and bond conditions come fast. The sooner we talk, the more \
+    options you have."""
+
+[[practice_areas.domestic-violence.process]]
+title = "Gather the facts"
+detail = """\
+    Messages, call logs, photos, 911 recordings, and witnesses, collected before \
+    they disappear."""
+
+[[practice_areas.domestic-violence.process]]
+title = "Prepare for the hearing"
+detail = """\
+    Testimony, exhibits, and the questions the other side is likely to ask, \
+    worked through ahead of time."""
+
+[[practice_areas.domestic-violence.process]]
+title = "Plan for what comes next"
+detail = """\
+    Custody, housing, firearms, and record relief, so the outcome works for the \
+    rest of your life."""
+
+[[practice_areas.domestic-violence.faqs]]
+q = "What is an order of protection?"
 a = """\
-    A form of probation under T.C.A. § 40-35-313 that, if completed, ends in \
-    dismissal and expungement. Not every charge or defendant qualifies."""
+    A civil court order that can require someone to stay away from you, leave a \
+    shared home, and give up firearms. A judge can issue a temporary order quickly, \
+    and a hearing follows where both sides can present evidence before a longer \
+    order is entered."""
+
+[[practice_areas.domestic-violence.faqs]]
+q = "Can I contact the other person while the case is pending?"
+a = """\
+    Not if a no-contact condition or order is in place, even if they reach out \
+    first. Violating it can lead to new charges or revoked bond, so ask your lawyer \
+    before any contact."""
+
+[[practice_areas.domestic-violence.faqs]]
+q = "Can the alleged victim drop the charges?"
+a = """\
+    Not on their own. Once charges are filed, the State decides whether to go \
+    forward, though the alleged victim's wishes can matter in how the case is \
+    resolved."""
+
+[[practice_areas.domestic-violence.faqs]]
+q = "Does a domestic violence conviction affect gun rights?"
+a = """\
+    Yes. Federal law generally prohibits firearm possession after a domestic \
+    violence conviction, and Tennessee law restricts firearms while an order of \
+    protection is in effect."""
 
 
 [practice_areas.civil-rights]
@@ -596,64 +723,6 @@ q = "How are investors taxed?"
 a = """\
     An LLC taxed as a partnership issues K-1s and passes income and depreciation \
     through to investors. We coordinate the structure with your CPA."""
-
-
-[practice_areas.personal-injury]
-name = "Personal Injury & Liabilities"
-tagline = """\
-    Auto, premises, product, and negligence claims across Middle Tennessee, from \
-    first demand through trial."""
-case_types = ["Personal Injury"]
-helps = [
-    "Preserves evidence and protects Tennessee's one-year filing deadline.",
-    """\
-        Deals with the insurance companies so a recorded statement doesn't undercut \
-        your claim.""",
-    """\
-        Documents medical bills, lost wages, and future care so the claim is valued \
-        in full.""",
-    "Negotiates a settlement, or files suit and takes the case to trial.",
-]
-focus = [
-    "Tennessee's modified comparative fault rule (T.C.A. § 29-11-103)",
-    "Healthcare Liability Act pre-suit requirements for medical claims",
-    "Applicable statutes of limitations and filing deadlines",
-    "When expert testimony is required to prove the claim",
-    "Premises liability for unsafe property conditions",
-    "Product liability for defective products",
-]
-local = """\
-    Tennessee gives most injury victims only one year to file suit, one of the \
-    shortest deadlines in the country. Crashes on I-24, I-40, and I-65 often involve \
-    commercial carriers with their own insurers and evidence rules."""
-
-[practice_areas.personal-injury.story]
-heading = "Where passion meets the courtroom"
-paras = [
-    """\
-        After an injury you are usually up against an insurance company with \
-        adjusters, defense lawyers, and a playbook built to pay as little as \
-        possible. My career has been spent on the side of the individual in exactly \
-        that kind of fight, and I do not accept the first number just because it is \
-        the first number.""",
-    """\
-        I keep injury cases personal. You will know what your claim is worth and \
-        why, what the insurer is doing and why, and you will hear it from me, not a \
-        case manager. If a fair settlement is not on the table, the case gets \
-        prepared for trial.""",
-]
-
-[[practice_areas.personal-injury.faqs]]
-q = "How much does it cost to hire you?"
-a = """\
-    Injury cases are typically handled on a contingency fee: no fee unless there is \
-    a recovery. Terms are set out in a written agreement."""
-
-[[practice_areas.personal-injury.faqs]]
-q = "What if I was partly at fault?"
-a = """\
-    You can still recover if you were less than 50% at fault; your award is reduced \
-    by your share."""
 
 
 # Emerging Tech hub (/emerging-tech): the practice areas it links into, and

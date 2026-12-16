@@ -95,6 +95,9 @@ class Settings:
             "Real Estate", "Employment Law", "DeFi / Crypto Law", "Crypto LLC Formation",
             "Real World Assets Tokenization", "AI / Technology Law", "Civil Rights",
             "Stablecoins / Agentic Payments", "Estate Planning", "Other",
+            "Criminal Defense — DUI", "Criminal Defense — Drug Possession",
+            "Criminal Defense — Probation Violation", "Criminal Defense — Domestic Violence",
+            "Order of Protection",
         )}
 
         # ── Deployment ───────────────────────────────────────────────────────

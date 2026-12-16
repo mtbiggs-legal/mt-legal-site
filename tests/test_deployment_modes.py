@@ -30,7 +30,7 @@ def test_public_site_only_hides_private_routes(client, monkeypatch, path):
 
 @pytest.mark.parametrize("path", [
     "/", "/meet-the-firm", "/emerging-tech", "/why-nashville", "/case-search",
-    "/how-it-works", "/intake", "/practice/criminal-defense",
+    "/how-it-works", "/intake", "/practice/dui-drugs-probation", "/practice/domestic-violence",
 ])
 def test_public_site_only_keeps_public_pages(client, monkeypatch, path):
     monkeypatch.setattr(shared, "PUBLIC_SITE_ONLY", True)

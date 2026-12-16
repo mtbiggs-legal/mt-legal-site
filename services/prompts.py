@@ -205,7 +205,15 @@ Output ONLY the document text — no markdown, no asterisks, no commentary.""",
 }
 
 
+def prompt_case_type(case_type: str) -> str:
+    """Criminal sub-types ("Criminal Defense — DUI") share the criminal prompts."""
+    if case_type and case_type.startswith("Criminal Defense"):
+        return "Criminal Defense"
+    return case_type
+
+
 def issuespot_prompt(case_type: str) -> str:
+    case_type = prompt_case_type(case_type)
     if case_type in ISSUESPOT_PROMPTS:
         return ISSUESPOT_PROMPTS[case_type]
     if case_type and case_type.startswith("Family Law"):
@@ -214,6 +222,7 @@ def issuespot_prompt(case_type: str) -> str:
 
 
 def draft_prompt(case_type: str) -> str:
+    case_type = prompt_case_type(case_type)
     if case_type == "Crypto LLC Formation":
         return DRAFT_PROMPTS.get("Crypto LLC", DRAFT_PROMPTS["Civil"])
     if case_type == "Estate Planning":

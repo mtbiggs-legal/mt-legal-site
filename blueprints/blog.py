@@ -22,7 +22,7 @@ def index():
     all_posts = blog.published_posts()
     present = {p.get("area") for p in all_posts}
     areas = [{"slug": s, "name": blog.area_label(s)}
-             for s in blog.BLOG_AREAS if s in present and s in PRACTICE_AREAS]
+             for s in blog.BLOG_AREAS if s in present and blog.area_label(s)]
     area = request.args.get("area", "")
     selected = area if any(a["slug"] == area for a in areas) else ""
     posts = [p for p in all_posts if p.get("area") == selected] if selected else all_posts

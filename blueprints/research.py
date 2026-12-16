@@ -26,6 +26,7 @@ from services.accounts import load_client_for_attorney
 from services.documents import extract_document_text
 from services.prompts import (
     CIVIL_SYSTEM_PROMPT, RESEARCH_ANALYZE_PROMPT, RESEARCH_AUTHORITY_PROMPT, SYSTEM_PROMPTS,
+    prompt_case_type,
     draft_prompt, issuespot_prompt,
 )
 
@@ -35,7 +36,7 @@ research_bp = Blueprint("research", __name__)
 
 
 def _pick_prompt(case_type: str) -> str:
-    return SYSTEM_PROMPTS.get(case_type, CIVIL_SYSTEM_PROMPT)
+    return SYSTEM_PROMPTS.get(prompt_case_type(case_type), CIVIL_SYSTEM_PROMPT)
 
 
 # ── Attorney research page (not linked from the public site) ──────────────────────────────────────────

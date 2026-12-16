@@ -24,9 +24,9 @@ def test_unknown_practice_area_404s(client):
 
 
 def test_practice_page_cta_prefills_the_first_case_type(client):
-    resp = client.get("/practice/criminal-defense")
+    resp = client.get("/practice/dui-drugs-probation")
     html = resp.get_data(as_text=True)
-    assert "/intake?case_type=Criminal%20Defense" in html
+    assert "/intake?case_type=Criminal%20Defense%20%E2%80%94%20DUI" in html
 
 
 def test_practice_page_links_to_other_areas_not_itself(client):
@@ -94,7 +94,9 @@ def test_homepage_practice_cards_have_no_numbers(client):
 
 def test_footer_practice_links_point_to_practice_pages(client):
     html = client.get("/").get_data(as_text=True)
-    assert 'href="/practice/criminal-defense"' in html
+    assert 'href="/practice/dui-drugs-probation"' in html
+    assert 'href="/practice/domestic-violence"' in html
+    assert "/practice/personal-injury" not in html
     assert 'href="/practice/civil-rights"' in html
     assert 'href="/practice/stablecoins"' in html
     assert 'href="/practice/family-law"' in html
@@ -132,7 +134,7 @@ def test_research_and_drafting_tools_are_attorney_only(client, attorney_session,
 
 
 def test_public_pages_do_not_link_attorney_tools(client):
-    for path in ["/", "/meet-the-firm", "/emerging-tech", "/practice/criminal-defense"]:
+    for path in ["/", "/meet-the-firm", "/emerging-tech", "/practice/dui-drugs-probation"]:
         html = client.get(path).get_data(as_text=True)
         assert 'href="/research"' not in html and 'href="/drafting"' not in html, path
 
@@ -182,3 +184,23 @@ def test_retired_practice_pages_redirect_to_emerging_tech(client, slug):
 def test_stablecoins_page_covers_agentic_payments(client):
     html = client.get("/practice/stablecoins").get_data(as_text=True)
     assert "Stablecoins &amp; Agentic Commerce" in html and "What are agentic payments?" in html
+
+
+def test_old_criminal_defense_url_redirects_to_the_dui_page(client):
+    resp = client.get("/practice/criminal-defense")
+    assert resp.status_code == 301 and resp.headers["Location"].endswith("/practice/dui-drugs-probation")
+
+
+def test_personal_injury_is_gone_from_the_public_site(client):
+    assert client.get("/practice/personal-injury").status_code == 404
+    for path in ["/", "/intake", "/meet-the-firm", "/llms.txt"]:
+        html = client.get(path).get_data(as_text=True).lower()
+        assert "personal injury" not in html and "personal-injury" not in html, path
+
+
+def test_criminal_sub_types_use_the_criminal_portal_prompts():
+    from services import prompts
+    for t in ("Criminal Defense — DUI", "Criminal Defense — Domestic Violence"):
+        assert prompts.issuespot_prompt(t) == prompts.ISSUESPOT_PROMPTS["Criminal Defense"]
+        assert prompts.draft_prompt(t) == prompts.DRAFT_PROMPTS["Criminal Defense"]
+

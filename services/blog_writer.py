@@ -74,10 +74,13 @@ def next_topic(area: str):
 
 ESTATE_ABOUT = ("Wills, trusts, powers of attorney and business succession, including "
                 "crypto and other digital assets.")
+CRIMINAL_ABOUT = ("Defense for DUI, drug possession, probation violations, domestic "
+                  "violence and other criminal charges in Middle Tennessee courts.")
+AREA_ABOUT = {"estate-business": ESTATE_ABOUT, "criminal-defense": CRIMINAL_ABOUT}
 
 
 def _user_prompt(area, fmt, topic, past_titles):
-    about = ESTATE_ABOUT if area == "estate-business" else PRACTICE_AREAS[area]["tagline"]
+    about = AREA_ABOUT.get(area) or PRACTICE_AREAS[area]["tagline"]
     lines = [
         f"Practice area: {blog.area_label(area)} ({about})",
         f"Format: {fmt}",
@@ -105,7 +108,7 @@ def _parse_json(text):
 
 
 def generate_post(area, fmt, topic, past_titles):
-    if area not in PRACTICE_AREAS:
+    if area not in AREA_ABOUT and area not in PRACTICE_AREAS:
         raise BlogGenerationError(f"Unknown area: {area}")
     try:
         resp = shared.get_anthropic_client().messages.create(

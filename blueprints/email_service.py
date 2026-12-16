@@ -47,6 +47,11 @@ ATTORNEY_DISPLAY = _AttorneyDisplay()
 # Practice area → short phrase used inside the email body
 PRACTICE_BLURB = {
     "Criminal Defense":           "criminal defense",
+    "Criminal Defense — DUI":                 "DUI defense",
+    "Criminal Defense — Drug Possession":     "drug possession defense",
+    "Criminal Defense — Probation Violation": "probation violation defense",
+    "Criminal Defense — Domestic Violence":   "domestic violence defense",
+    "Order of Protection":        "orders of protection",
     "DeFi / Crypto Law":          "DeFi and cryptocurrency law",
     "Crypto LLC Formation":       "crypto LLC formation",
     "Real World Assets Tokenization": "real-world asset tokenization",
