@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ "Page Not Found" if invalid else "Trust This Device" }} — {{ firm_name }}{% endblock %}
+{% block styles %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="card auth-card">
+    {% if invalid %}
+      <h2 class="auth-title">Page not found</h2>
+      <p class="auth-lead">This link doesn't work. It may have expired or already been used.</p>
+    {% else %}
+      <h2 class="auth-title">Trust This Device</h2>
+      <p class="auth-lead">This lets this browser reach the attorney sign-in. You'll still need your
+        password and authenticator code. Only do this on a device you own.</p>
+      <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-group auth-field">
+          <label for="name">Name this device</label>
+          <input type="text" id="name" name="name" maxlength="60" required
+                 placeholder="e.g. Office PC, iPhone, MacBook" />
+        </div>
+        <button type="submit" class="btn btn-primary auth-submit">Trust This Device →</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

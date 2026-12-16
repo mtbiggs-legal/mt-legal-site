@@ -22,7 +22,7 @@ EXPECTED_PUBLIC = {
 }
 EXPECTED_PORTAL = {
     "auth.attorney_login", "auth.client_login", "auth.logout", "auth.accept_invite",
-    "auth.attorney_totp", "auth.attorney_totp_setup", "auth.client_forgot", "auth.client_reset",
+    "auth.attorney_totp", "auth.attorney_totp_setup", "auth.client_forgot", "auth.client_reset", "devices.enroll",
     "esign.esign_callback", "portal_client.webhook_stripe", "portal_client.webhook_coinbase",
 }
 

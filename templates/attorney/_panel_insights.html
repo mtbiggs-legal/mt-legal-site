@@ -165,4 +165,17 @@
     <button type="button" class="btn btn-secondary" data-on-click='[["loadSignInActivity",[]]]'>Show recent activity</button>
     <div id="sign-in-activity" style="margin-top:.75rem"></div>
   </div>
+
+  <!-- Trusted devices: the only browsers that reach the hosted attorney side -->
+  <div class="card" style="margin-top:1rem">
+    <div class="ins-section-title" style="margin-top:0">Trusted Devices</div>
+    <p style="font-family:Arial,sans-serif;font-size:.82rem;color:var(--gray-3);margin:.25rem 0 .6rem">
+      On the hosted portal, the attorney sign-in only appears on these devices. To add one, make a
+      link here and open it on the new device within 30 minutes.</p>
+    <div id="devices-list"></div>
+    <div class="btn-group" style="margin-top:.6rem">
+      <button type="button" class="btn btn-secondary" id="devices-add">Add a device</button>
+    </div>
+    <div id="devices-result" style="margin-top:.6rem"></div>
+  </div>
 </div><!-- /tab-insights -->

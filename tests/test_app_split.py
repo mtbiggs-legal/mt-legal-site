@@ -100,7 +100,9 @@ def test_run_once_claims_a_name_once(tmp_path, monkeypatch):
     ("attorney", "/attorney-portal"), ("attorney", "/drafting"), ("attorney", "/research"),
     ("client", "/client-portal"),
 ])
-def test_portal_pages_render_in_portal_app(portal_app, patch_dirs, make_client, role, path):
+def test_portal_pages_render_in_portal_app(portal_app, patch_dirs, make_client, monkeypatch, role, path):
+    # Rendering only; the trusted-device lock is covered in test_trusted_devices.
+    monkeypatch.setattr(shared, "ATTORNEY_DEVICE_LOCK", False)
     make_client()
     c = portal_app.test_client()
     if role:

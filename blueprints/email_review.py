@@ -35,7 +35,13 @@ def email_review_status():
 @email_review_bp.route("/email-review/authorize")
 @require_attorney
 def email_review_authorize():
-    """Opens Google's consent page on this computer. The attorney signs in there."""
+    """Connect the firm mailbox. With GOOGLE_CLIENT_ID/SECRET set this is the
+    web sign-in (works on the hosted portal); otherwise Google's consent page
+    opens on the computer running the app."""
+    from services.gcal import oauth_client_config
+    if gmail.GOOGLE_LIBS and oauth_client_config():
+        from blueprints.calendar import start_google_sign_in
+        return start_google_sign_in("gmail")
     if request.remote_addr not in ("127.0.0.1", "::1"):
         return ("<h2 style='font-family:Arial;padding:2rem'>Connect Gmail from the computer "
                 "running the app: open http://127.0.0.1:5000/email-review/authorize there.</h2>", 403)

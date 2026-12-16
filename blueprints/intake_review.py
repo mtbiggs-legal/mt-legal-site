@@ -69,7 +69,8 @@ def intakes_non_engagement_letter(intake_id):
 
 _SIGN_IN_ACTIONS = ("login", "login_failed", "login_locked", "login_code_failed",
                     "login_password_ok", "two_factor_enabled", "logout", "invite_accepted",
-                    "password_reset_requested",
+                    "password_reset_requested", "device_trusted", "device_removed",
+                    "device_link_created",
                     "password_changed")
 
 

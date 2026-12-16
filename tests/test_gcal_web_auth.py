@@ -19,8 +19,9 @@ def web_client(monkeypatch):
     made = []
 
     class FakeFlow:
-        def __init__(self, state=None):
+        def __init__(self, state=None, scopes=None):
             self.state = state
+            self.scopes = scopes
             self.code_verifier = "verifier-123"
             self.credentials = types.SimpleNamespace(to_json=lambda: json.dumps({"token": "t", "refresh_token": "r"}))
             self.fetched = None
@@ -33,7 +34,7 @@ def web_client(monkeypatch):
         def fetch_token(self, code):
             self.fetched = code
 
-    monkeypatch.setattr(cal, "_web_flow", lambda state=None: FakeFlow(state))
+    monkeypatch.setattr(cal, "_web_flow", lambda state=None, scopes=None: FakeFlow(state, scopes))
     return made
 
 
@@ -58,7 +59,7 @@ def test_authorize_redirects_to_google_and_callback_saves_token(attorney_session
     assert r.status_code == 302 and r.headers["Location"].startswith("https://accounts.google.com/")
     assert web_client[0].kw["access_type"] == "offline"
     r = attorney_session.get("/calendar/oauth2callback?state=st-1&code=abc")
-    assert r.status_code == 200 and "authorized" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "Google Calendar connected" in r.get_data(as_text=True)
     flow = web_client[1]
     assert flow.fetched == "abc" and flow.code_verifier == "verifier-123" and flow.state == "st-1"
     assert gcal.load_token_info()["refresh_token"] == "r"
@@ -93,3 +94,26 @@ def test_redirect_uri_uses_the_portal_host(patch_dirs, monkeypatch):
 def test_only_attorneys(client_session, client):
     assert client_session.get("/calendar/oauth2callback?state=x&code=y").status_code in (302, 401, 403, 404)
     assert client.get("/calendar/authorize").status_code in (302, 401, 403, 404)
+
+
+def test_gmail_uses_the_same_sign_in_with_its_own_scopes(attorney_session, web_client, monkeypatch):
+    saved = []
+    from services import gmail
+    monkeypatch.setattr(gmail, "save_token", lambda creds: saved.append(creds))
+    monkeypatch.setattr(gmail, "GOOGLE_LIBS", True)
+    r = attorney_session.get("/email-review/authorize")
+    assert r.status_code == 302 and r.headers["Location"].startswith("https://accounts.google.com/")
+    assert web_client[0].scopes == shared.GMAIL_SCOPES
+    r = attorney_session.get("/calendar/oauth2callback?state=st-1&code=abc")
+    assert r.status_code == 200 and "Gmail connected" in r.get_data(as_text=True)
+    assert web_client[1].scopes == shared.GMAIL_SCOPES and len(saved) == 1
+    assert not shared.TOKEN_FILE.exists()                    # the calendar token is untouched
+
+
+def test_gmail_status_without_credentials_file(patch_dirs, monkeypatch):
+    from services import gmail
+    monkeypatch.setattr(gmail, "GOOGLE_LIBS", True)
+    assert gmail.status()["reason"] == "no_credentials_file"
+    monkeypatch.setattr(shared, "GOOGLE_CLIENT_ID", "cid")
+    monkeypatch.setattr(shared, "GOOGLE_CLIENT_SECRET", "sec")
+    assert gmail.status()["reason"] == "not_authorized"

@@ -28,7 +28,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 load_dotenv(Path(__file__).resolve().with_name(".env"))
 
 import shared  # noqa: E402
-from services import accounts, security, storage  # noqa: E402
+from services import accounts, security, storage, trusted_devices  # noqa: E402
 from services import blog_scheduler, email_review_scheduler, firm_admin_scheduler  # noqa: E402
 
 from blueprints.auth            import auth_bp            # noqa: E402
@@ -49,13 +49,16 @@ from blueprints.email_review    import email_review_bp    # noqa: E402
 from blueprints.firm_admin      import firm_admin_bp      # noqa: E402
 from blueprints.intake_review   import intake_review_bp   # noqa: E402
 from blueprints.matters         import matters_bp         # noqa: E402
+from blueprints.devices         import devices_bp         # noqa: E402
 
 PUBLIC_BLUEPRINTS = (public_bp, intake_bp, blog_bp)
 PORTAL_BLUEPRINTS = (
     auth_bp, research_bp, drafting_bp, calendar_bp, portal_client_bp, portal_attorney_bp,
     insights_bp, assistant_bp, live_bp, esign_bp, filings_bp, email_review_bp, firm_admin_bp,
-    intake_review_bp, matters_bp,
+    intake_review_bp, matters_bp, devices_bp,
 )
+# The attorney's way in: locked to trusted devices on the hosted portal.
+ATTORNEY_DOOR = frozenset({"auth.attorney_login", "auth.attorney_totp", "auth.attorney_totp_setup"})
 KINDS = ("public", "portal", "all")
 
 log = logging.getLogger(__name__)
@@ -136,6 +139,10 @@ def create_app(kind: str = "all") -> Flask:
         level = endpoint_access(request.endpoint, a)
         if level is None or (site_only and level != "public"):
             abort(404)
+        if (level == "attorney" or request.endpoint in ATTORNEY_DOOR) \
+                and trusted_devices.lock_active(kind) \
+                and not trusted_devices.is_trusted(request.cookies.get(trusted_devices.COOKIE, "")):
+            abort(404)                         # hosted attorney side: trusted devices only
         if level in ("attorney", "client") and session.get("role") != level:
             login = url_for("auth.attorney_login" if level == "attorney" else "auth.client_login")
             if request.method == "GET" and "application/json" not in request.headers.get("Accept", ""):
@@ -379,7 +386,8 @@ def start_background_jobs(flask_app: Flask, include_local_only: bool) -> None:
         return
     blog_scheduler.start_scheduler(flask_app)
     if include_local_only:
-        # The Inbox reviewer and firm-admin reminders only run on the local app.
+        # The Inbox reviewer and firm-admin reminders: the local app, or the
+        # hosted service once the portal is on (wsgi.py).
         email_review_scheduler.start_scheduler()
         firm_admin_scheduler.start_scheduler()
 

@@ -83,7 +83,8 @@ def status() -> dict:
     """Connection state for the portal, without contacting Google."""
     if not GOOGLE_LIBS:
         return {"connected": False, "reason": "libraries_missing"}
-    if not shared.CREDENTIALS_FILE.exists():
+    from services.gcal import oauth_client_config
+    if not shared.CREDENTIALS_FILE.exists() and not oauth_client_config() and not shared.GMAIL_TOKEN_FILE.exists():
         return {"connected": False, "reason": "no_credentials_file"}
     if not shared.GMAIL_TOKEN_FILE.exists():
         return {"connected": False, "reason": "not_authorized"}

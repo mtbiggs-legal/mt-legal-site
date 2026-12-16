@@ -207,7 +207,15 @@ separate apps with separate cookies, from this one service and disk.
    this service and point its DNS there.
 2. Set `PORTAL_URL` to that address (with `https://`), and `SITE_URL` to the
    public site's address. Remove `PUBLIC_SITE_ONLY`.
-3. Set `ATTORNEY_ENDOCIDE_HASH`. At the first attorney sign-in the portal asks
+3. The hosted attorney side answers only trusted devices (everyone else gets
+   404; the client side is open as usual). Set `ATTORNEY_DEVICE_SETUP_CODE`
+   to a long random value (`python -c "import secrets; print(secrets.token_urlsafe(24))"`),
+   then open `https://<portal host>/device/enroll/<that value>` on your main
+   computer and name it. The setup code adds only that first device; add the
+   others from Insights → Trusted Devices → Add a device (a 30-minute,
+   single-use link), then delete the setting. If every device is ever
+   removed, setting a new setup code is the way back in.
+   Set `ATTORNEY_ENDOCIDE_HASH`. At the first attorney sign-in the portal asks
    you to set up an authenticator app; do that straight away and store the
    recovery codes. A lost phone is reset with `scripts\reset_attorney_2fa.py`.
 4. Point the Stripe, Coinbase and Dropbox Sign webhooks at the portal host
@@ -221,6 +229,10 @@ separate apps with separate cookies, from this one service and disk.
    the firm's Google account. The token is stored encrypted on the disk.
    While the OAuth consent screen is in "Testing" Google expires the token
    after 7 days, so publish the app (internal, if it is a Workspace account).
+   The Inbox tab's **Connect Gmail** uses the same client and redirect URI;
+   Gmail's scope requires the consent screen to be **Internal** (Workspace).
+6. With the portal on, the Inbox reviewer and the Firm Admin reminder emails
+   run on the server (hourly), not only in the local app.
 
 Clients never register themselves: an intake waits under Incoming Leads until
 you approve it, which emails the client a single-use link to set a password.

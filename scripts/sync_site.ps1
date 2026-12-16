@@ -40,7 +40,31 @@ function Test-Skipped([string]$Path) {
     return ($Skip -contains $Path) -or $Path.StartsWith(".claude/")
 }
 
-$Source = @(git -C $Root ls-tree -r --name-only $Ref | Where-Object { -not (Test-Skipped $_) })
+# Refuse to write or delete through a folder link that leads out of the deploy repo.
+$SiteReal = (Get-Item -LiteralPath $Site).FullName.TrimEnd('\')
+function Assert-InsideSite([string]$Path) {
+    $dir = Get-Item -LiteralPath (Split-Path -Parent (Join-Path $Site $Path)) -Force
+    while ($dir) {
+        if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing ${Path}: $($dir.FullName) is a link"
+        }
+        if ($dir.FullName.TrimEnd('\') -eq $SiteReal) { return }
+        $dir = $dir.Parent
+    }
+    throw "Refusing ${Path}: it is outside the deploy repo"
+}
+
+# Only regular files (mode 100644/100755): symbolic links (120000) and
+# submodules are never copied, so a committed link can't pull in .env.
+$Source = @(git -C $Root -c core.quotePath=false ls-tree -r $Ref | ForEach-Object {
+    $meta, $path = $_ -split "`t", 2
+    $mode = ($meta -split " ")[0]
+    if (Test-Skipped $path) { return }
+    if ($mode -ne "100644" -and $mode -ne "100755") {
+        Write-Warning "Skipping $path (mode ${mode}: not a regular file)"; return
+    }
+    $path
+})
 $Tracked = @(git -C $Site ls-files | Where-Object { -not (Test-Skipped $_) })
 $SourceSet = @{}; foreach ($f in $Source) { $SourceSet[$f] = $true }
 
@@ -87,9 +111,16 @@ try {
     foreach ($f in $Added + $Changed) {
         $dest = Join-Path $Site $f
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+        Assert-InsideSite $f
+        # Replace a link in the deploy repo instead of writing through it.
+        $item = Get-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $dest -Force
+        }
         Copy-Item -LiteralPath (Join-Path $out $f) -Destination $dest -Force
     }
     foreach ($f in $Removed) {
+        Assert-InsideSite $f
         Remove-Item -LiteralPath (Join-Path $Site $f) -Force
     }
 }

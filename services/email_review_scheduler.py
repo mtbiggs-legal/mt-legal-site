@@ -1,8 +1,8 @@
 """Hourly background check of the firm Inbox, plus the morning digest.
 
-Runs only in the local app (python app.py); the portal is switched off on
-Render. Does nothing until Gmail is connected (gmail-token.json exists), and
-nothing at all with EMAIL_REVIEW_AUTO=0.
+Runs in the local app (python app.py), and on the hosted service once the
+portal is on (wsgi.py). Does nothing until Gmail is connected
+(gmail-token.json exists), and nothing at all with EMAIL_REVIEW_AUTO=0.
 """
 import logging
 import threading

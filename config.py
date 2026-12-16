@@ -108,6 +108,11 @@ class Settings:
         # (services/two_factor.py). On unless ATTORNEY_2FA=0; once set up it is
         # always asked for.
         self.ATTORNEY_2FA_REQUIRED = flag("ATTORNEY_2FA", default=True)
+        # Hosted portal only: the attorney side answers only trusted devices
+        # (services/trusted_devices.py). The setup code adds the first device;
+        # remove it from the host's settings once your devices are added.
+        self.ATTORNEY_DEVICE_LOCK       = flag("ATTORNEY_DEVICE_LOCK", default=True)
+        self.ATTORNEY_DEVICE_SETUP_CODE = get("ATTORNEY_DEVICE_SETUP_CODE")
         # The site's own base URL for links in emails and payment redirects.
         # Never built from the request's Host header, which the sender controls.
         self.SITE_URL = (get("SITE_URL") or get("FIRM_WEBSITE") or "http://127.0.0.1:5000").rstrip("/")

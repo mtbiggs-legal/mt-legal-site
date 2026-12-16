@@ -45,10 +45,29 @@ def _redirect_uri() -> str:
     return f"{base}/calendar/oauth2callback"
 
 
-def _web_flow(state=None):
+# One Google sign-in flow for both connections: Calendar/Drive and the Inbox
+# reviewer's Gmail. Each keeps its own token and scopes; the session says which
+# one a returning sign-in is for, so Google needs only one redirect URI.
+_PURPOSES = {
+    "calendar": ("CALENDAR_SCOPES", "Google Calendar", "/attorney-portal"),
+    "gmail":    ("GMAIL_SCOPES", "Gmail", "/attorney-portal"),
+}
+
+
+def _web_flow(state=None, scopes=None):
     from google_auth_oauthlib.flow import Flow
-    return Flow.from_client_config(oauth_client_config(), scopes=shared.CALENDAR_SCOPES,
+    return Flow.from_client_config(oauth_client_config(), scopes=scopes or shared.CALENDAR_SCOPES,
                                    redirect_uri=_redirect_uri(), state=state)
+
+
+def start_google_sign_in(purpose: str):
+    """Send the attorney to Google. State and the PKCE verifier stay in this
+    attorney's session until Google sends them back."""
+    flow = _web_flow(scopes=getattr(shared, _PURPOSES[purpose][0]))
+    url, state = flow.authorization_url(access_type="offline", prompt="consent",
+                                        include_granted_scopes="true")
+    session["gcal_oauth"] = {"state": state, "verifier": flow.code_verifier, "purpose": purpose}
+    return redirect(url)
 
 
 @calendar_bp.route("/calendar/authorize")
@@ -56,13 +75,7 @@ def _web_flow(state=None):
 @require_attorney
 def calendar_authorize():
     if GOOGLE_LIBS and oauth_client_config():
-        # Web flow: works from the hosted portal. State and the PKCE verifier
-        # stay in this attorney's session until Google sends them back.
-        flow = _web_flow()
-        url, state = flow.authorization_url(access_type="offline", prompt="consent",
-                                            include_granted_scopes="true")
-        session["gcal_oauth"] = {"state": state, "verifier": flow.code_verifier}
-        return redirect(url)
+        return start_google_sign_in("calendar")        # works from the hosted portal
     if request.remote_addr not in ("127.0.0.1", "::1"):
         return (
             "<h2 style='font-family:Arial;padding:2rem'>Authorization must be completed "
@@ -91,10 +104,6 @@ def calendar_authorize():
 
 
 
-_DONE = ("<h2 style='font-family:Arial;padding:2rem;color:#1e7e34'>&#10003; Google Calendar authorized! "
-         "<a href='/attorney-portal'>Return to the portal</a>.</h2>")
-
-
 @calendar_bp.route("/calendar/oauth2callback")
 @require_auth
 @require_attorney
@@ -106,19 +115,27 @@ def calendar_oauth_callback():
             or not secrets.compare_digest(state, pending["state"]):
         return "<h2 style='font-family:Arial;padding:2rem'>That authorization link has expired. " \
                "Start again from the Dashboard.</h2>", 400
+    purpose = pending.get("purpose") if pending.get("purpose") in _PURPOSES else "calendar"
+    scopes_name, label, back = _PURPOSES[purpose]
     if request.args.get("error") or not request.args.get("code"):
-        return "<h2 style='font-family:Arial;padding:2rem'>Google Calendar was not authorized.</h2>", 400
-    flow = _web_flow(state=state)
+        return f"<h2 style='font-family:Arial;padding:2rem'>{label} was not connected.</h2>", 400
+    flow = _web_flow(state=state, scopes=getattr(shared, scopes_name))
     flow.code_verifier = pending.get("verifier")
     try:
         flow.fetch_token(code=request.args["code"])
     except Exception:
         log.warning("Google token exchange failed", exc_info=True)
         return "<h2 style='font-family:Arial;padding:2rem'>Google didn't accept the authorization. " \
-               "Start again from the Dashboard.</h2>", 400
-    save_token(flow.credentials.to_json())
-    audit.record("google_calendar_authorized")
-    return _DONE
+               "Start again from the portal.</h2>", 400
+    if purpose == "gmail":
+        from services import gmail
+        gmail.save_token(flow.credentials)
+        audit.record("gmail_connected")
+    else:
+        save_token(flow.credentials.to_json())
+        audit.record("google_calendar_authorized")
+    return (f"<h2 style='font-family:Arial;padding:2rem;color:#1e7e34'>&#10003; {label} connected! "
+            f"<a href='{back}'>Return to the portal</a>.</h2>")
 
 @calendar_bp.route("/calendar/schedule", methods=["POST"])
 @require_auth

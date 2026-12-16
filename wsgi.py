@@ -35,4 +35,6 @@ def application(environ, start_response):
 
 if shared.IS_PRODUCTION:
     app_module.prepare_for_serving()
-    app_module.start_background_jobs(public_app, include_local_only=False)
+    # With the portal on, the Inbox reviewer and Firm Admin reminders run here
+    # too (the attorney side is hosted, locked to trusted devices).
+    app_module.start_background_jobs(public_app, include_local_only=portal_app is not None)
