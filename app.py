@@ -15,6 +15,11 @@ cookie. `python app.py` runs "all" locally.
 import logging
 import os
 import sys
+# datetime.strptime imports this module on its first call. Imported lazily from
+# two threads at once, that import can deadlock (a request thread stuck on the
+# module lock while holding another lock hung the whole attorney side).
+# Importing it here, before any thread exists, removes the race everywhere.
+import _strptime  # noqa: F401
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit

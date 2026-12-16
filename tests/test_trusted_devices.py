@@ -150,3 +150,21 @@ def test_reset_setting_clears_devices_once_per_value(portal, monkeypatch):
     assert len(trusted_devices.list_devices()) == 1
     monkeypatch.setattr(shared, "ATTORNEY_DEVICE_RESET", "")
     assert not trusted_devices.apply_reset_setting()
+
+
+def test_dates_parse_without_strptime(monkeypatch):
+    import datetime as dt_mod
+
+    class NoStrptime(dt_mod.datetime):
+        @classmethod
+        def strptime(cls, *a, **kw):
+            raise AssertionError("strptime used inside the device lock")
+    monkeypatch.setattr(trusted_devices, "datetime", NoStrptime)
+    assert trusted_devices._parse("2026-12-16T09:55:13").hour == 9
+    assert trusted_devices._parse("") is None and trusted_devices._parse("garbage") is None
+
+
+def test_strptime_helper_is_loaded_at_startup():
+    import sys
+    import app  # noqa: F401
+    assert "_strptime" in sys.modules

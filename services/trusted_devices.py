@@ -46,8 +46,10 @@ def _ts(dt: datetime) -> str:
 
 
 def _parse(s: str):
+    # fromisoformat, not strptime: it never imports anything at call time, so
+    # it can't block while this module's lock is held.
     try:
-        return datetime.strptime(s or "", "%Y-%m-%dT%H:%M:%S")
+        return datetime.fromisoformat(s or "")
     except ValueError:
         return None
 
