@@ -62,8 +62,13 @@ FORMAT_RULES = """House style for every document:
 - One paragraph per line; never wrap a paragraph across lines. The Word file is formatted
   automatically from the text's layout (Times New Roman 12 pt, court captions, letterhead), so
   don't add your own spacing, centering, indentation, page numbers or firm letterhead.
-- Court filings (Tennessee): start with the caption, one element per line ("IN THE ... COURT FOR
-  ... COUNTY, TENNESSEE" first, then the parties, "v.", and "Case No. ..."); then the document
+- Court filings (Tennessee): start with the caption, one element per line, in this order: the
+  court ("IN THE ... COURT OF ... COUNTY, TENNESSEE", and a division line if any); the first
+  party's name with a trailing comma; that party's role on its own line (e.g. "Plaintiff," or
+  "Petitioner,"); "v."; the second party's name with a trailing comma; that party's role (e.g.
+  "Defendant." or "Respondent."); then "Case No. ..." or "Docket No. ...". In a criminal case the
+  first party is "STATE OF TENNESSEE," with no role line. The Word file sets this as the standard
+  caption, with the parties on the left, a column of ")" and the case number on the right. Then the document
   title in capitals on its own line (e.g. MOTION TO SUPPRESS); each section heading in capitals
   on its own line (e.g. STATEMENT OF FACTS, ARGUMENT); numbered paragraphs where the document
   calls for them; "Respectfully submitted," followed by the filing signature block below; then

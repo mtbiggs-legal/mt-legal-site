@@ -5,7 +5,9 @@ way the firm files them, with no extra dependencies:
 
 - Times New Roman 12 pt, 1-inch margins, page numbers centered in the footer.
 - Court filings (a caption at the top, then a document title such as
-  "MOTION TO SUPPRESS"): the caption is centered and single-spaced, the title
+  "MOTION TO SUPPRESS"): the court is centered and bold; a two-party caption
+  is set as the standard table (parties on the left, a column of ")" and the
+  case number on the right); any other caption is centered; the title
   and section headings are centered and bold, body paragraphs are justified
   and double-spaced with a half-inch first-line indent, and the signature
   block ("Respectfully submitted," onward, or a "____" signature line) is
@@ -249,6 +251,95 @@ _R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 
 
+# ── Caption table ────────────────────────────────────────────────────────────
+# A Tennessee caption: the court centered and bold, then a borderless table
+# with the parties on the left, a column of ")" and the case number on the
+# right, e.g.
+#     FORSYTHE FIN., LLC,        )
+#                                )
+#         Plaintiff,             )
+#                                )
+#     v.                         )    Docket No. 25-GC19217
+#                                )
+#     WILLIAM HARRIS,            )
+#                                )
+#         Defendant.             )
+
+_CASE_NO = re.compile(r"(?i)^(case|docket|warrant|civil action|criminal action|cause|file)?\s*(no\.|number|#)\s*\S")
+_VERSUS = re.compile(r"(?i)^vs?\.?$")
+_ROLE = re.compile(r"(?i)^(counter-?|cross-?|third-party )?(plaintiffs?|defendants?|petitioners?|respondents?|"
+                   r"appellants?|appellees?|movants?|intervenors?|claimants?|garnishees?)"
+                   r"(\s*/\s*[a-z -]+)?[,.;]?$")
+_COURT_LINE = re.compile(r"(?i)(\bcourt\b|\bdivision\b|\bchancery\b|^\[.*\]$|^at [a-z]+$)")
+
+CAPTION_LEFT, CAPTION_MID, CAPTION_RIGHT = 4680, 360, 4320      # 3.25" + 0.25" + 3"
+
+
+def _caption_parts(lines: list):
+    """(court_lines, rows) for a two-party caption, or None when the caption
+    isn't one (no "v." and no party role), so it is laid out as before."""
+    i = 0
+    while i < len(lines) and _COURT_LINE.search(lines[i]) and not _CASE_NO.match(lines[i]):
+        i += 1
+    court, rest = lines[:i], lines[i:]
+    kinds = []
+    for line in rest:
+        kinds.append("case" if _CASE_NO.match(line) else "v" if _VERSUS.match(line)
+                     else "role" if _ROLE.match(line) else "party")
+    if "v" not in kinds and "role" not in kinds:
+        return None
+    left, v_row = [], None
+    prev = None
+    for line, kind in zip(rest, kinds):
+        if kind == "case":
+            continue
+        if prev is not None and not (kind == "party" and prev == "party"):
+            left.append(("", "blank"))
+        if kind == "v":
+            v_row = len(left)
+        left.append((line, kind))
+        prev = kind
+    cases = [l for l, k in zip(rest, kinds) if k == "case"]
+    at = v_row if v_row is not None else len(left) // 2
+    rows = [[text, kind, ""] for text, kind in left]
+    while len(rows) < at + len(cases):
+        rows.append(["", "blank", ""])
+    for n, case in enumerate(cases):
+        rows[at + n][2] = case
+    return court, rows
+
+
+def _cell(width: int, text: str, indent: int = 0) -> str:
+    ind = f'<w:ind w:left="{indent}"/>' if indent else ""
+    run = f'<w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r>' if text else ""
+    return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>'
+            f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{SINGLE}" w:lineRule="auto"/>{ind}'
+            f'</w:pPr>{run}</w:p></w:tc>')
+
+
+def _caption_xml(court: list, rows: list) -> str:
+    parts = []
+    for n, line in enumerate(court):
+        last = n == len(court) - 1
+        parts.append(f'<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="{360 if last else 0}" '
+                     f'w:line="{SINGLE}" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>'
+                     f'<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">{escape(line)}</w:t></w:r></w:p>')
+    none = "".join(f'<w:{side} w:val="nil"/>' for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
+    trs = "".join(
+        "<w:tr><w:trPr><w:cantSplit/></w:trPr>"
+        + _cell(CAPTION_LEFT, text, 720 if kind == "role" else 0)
+        + _cell(CAPTION_MID, ")")
+        + _cell(CAPTION_RIGHT, case, 360)
+        + "</w:tr>"
+        for text, kind, case in rows)
+    parts.append(f'<w:tbl><w:tblPr><w:tblW w:w="{CAPTION_LEFT + CAPTION_MID + CAPTION_RIGHT}" w:type="dxa"/>'
+                 f'<w:tblLayout w:type="fixed"/><w:tblBorders>{none}</w:tblBorders>'
+                 f'<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
+                 f'</w:tblPr><w:tblGrid><w:gridCol w:w="{CAPTION_LEFT}"/><w:gridCol w:w="{CAPTION_MID}"/>'
+                 f'<w:gridCol w:w="{CAPTION_RIGHT}"/></w:tblGrid>{trs}</w:tbl>')
+    return "".join(parts)
+
+
 def text_to_docx(title: str, text: str, creator: str = "", letterhead: bool | None = None) -> bytes:
     """A court-formatted .docx of `text` (one paragraph per line). Letters get
     the firm letterhead unless `letterhead` says otherwise."""
@@ -262,6 +353,14 @@ def text_to_docx(title: str, text: str, creator: str = "", letterhead: bool | No
     logo = LOGO_PATH.read_bytes() if letterhead and LOGO_PATH.exists() else b""
     if letterhead:
         parts.append(_letterhead_xml(bool(logo)))
+    # A two-party caption becomes the court lines and the caption table.
+    n_caption = 0
+    while n_caption < len(rows) and rows[n_caption][1] == "caption":
+        n_caption += 1
+    caption = _caption_parts([l for l, _ in rows[:n_caption]]) if n_caption else None
+    if caption:
+        parts.append(_caption_xml(*caption))
+        rows = rows[n_caption:]
     # Space after the court's name: the last caption line naming the court.
     court_rows = [i for i, (l, k) in enumerate(rows) if k == "caption" and "COURT" in l.upper()]
     last_court = court_rows[-1] if court_rows else -1

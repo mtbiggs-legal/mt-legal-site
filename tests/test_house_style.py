@@ -72,3 +72,35 @@ def test_saved_motion_is_a_word_document(attorney_session, make_client):
     path = shared.CLIENT_FILES_DIR / "testclient" / "documents" / "Motions" / d["filename"]
     xml = zipfile.ZipFile(io.BytesIO(client_files.read_bytes(path))).read("word/document.xml").decode()
     assert "MOTION TO SUPPRESS" in xml and "IN THE CRIMINAL COURT FOR DAVIDSON COUNTY" in xml
+
+
+# ── Caption table ───────────────────────────────────────────────────────────
+
+def _xml(text):
+    from services.docx_writer import text_to_docx
+    return zipfile.ZipFile(io.BytesIO(text_to_docx("t", text))).read("word/document.xml").decode()
+
+
+def test_two_party_caption_becomes_the_parenthesis_table():
+    from services.docx_writer import _caption_parts
+    court, rows = _caption_parts(["IN THE GENERAL SESSIONS COURT OF DAVIDSON COUNTY, TENNESSEE", "[CIVIL DIVISION]",
+                                  "FORSYTHE FIN., LLC,", "Plaintiff,", "v.", "WILLIAM HARRIS,", "Defendant.",
+                                  "Docket No. 25-GC19217"])
+    assert court == ["IN THE GENERAL SESSIONS COURT OF DAVIDSON COUNTY, TENNESSEE", "[CIVIL DIVISION]"]
+    assert [r[0] for r in rows] == ["FORSYTHE FIN., LLC,", "", "Plaintiff,", "", "v.", "", "WILLIAM HARRIS,", "",
+                                    "Defendant."]
+    assert [r[2] for r in rows].index("Docket No. 25-GC19217") == 4          # beside "v."
+    xml = _xml("IN THE CRIMINAL COURT FOR DAVIDSON COUNTY, TENNESSEE\nSTATE OF TENNESSEE,\nv.\nJOHN DOE,\n"
+               "Defendant.\nCase No. 2026-C-1\nMOTION TO DISMISS\nBody.")
+    assert "<w:tbl>" in xml and xml.count('<w:t xml:space="preserve">)</w:t>') == 7
+    assert 'w:val="nil"' in xml and "Case No. 2026-C-1" in xml
+    assert xml.index("<w:tbl>") < xml.index("MOTION TO DISMISS")
+
+
+def test_caption_without_parties_stays_as_before():
+    xml = _xml("IN THE CIRCUIT COURT FOR DAVIDSON COUNTY\nCase No. 1\nMOTION TO DISMISS\nBody.")
+    assert "<w:tbl>" not in xml
+
+
+def test_house_style_asks_for_role_lines():
+    assert '"Plaintiff,"' in house_style.FORMAT_RULES and "column of \")\"" in house_style.FORMAT_RULES
