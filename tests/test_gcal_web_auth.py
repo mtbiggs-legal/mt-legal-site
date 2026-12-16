@@ -117,3 +117,22 @@ def test_gmail_status_without_credentials_file(patch_dirs, monkeypatch):
     monkeypatch.setattr(shared, "GOOGLE_CLIENT_ID", "cid")
     monkeypatch.setattr(shared, "GOOGLE_CLIENT_SECRET", "sec")
     assert gmail.status()["reason"] == "not_authorized"
+
+
+def test_failed_exchange_shows_googles_reason(attorney_session, web_client, monkeypatch):
+    attorney_session.get("/calendar/authorize")
+
+    class OAuthErr(Exception):
+        error, description = "invalid_client", "Unauthorized"
+
+    def boom(code):
+        raise OAuthErr()
+    monkeypatch.setattr(cal, "_web_flow", lambda state=None, scopes=None: type(
+        "F", (), {"code_verifier": None, "fetch_token": staticmethod(boom)})())
+    r = attorney_session.get("/calendar/oauth2callback?state=st-1&code=abc")
+    assert r.status_code == 400 and "invalid_client: Unauthorized" in r.get_data(as_text=True)
+
+
+def test_no_merged_scopes_requested(attorney_session, web_client):
+    attorney_session.get("/calendar/authorize")
+    assert "include_granted_scopes" not in web_client[0].kw

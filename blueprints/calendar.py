@@ -1,5 +1,6 @@
 """blueprints/calendar.py — Google Calendar integration routes."""
 
+import html
 import logging
 import secrets
 
@@ -60,12 +61,23 @@ def _web_flow(state=None, scopes=None):
                                    redirect_uri=_redirect_uri(), state=state)
 
 
+def _oauth_reason(exc) -> str:
+    """Google's short error code (invalid_client, redirect_uri_mismatch,
+    invalid_grant...) for the attorney's error page. Never includes secrets."""
+    code = getattr(exc, "error", "") or ""
+    desc = getattr(exc, "description", "") or ""
+    text = f"{code}: {desc}" if code else f"{type(exc).__name__}: {exc}"
+    return text[:200]
+
+
 def start_google_sign_in(purpose: str):
     """Send the attorney to Google. State and the PKCE verifier stay in this
     attorney's session until Google sends them back."""
     flow = _web_flow(scopes=getattr(shared, _PURPOSES[purpose][0]))
-    url, state = flow.authorization_url(access_type="offline", prompt="consent",
-                                        include_granted_scopes="true")
+    # No include_granted_scopes: Calendar and Gmail keep separate tokens, and
+    # merging earlier grants in makes the token's scopes differ from the
+    # request, which the OAuth library treats as an error.
+    url, state = flow.authorization_url(access_type="offline", prompt="consent")
     session["gcal_oauth"] = {"state": state, "verifier": flow.code_verifier, "purpose": purpose}
     return redirect(url)
 
@@ -122,11 +134,14 @@ def calendar_oauth_callback():
     flow = _web_flow(state=state, scopes=getattr(shared, scopes_name))
     flow.code_verifier = pending.get("verifier")
     try:
+        # Google may list the granted scopes in another form; that isn't an error.
+        os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
         flow.fetch_token(code=request.args["code"])
-    except Exception:
+    except Exception as exc:
         log.warning("Google token exchange failed", exc_info=True)
-        return "<h2 style='font-family:Arial;padding:2rem'>Google didn't accept the authorization. " \
-               "Start again from the portal.</h2>", 400
+        return ("<h2 style='font-family:Arial;padding:2rem'>Google didn't accept the authorization. "
+                "Start again from the portal.</h2><p style='font-family:Arial;padding:0 2rem'>"
+                f"Google's reason: <code>{html.escape(_oauth_reason(exc))}</code></p>"), 400
     if purpose == "gmail":
         from services import gmail
         gmail.save_token(flow.credentials)
