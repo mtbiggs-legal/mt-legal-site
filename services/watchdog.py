@@ -50,7 +50,25 @@ def check(now: float | None = None) -> list:
         frame = frames.get(tid)
         stack = "".join(traceback.format_stack(frame)[-12:]) if frame else "(no stack)\n"
         log.warning("Request stuck %ss: %s %s — waiting at:\n%s", secs, method, path, stack)
+    if found:
+        _log_background_threads(frames, {tid for tid, *_ in found})
     return [(m, p, s) for _, m, p, s in found]
+
+
+def _log_background_threads(frames: dict, skip: set) -> None:
+    """Where each non-request thread is (a background job can hold the lock a
+    stuck request waits on). Code locations only, as above."""
+    with _guard:
+        requests = set(_inflight)
+    names = {t.ident: t.name for t in threading.enumerate()}
+    for tid, frame in frames.items():
+        if tid in skip or tid in requests or tid == threading.get_ident():
+            continue
+        name = names.get(tid, "?")
+        if name.startswith(("MainThread", "request-watchdog", "ThreadPoolExecutor")):   # idle server threads
+            continue
+        stack = "".join(traceback.format_stack(frame)[-8:])
+        log.warning("Thread %s at:\n%s", name, stack)
 
 
 def _loop() -> None:

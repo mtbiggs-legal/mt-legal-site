@@ -151,3 +151,51 @@ def test_assistant_tools(fixed_today):
     with pytest.raises(tools.ToolError):
         tools._prep_admin_done("Endocide", {"item": "zzz"})
     assert "firm_admin_due" in tools.get_attention_items("Endocide")
+
+
+# ── Never hang behind the lock ───────────────────────────────────────────────
+
+def test_reading_never_waits_for_the_lock(fixed_today):
+    firm_admin.overview()                               # create the file
+    assert firm_admin._lock.acquire(timeout=1)
+    try:
+        assert any(o["id"] == "cle" for o in firm_admin.overview()["obligations"])
+        assert isinstance(firm_admin.reminders(), list)
+    finally:
+        firm_admin._lock.release()
+
+
+def test_a_change_gives_up_instead_of_hanging(fixed_today, monkeypatch):
+    firm_admin.overview()
+    monkeypatch.setattr(firm_admin, "LOCK_TIMEOUT", 0.1)
+    assert firm_admin._lock.acquire(timeout=1)
+    try:
+        with pytest.raises(firm_admin.AdminError, match="busy"):
+            firm_admin.complete("estimated_tax", "2026-01-15", "Endocide")
+    finally:
+        firm_admin._lock.release()
+    firm_admin.complete("estimated_tax", "2026-01-15", "Endocide")   # works once free
+
+
+def test_first_read_creates_the_defaults(fixed_today):
+    path = shared.FIRM_SETTINGS_DIR / "firm-admin.json"
+    assert not path.exists()
+    assert firm_admin.overview()["obligations"] and path.exists()
+
+
+def test_watchdog_also_logs_background_threads(caplog):
+    import threading
+    import time
+    from services import watchdog
+    hold = threading.Event()
+    t = threading.Thread(target=hold.wait, name="firm-admin", daemon=True)
+    t.start()
+    watchdog._inflight[999999] = [time.monotonic() - 60, "GET", "/portal/attorney/dashboard", False]
+    try:
+        with caplog.at_level("WARNING", logger="services.watchdog"):
+            watchdog.check()
+    finally:
+        watchdog._inflight.pop(999999, None)
+        hold.set()
+    text = caplog.text
+    assert "Request stuck" in text and "Thread firm-admin at:" in text

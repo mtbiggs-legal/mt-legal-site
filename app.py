@@ -20,6 +20,9 @@ import sys
 # module lock while holding another lock hung the whole attorney side).
 # Importing it here, before any thread exists, removes the race everywhere.
 import _strptime  # noqa: F401
+# Same for the "utf-8-sig" codec, which storage.read_json uses: its module is
+# imported on first use, which could happen under the Firm Admin lock.
+import encodings.utf_8_sig  # noqa: F401
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit

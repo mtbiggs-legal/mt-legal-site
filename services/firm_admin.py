@@ -7,8 +7,12 @@ single date. Reminders start 60 days out and step through 45, 30, 15, 10 and
 5 days; they stop as soon as that occurrence is marked done, and the
 completion is kept as a record (date, amount, confirmation number, note).
 
-Everything lives in FIRM_SETTINGS_DIR/firm-admin.json (gitignored), written
-atomically under a module lock.
+Everything lives in FIRM_SETTINGS_DIR/firm-admin.json (gitignored). Changes
+are made under a module lock and written atomically (a temp file swapped into
+place), so reading never needs the lock: the dashboard and the Firm Admin page
+read without it, and a change waits at most LOCK_TIMEOUT for the lock instead
+of forever. (On the hosted portal both pages once hung for good behind a
+lock the reminder job never let go of.)
 """
 
 import re
@@ -23,6 +27,7 @@ REMINDER_DAYS = (60, 45, 30, 15, 10, 5)
 MAX_TITLE = 120
 MAX_TEXT = 500
 _lock = threading.Lock()
+LOCK_TIMEOUT = 15
 _MMDD = re.compile(r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 
 
@@ -79,11 +84,29 @@ def _load() -> dict:
 
 
 def _update(mutate):
-    with _lock:
+    if not _lock.acquire(timeout=LOCK_TIMEOUT):
+        raise AdminError("Firm Admin is busy saving another change. Try again in a moment.")
+    try:
         data = _load()
         result = mutate(data)
         storage.write_json(_path(), data)
         return result
+    finally:
+        _lock.release()
+
+
+def _read() -> dict:
+    """The current data, for reading only, without taking the lock. The file is
+    only ever replaced whole, so a read sees one complete version. The first
+    read on a new disk creates the defaults under the lock."""
+    data = storage.read_json(_path())
+    if isinstance(data, dict) and isinstance(data.get("obligations"), list):
+        data.setdefault("records", [])
+        data.setdefault("reminders_sent", {})
+        return data
+    if _path().exists():
+        raise AdminError("The firm admin file can't be read; it was left untouched.")
+    return _update(lambda d: d)
 
 
 # ── Dates ────────────────────────────────────────────────────────────────────
@@ -162,8 +185,7 @@ def _status(data: dict, ob: dict, today: date) -> dict:
 
 def overview(today: date | None = None) -> dict:
     today = today or _today()
-    with _lock:
-        data = _load()
+    data = _read()
     obs = [_status(data, ob, today) for ob in data["obligations"]]
     order = {"overdue": 0, "due_soon": 1, "needs_date": 2, "ok": 3, "off": 4}
     obs.sort(key=lambda o: (order[o["status"]], o["next_due"] or "9999", o["title"]))
