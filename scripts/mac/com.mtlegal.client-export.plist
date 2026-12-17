@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: scripts/mac/install_client_export.sh fills in the __PLACEHOLDERS__
+     and installs it as ~/Library/LaunchAgents/com.mtlegal.client-export.plist.
+     Runs the client-files export daily at 2:15; if the Mac was asleep, launchd
+     runs it at the next wake. See docs/CLIENT_EXPORT_MAC.md. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.mtlegal.client-export</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__PYTHON__</string>
+        <string>__SCRIPT__</string>
+        <string>run</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>2</integer>
+        <key>Minute</key>
+        <integer>15</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/mt-legal-export.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/mt-legal-export.log</string>
+    <key>LowPriorityIO</key>
+    <true/>
+</dict>
+</plist>

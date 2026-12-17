@@ -55,12 +55,13 @@ from blueprints.firm_admin      import firm_admin_bp      # noqa: E402
 from blueprints.intake_review   import intake_review_bp   # noqa: E402
 from blueprints.matters         import matters_bp         # noqa: E402
 from blueprints.devices         import devices_bp         # noqa: E402
+from blueprints.client_export   import client_export_bp   # noqa: E402
 
 PUBLIC_BLUEPRINTS = (public_bp, intake_bp, blog_bp)
 PORTAL_BLUEPRINTS = (
     auth_bp, research_bp, drafting_bp, calendar_bp, portal_client_bp, portal_attorney_bp,
     insights_bp, assistant_bp, live_bp, esign_bp, filings_bp, email_review_bp, firm_admin_bp,
-    intake_review_bp, matters_bp, devices_bp,
+    intake_review_bp, matters_bp, devices_bp, client_export_bp,
 )
 # The attorney's way in: locked to trusted devices on the hosted portal.
 ATTORNEY_DOOR = frozenset({"auth.attorney_login", "auth.attorney_totp", "auth.attorney_totp_setup"})

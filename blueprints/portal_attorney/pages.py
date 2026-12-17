@@ -39,6 +39,31 @@ def attorney_portal(subpath=None):
                            court_setting_types=list(COURT_SETTING_TYPES))
 
 
+# The dashboard waits this long for Google Calendar, then answers with the
+# firm's own dates and says Google was slow, rather than holding every card on
+# "Loading" while Google responds.
+DASHBOARD_GOOGLE_BUDGET = 6
+_google_pool = None
+
+
+def _gcal_events_within(seconds):
+    """(events, slow): Google Calendar events, or [] and True if Google didn't
+    answer in time (the lookup finishes in the background and is discarded)."""
+    global _google_pool
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+    if _google_pool is None:
+        _google_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="dash-gcal")
+    future = _google_pool.submit(_fetch_gcal_events, 180)
+    try:
+        return future.result(timeout=seconds), False
+    except FutureTimeout:
+        log.warning("Dashboard: Google Calendar took over %ss; showing portal dates only", seconds)
+        return [], True
+    except Exception:
+        log.warning("Dashboard: Google Calendar lookup failed", exc_info=True)
+        return [], False
+
+
 @portal_attorney_bp.route("/portal/attorney/dashboard")
 @require_attorney
 def portal_attorney_dashboard():
@@ -107,7 +132,7 @@ def portal_attorney_dashboard():
                     "type": "Meeting", "matter": note_part or charge,
                 })
 
-        gcal_raw = _fetch_gcal_events(days_ahead=180)
+        gcal_raw, google_slow = _gcal_events_within(DASHBOARD_GOOGLE_BUDGET)
         for gev in gcal_raw:
             if gev.get("gcal_id") in case_gcal_ids:
                 continue
@@ -305,6 +330,7 @@ def portal_attorney_dashboard():
             "billing_total":    round(grand_total, 2),
             "recent_activity":  recent_activity,
             "action_items":     _admin_items() + felony.pending_reviews(my_clients),
+            "google_slow":      google_slow,
         })
     except Exception as exc:
         # Log the full traceback server-side; don't ship it to the browser.

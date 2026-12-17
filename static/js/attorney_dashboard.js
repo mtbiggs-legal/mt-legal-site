@@ -320,8 +320,15 @@ function exportTaxAll() {
   exportTax("", year);
 }
 
+// The dashboard gives up after DASH_TIMEOUT_MS and says so, instead of
+// leaving every card on "Loading" if the server never answers.
+const DASH_TIMEOUT_MS = 30000;
+
 function loadDashboard(keepMonth) {
-  fetch("/portal/attorney/dashboard")
+  const ctrl = window.AbortController ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), DASH_TIMEOUT_MS) : null;
+  fetch("/portal/attorney/dashboard", ctrl ? {signal: ctrl.signal} : {})
+    .finally(() => { if (timer) clearTimeout(timer); })
     .then(r => {
       if (!r.ok || !r.headers.get("content-type")?.includes("application/json")) {
         return Promise.reject(new Error("HTTP " + r.status + " — session may have expired, please reload."));
@@ -330,6 +337,8 @@ function loadDashboard(keepMonth) {
     })
     .then(d => {
       renderDashCalendar(d.calendar || [], keepMonth === true);
+      const slow = document.getElementById("dash-google-slow");
+      if (slow) slow.hidden = !d.google_slow;
       renderDashDeadlines(d.deadlines || []);
       renderFollowUps(d.follow_up_needed || []);
       if (window.renderActionItems) renderActionItems(d.action_items || []);
@@ -366,7 +375,9 @@ function loadDashboard(keepMonth) {
       renderDashStats(d);
     })
     .catch(err => {
-      const msg = (err && err.message) ? err.message : String(err);
+      const msg = (err && err.name === "AbortError")
+        ? "The dashboard took too long to load. Reload the page to try again."
+        : (err && err.message) ? err.message : String(err);
       console.error("loadDashboard error:", err);
       const calEl = document.getElementById("month-cal-container");
       if (calEl) calEl.innerHTML = '<p class="dash-empty">Error: ' + escHtml(msg) + '</p>';

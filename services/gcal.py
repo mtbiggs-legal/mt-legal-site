@@ -72,7 +72,7 @@ def _google_credentials(not_authorized_message: str):
     creds = Credentials.from_authorized_user_info(info, shared.CALENDAR_SCOPES) if info else None
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(GoogleRequest())
+            creds.refresh(_TimedGoogleRequest())
             save_token(creds.to_json())
         else:
             raise ValueError(not_authorized_message)
@@ -82,6 +82,17 @@ def _google_credentials(not_authorized_message: str):
 # Every Google call gets a time limit. Without one a slow Google response
 # holds a server thread indefinitely, and the public site shares those threads.
 GOOGLE_TIMEOUT = 20
+
+
+def _TimedGoogleRequest():
+    """Google's token-renewal request, with the same time limit as API calls.
+    Credentials.refresh() calls the request without a timeout, which lets a
+    stalled renewal wait forever (and the dashboard with it)."""
+    request = GoogleRequest()
+
+    def call(*args, timeout=None, **kwargs):
+        return request(*args, timeout=timeout or GOOGLE_TIMEOUT, **kwargs)
+    return call
 
 
 def build_service(name: str, version: str, creds):

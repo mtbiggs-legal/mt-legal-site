@@ -119,6 +119,16 @@ class Settings:
         # Locked out? Set this to any new value: at the next start every trusted
         # device is removed (once per value), so the setup code works again.
         self.ATTORNEY_DEVICE_RESET      = get("ATTORNEY_DEVICE_RESET")
+        # The firm Mac's public keys for the nightly client-files export
+        # (docs/CLIENT_EXPORT_MAC.md): "<signing>.<agreement>", printed by
+        # `scripts/client_export_mac.py init`. Empty: the export route is 404.
+        self.CLIENT_EXPORT_PUBLIC_KEY   = get("CLIENT_EXPORT_PUBLIC_KEY")
+        if self.CLIENT_EXPORT_PUBLIC_KEY:
+            from services.export_crypto import ExportCryptoError, parse_public_setting
+            try:
+                parse_public_setting(self.CLIENT_EXPORT_PUBLIC_KEY)
+            except ExportCryptoError as exc:
+                self.problems.append(str(exc))
         # The site's own base URL for links in emails and payment redirects.
         # Never built from the request's Host header, which the sender controls.
         self.SITE_URL = (get("SITE_URL") or get("FIRM_WEBSITE") or "http://127.0.0.1:5000").rstrip("/")

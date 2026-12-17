@@ -123,3 +123,38 @@ def test_party_names_are_not_mistaken_for_case_numbers():
     _, rows = _caption_parts(["IN THE CHANCERY COURT FOR DAVIDSON COUNTY, TENNESSEE", "NOAH SMITH,", "Plaintiff,",
                               "v.", "NOBLE HOMES, LLC,", "Defendant.", "Case No. 26-0001-I"])
     assert [r[0] for r in rows if r[0]] == ["NOAH SMITH,", "Plaintiff,", "v.", "NOBLE HOMES, LLC,", "Defendant."]
+
+
+# ── Dashboard never waits on Google ─────────────────────────────────────────
+
+def test_dashboard_answers_when_google_hangs(attorney_session, make_client, monkeypatch):
+    import threading
+    import blueprints.portal_attorney.pages as pages
+    release = threading.Event()
+    monkeypatch.setattr(pages, "_fetch_gcal_events", lambda days_ahead=180: release.wait(5) or [])
+    monkeypatch.setattr(pages, "DASHBOARD_GOOGLE_BUDGET", 0.2)
+    make_client("testclient", next_court_date="2026-12-30")
+    try:
+        d = attorney_session.get("/portal/attorney/dashboard").get_json()
+    finally:
+        release.set()
+    assert d["google_slow"] is True and any(e["username"] == "testclient" for e in d["calendar"])
+
+
+def test_dashboard_includes_google_when_it_answers(attorney_session, monkeypatch):
+    import blueprints.portal_attorney.pages as pages
+    monkeypatch.setattr(pages, "_fetch_gcal_events", lambda days_ahead=180: [
+        {"summary": "CLE seminar", "start_date": "2026-12-20", "start_datetime": "", "gcal_id": "g1"}])
+    d = attorney_session.get("/portal/attorney/dashboard").get_json()
+    assert d["google_slow"] is False and any(e.get("type") == "Event (GCal)" for e in d["calendar"])
+
+
+def test_token_renewal_has_a_time_limit(monkeypatch):
+    from services import gcal
+    seen = {}
+    class Fake:
+        def __call__(self, *a, **kw):
+            seen.update(kw)
+    monkeypatch.setattr(gcal, "GoogleRequest", Fake, raising=False)
+    gcal._TimedGoogleRequest()("https://oauth2.googleapis.com/token", method="POST")
+    assert seen["timeout"] == gcal.GOOGLE_TIMEOUT
