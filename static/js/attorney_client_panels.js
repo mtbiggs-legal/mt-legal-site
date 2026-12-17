@@ -28,6 +28,7 @@ function populateOverview(c) {
 // The read-only parts of Case Overview (stats, summary, last note). Live
 // updates call this on its own so form fields being edited are left alone.
 function renderOverviewStats(c) {
+  renderClientHeader(c);
   document.getElementById("ov-name").textContent      = c.client_name || c.username;
   document.getElementById("ov-case-type").textContent = c.case_type   || "";
   document.getElementById("ov-hours").textContent     = c.hours_billed || 0;
@@ -58,7 +59,30 @@ function renderOverviewStats(c) {
   }
 }
 
-// Navigate to a tab by name, activating the correct sidebar button
+// The client page header: who, what and when, above the client's tabs.
+function renderClientHeader(c) {
+  var name = c.client_name || c.username;
+  var initials = name.split(/\s+/).filter(Boolean).map(function (w) { return w[0]; })
+    .filter(function (ch) { return /[A-Za-z]/.test(ch); });
+  document.getElementById("cph-avatar").textContent =
+    (initials[0] || "") + (initials.length > 1 ? initials[initials.length - 1] : "");
+  document.getElementById("cph-name").textContent = name;
+  var meta = [c.case_type, c.charges, c.court].filter(Boolean).join(" · ");
+  var metaEl = document.getElementById("cph-meta");
+  metaEl.textContent = meta || "No case details yet";
+  if (c.archived) metaEl.appendChild(_el("span", {className: "cph-tag"}, "Archived"));
+  var cs = c.next_court_setting || {};
+  var court = c.next_court_date
+    ? c.next_court_date + (cs.date === c.next_court_date && cs.time ? " · " + cs.time : "") : "Not set";
+  var facts = [["Next court date", court], ["Case no.", c.case_no || "—"]];
+  _show(document.getElementById("cph-facts"), facts.map(function (f) {
+    return _el("div", {className: "cph-fact"},
+      _el("div", {className: "cph-fact-label"}, f[0]), _el("div", {className: "cph-fact-value"}, f[1]));
+  }));
+  if (window.renderPortalCrumbs) renderPortalCrumbs();
+}
+
+// Navigate to a tab by name, activating the correct tab button
 function goToTab(name) {
   let targetBtn = null;
   document.querySelectorAll("#atty-tabs .portal-tab-btn").forEach(b => {

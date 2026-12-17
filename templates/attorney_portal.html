@@ -12,6 +12,30 @@
 
   <!-- ── Main panels ────────────────────────────────────────────────────── -->
   <div id="portal-main">
+    <!-- Breadcrumbs and back (static/js/attorney_router.js) -->
+    <nav id="portal-crumbs" class="portal-crumbs" aria-label="Breadcrumb" hidden></nav>
+
+    <!-- A client's page: header and tabs, shown while a client is open -->
+    <section id="atty-tabs" class="client-page-head" style="display:none">
+      <div class="cph-top">
+        <div class="cph-avatar" id="cph-avatar" aria-hidden="true"></div>
+        <div class="cph-id">
+          <h1 class="cph-name" id="cph-name"></h1>
+          <div class="cph-meta" id="cph-meta"></div>
+        </div>
+        <div class="cph-facts" id="cph-facts"></div>
+      </div>
+      <div class="cph-tabs" role="tablist">
+        <button class="portal-tab-btn active" data-on-click='[["showAttyTab",["overview","$this"]]]'>Overview</button>
+        <button class="portal-tab-btn" data-on-click='[["showAttyTab",["client-info","$this"]]]'>Client info</button>
+        <button class="portal-tab-btn" data-on-click='[["showAttyTab",["time","$this"]]]'>Time and notes</button>
+        <button class="portal-tab-btn" data-on-click='[["showAttyTab",["messages","$this"]]]'>Messages</button>
+        <button class="portal-tab-btn" data-on-click='[["showAttyTab",["documents","$this"]]]'>Documents</button>
+        <button class="portal-tab-btn" data-on-click='[["showAttyTab",["research","$this"]]]'>Research</button>
+        <button class="portal-tab-btn" data-on-click='[["showAttyTab",["security","$this"]]]'>Parties and security</button>
+      </div>
+    </section>
+
     {% include "attorney/_panel_insights.html" %}
     {% include "attorney/_panel_leads.html" %}
     {% include "attorney/_panel_dashboard.html" %}
@@ -95,4 +119,5 @@
 <script src="{{ url_for('static', filename='js/attorney_live.js') }}"></script>
 <script src="{{ url_for('static', filename='js/attorney_nav.js') }}"></script>
 <script src="{{ url_for('static', filename='js/attorney_sidebar.js') }}"></script>
+<script src="{{ url_for('static', filename='js/attorney_router.js') }}"></script>
 {% endblock %}

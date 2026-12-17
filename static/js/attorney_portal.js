@@ -353,19 +353,12 @@ function selectClient(username) {
 
 
 // ── Back-navigation guard ─────────────────────────────────────────────────────
-(function() {
-  history.pushState({portalGuard: true}, '');
-
-  window.addEventListener('popstate', function(e) {
-    history.pushState({portalGuard: true}, '');
-    document.getElementById('nav-guard-modal').style.display = 'flex';
-  });
-
-  window.addEventListener('beforeunload', function(e) {
-    e.preventDefault();
-    e.returnValue = '';
-  });
-})();
+// Back and forward move between portal pages (attorney_router.js); only going
+// back past the first portal page shows the "Leave the portal?" choice.
+window.addEventListener('beforeunload', function(e) {
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 function navGuardStay() {
   document.getElementById('nav-guard-modal').style.display = 'none';

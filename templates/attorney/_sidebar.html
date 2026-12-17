@@ -48,20 +48,10 @@
     </button>
   </div>
 
-  <!-- Tab nav (hidden until client selected) -->
-  <nav id="atty-tabs" style="display:none">
-    <div class="sidebar-group-label sidebar-group-client">Selected Client</div>
-    <button class="portal-tab-btn tone-blue active" data-on-click='[["showAttyTab",["overview","$this"]]]'><span class="tab-ico" aria-hidden="true">◉</span>Case Overview</button>
-    <button class="portal-tab-btn tone-slate"       data-on-click='[["showAttyTab",["client-info","$this"]]]'><span class="tab-ico" aria-hidden="true">☰</span>Client Info</button>
-    <button class="portal-tab-btn tone-green"       data-on-click='[["showAttyTab",["time","$this"]]]'><span class="tab-ico" aria-hidden="true">◷</span>Time &amp; Notes</button>
-    <button class="portal-tab-btn tone-purple"      data-on-click='[["showAttyTab",["messages","$this"]]]'><span class="tab-ico" aria-hidden="true">✉</span>Messages</button>
-    <button class="portal-tab-btn tone-teal"        data-on-click='[["showAttyTab",["documents","$this"]]]'><span class="tab-ico" aria-hidden="true">▤</span>Documents</button>
-    <button class="portal-tab-btn tone-teal"        data-on-click='[["showAttyTab",["research","$this"]]]'><span class="tab-ico" aria-hidden="true">⌕</span>Research</button>
-    <button class="portal-tab-btn tone-red"         data-on-click='[["showAttyTab",["security","$this"]]]'><span class="tab-ico" aria-hidden="true">⚖</span>Parties &amp; Security</button>
-  </nav>
-
-  <div class="client-list-label sidebar-collapse is-collapsed" data-collapse="recent" role="button" tabindex="0" aria-expanded="false" aria-controls="sb-recent"><span>Recent Clients</span><span class="sidebar-chev" aria-hidden="true">▾</span></div>
-  <div class="sidebar-section-body" id="sb-recent" hidden>
+  <!-- Recent clients: always open. A client opens as its own page (the
+       client page header and tabs live at the top of #portal-main). -->
+  <div class="client-list-label">Recent Clients</div>
+  <div class="sidebar-section-body" id="sb-recent">
   <div class="client-search-wrap">
     <input class="client-search" id="client-search-input" type="search"
            placeholder="&#128269; Search clients…"

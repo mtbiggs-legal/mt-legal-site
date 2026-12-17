@@ -8,8 +8,12 @@ from .scheduling import _case_date_entries
 
 
 @portal_attorney_bp.route("/attorney-portal")
+@portal_attorney_bp.route("/attorney-portal/<path:subpath>")
 @require_attorney
-def attorney_portal():
+def attorney_portal(subpath=None):
+    """The portal page. Sub-addresses (/attorney-portal/clients/<user>/documents,
+    /attorney-portal/inbox, ...) serve the same page; static/js/attorney_router.js
+    opens the right view, so back and forward stay inside the portal."""
     atty_user = session["username"]
     atty_info = ATTORNEYS[atty_user]
 
