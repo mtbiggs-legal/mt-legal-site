@@ -607,14 +607,24 @@ def list_tasks(attorney: str, client: str = "", include_done: bool = False) -> s
     return _dump({"tasks": out})
 
 
-def add_task(attorney: str, client: str, task: str, due: str = "") -> str:
-    """Private to the attorney, so it runs without a confirmation."""
+def _prep_add_task(attorney, inp):
+    """Shown on a confirm card: a task planted by document text must not slip in."""
     from services import case_tasks
-    c = resolve_client(attorney, client)
+    c = resolve_client(attorney, inp.get("client"))
+    text = " ".join(str(inp.get("task") or "").split())
+    if not text or len(text) > case_tasks.MAX_TEXT:
+        raise ToolError(f"A task needs text, under {case_tasks.MAX_TEXT} characters.")
     try:
-        t = case_tasks.add(c["username"], task, due, attorney)
+        due = case_tasks._due(inp.get("due", ""))
     except case_tasks.TaskError as exc:
         raise ToolError(str(exc)) from None
+    return c, text, due, f"Add a private task for {_name(c)}: {text}" + (f" (due {due})" if due else "")
+
+
+def _run_add_task(attorney, inp):
+    from services import case_tasks
+    c, text, due, _ = _prep_add_task(attorney, inp)
+    t = case_tasks.add(c["username"], text, due, attorney)
     return _dump({"added": True, "client": _name(c), "id": t["id"], "task": t["text"], "due": t["due"]})
 
 
@@ -977,10 +987,6 @@ DATA_TOOLS = {
                                       "required": ["document"]}}}, ["client", "title", "documents"])),
     "list_tasks": (list_tasks, "The attorney's private open tasks, for one client or all clients.",
                    _schema({"client": _CLIENT, "include_done": {"type": "boolean"}}, [])),
-    "add_task": (add_task, "Add a private task (attorney-only to-do) to a client's file, with an optional "
-                 "due date (YYYY-MM-DD). Runs at once; the client never sees tasks.",
-                 _schema({"client": _CLIENT, "task": {"type": "string"}, "due": {"type": "string"}},
-                         ["client", "task"])),
     "list_leads": (list_leads, "Open incoming leads (prospective clients), newest first.",
                    _schema({"limit": {"type": "integer"}}, [])),
     "get_signature_status": (get_signature_status, "E-signature requests for one client: who has "
@@ -1070,6 +1076,11 @@ ACTION_TOOLS = {
                                          "matter": {"type": "string", "description": "The matter as the letter names it"},
                                          "scope": {"type": "string", "description": "Tasks (limited) or topics (evergreen)"}},
                                         ["client"])),
+    "add_task": (_prep_add_task, _run_add_task, "Add task",
+                 "Add a private task (attorney-only to-do) to a client's file, with an optional due date "
+                 "(YYYY-MM-DD). The client never sees tasks.",
+                 _schema({"client": _CLIENT, "task": {"type": "string"}, "due": {"type": "string"}},
+                         ["client", "task"])),
     "complete_task": (_prep_complete_task, _run_complete_task, "Complete task",
                       "Mark one of a client's private tasks done (or not done) by its id from list_tasks.",
                       _schema({"client": _CLIENT, "task_id": {"type": "string"}, "done": {"type": "boolean"}},

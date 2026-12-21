@@ -82,7 +82,8 @@ def test_page_ranges():
 def test_tasks_are_private_and_show_in_attention_items(docs):
     from datetime import date, timedelta
     soon = (date.today() + timedelta(days=2)).isoformat()
-    added = _j(tools.add_task("Endocide", "testclient", "Get the body cam", soon))
+    assert tools.is_action("add_task")                           # waits for the attorney
+    added = _j(tools._run_add_task("Endocide", {"client": "testclient", "task": "Get the body cam", "due": soon}))
     assert added["added"] and added["due"] == soon
     assert _j(tools.list_tasks("Endocide"))["tasks"][0]["task"] == "Get the body cam"
     assert "Get the body cam" in tools.get_attention_items("Endocide")
@@ -98,13 +99,13 @@ def test_tasks_are_private_and_show_in_attention_items(docs):
 
 def test_task_input_checked(docs):
     with pytest.raises(tools.ToolError):
-        tools.add_task("Endocide", "testclient", "")
+        tools._prep_add_task("Endocide", {"client": "testclient", "task": ""})
     with pytest.raises(tools.ToolError):
-        tools.add_task("Endocide", "testclient", "x", "next week")
+        tools._prep_add_task("Endocide", {"client": "testclient", "task": "x", "due": "next week"})
 
 
 def test_tasks_never_reach_the_client_portal(client_session, docs):
-    tools.add_task("Endocide", "testclient", "Private strategy note")
+    tools._run_add_task("Endocide", {"client": "testclient", "task": "Private strategy note"})
     for path in ("/client-portal", "/portal/client/documents"):
         assert "Private strategy note" not in client_session.get(path).get_data(as_text=True)
 
@@ -113,4 +114,4 @@ def test_new_tools_are_offered_to_the_model():
     names = {d["name"] for d in tools.tool_definitions()}
     assert {"list_documents", "read_document", "search_documents", "build_pdf_packet",
             "list_tasks", "add_task", "complete_task"} <= names
-    assert not any(tools.is_action(n) for n in ("read_document", "add_task", "build_pdf_packet"))
+    assert not any(tools.is_action(n) for n in ("read_document", "build_pdf_packet"))
