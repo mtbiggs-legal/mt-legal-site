@@ -10,13 +10,15 @@ Three kinds of memory, all encrypted with DATA_ENCRYPTION_KEY:
   one client ("prosecutor is ADA Smith", "client prefers texts after 5pm"),
   stored beside the private task list (CLIENT_FILES_DIR/<u>/.private/memory.json),
   so they never reach the client portal, document listings, exports or Drive.
-- Preferences: firm-wide standing instructions ("sign letters 'Best regards'",
-  "use Tue Nov 10 style dates"), added to the assistant's instructions.
+- Preferences: each attorney's own standing instructions ("sign letters 'Best
+  regards'", "use Tue Nov 10 style dates"), added to that attorney's
+  assistant instructions only (FIRM_SETTINGS_DIR/assistant-preferences/<hash>.json).
 
 Facts and preferences are only written after the attorney confirms them in the
 chat (they are action tools), so text inside a document can't plant one.
 """
 
+import hashlib
 import re
 import secrets
 import threading
@@ -155,41 +157,45 @@ def forget_fact(username: str, fact_id: str) -> dict:
     return hit
 
 
-# ── Firm preferences ─────────────────────────────────────────────────────────
+# ── Each attorney's preferences ──────────────────────────────────────────────
 
-def _prefs_path():
-    return shared.FIRM_SETTINGS_DIR / "assistant-preferences.json"
-
-
-def preferences() -> list:
-    data = storage.read_encrypted_json(_prefs_path(), [])
-    return data if isinstance(data, list) else []
+def _prefs_path(attorney: str):
+    if not attorney:
+        raise MemoryError_("No attorney for these preferences.")
+    key = hashlib.sha256(attorney.encode("utf-8")).hexdigest()[:24]
+    return shared.FIRM_SETTINGS_DIR / "assistant-preferences" / f"{key}.json"
 
 
-def add_preference(text: str, by: str = "") -> dict:
-    pref = {"id": secrets.token_hex(4), "preference": _clean(text, "preference"), "created": _now(), "by": by}
+def preferences(attorney: str) -> list:
+    data = storage.read_encrypted_json(_prefs_path(attorney), [])
+    return [p for p in data if p.get("by") == attorney] if isinstance(data, list) else []
+
+
+def add_preference(attorney: str, text: str) -> dict:
+    pref = {"id": secrets.token_hex(4), "preference": _clean(text, "preference"), "created": _now(),
+            "by": attorney}
     with _lock:
-        items = preferences()
+        items = preferences(attorney)
         if len(items) >= MAX_PREFERENCES:
             raise MemoryError_("Too many saved preferences; forget some first.")
         items.append(pref)
-        storage.write_encrypted_json(_prefs_path(), items)
+        storage.write_encrypted_json(_prefs_path(attorney), items)
     return pref
 
 
-def forget_preference(pref_id: str) -> dict:
+def forget_preference(attorney: str, pref_id: str) -> dict:
     with _lock:
-        items = preferences()
+        items = preferences(attorney)
         hit = next((p for p in items if p.get("id") == pref_id), None)
         if not hit:
             raise MemoryError_("No saved preference with that id.")
-        storage.write_encrypted_json(_prefs_path(), [p for p in items if p is not hit])
+        storage.write_encrypted_json(_prefs_path(attorney), [p for p in items if p is not hit])
     return hit
 
 
-def preferences_block() -> str:
-    """The attorney's saved preferences, for the end of the system prompt."""
-    items = preferences()
+def preferences_block(attorney: str) -> str:
+    """This attorney's saved preferences, for the end of their system prompt."""
+    items = preferences(attorney) if attorney else []
     if not items:
         return ""
     lines = "\n".join(f"- [{p['id']}] {p['preference']}" for p in items)

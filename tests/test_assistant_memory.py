@@ -142,14 +142,33 @@ def test_fact_text_limits(clients):
 # ── Preferences ──────────────────────────────────────────────────────────────
 
 def test_saved_preference_reaches_the_instructions(clients):
-    assert "saved preferences" not in assistant.system_prompt()
+    assert "saved preferences" not in assistant.system_prompt("Endocide")
     tools.run_action("Endocide", "save_preference", {"preference": "Sign letters 'Best regards'."})
-    prompt = assistant.system_prompt()
+    prompt = assistant.system_prompt("Endocide")
     assert "Sign letters 'Best regards'." in prompt
-    pid = memory.preferences()[0]["id"]
+    pid = memory.preferences("Endocide")[0]["id"]
     assert f"[{pid}]" in prompt
     tools.run_action("Endocide", "forget_preference", {"preference_id": pid})
-    assert "Best regards" not in assistant.system_prompt()
+    assert "Best regards" not in assistant.system_prompt("Endocide")
+
+
+def test_preferences_belong_to_one_attorney(clients):
+    tools.run_action("Endocide", "save_preference", {"preference": "Always cc the paralegal."})
+    pid = memory.preferences("Endocide")[0]["id"]
+    assert "paralegal" not in assistant.system_prompt("SophiaH")       # never in another's prompt
+    assert memory.preferences("SophiaH") == []
+    with pytest.raises(tools.ToolError):                               # and she can't remove it
+        tools.prepare_action("SophiaH", "forget_preference", {"preference_id": pid})
+    assert memory.preferences("Endocide")[0]["id"] == pid
+
+
+def test_the_prompt_sent_to_the_model_carries_only_my_preferences(attorney_session, clients, monkeypatch):
+    memory.add_preference("SophiaH", "Write everything in French.")
+    memory.add_preference("Endocide", "Lead with the court date.")
+    calls = _script(monkeypatch, _resp({"type": "text", "text": "Ok."}))
+    attorney_session.post("/portal/attorney/assistant/message", json={"text": "Hi"})
+    system = calls[0]["system"][0]["text"]
+    assert "Lead with the court date." in system and "French" not in system
 
 
 def test_preference_needs_confirmation(attorney_session, clients, monkeypatch):
@@ -158,9 +177,9 @@ def test_preference_needs_confirmation(attorney_session, clients, monkeypatch):
             _resp({"type": "text", "text": "Okay."}))
     pend = attorney_session.post("/portal/attorney/assistant/message",
                                  json={"text": "From now on cc the paralegal"}).get_json()["pending"]
-    assert pend[0]["title"] == "Save preference" and memory.preferences() == []
+    assert pend[0]["title"] == "Save preference" and memory.preferences("Endocide") == []
     attorney_session.post("/portal/attorney/assistant/confirm", json={"decisions": {pend[0]["id"]: False}})
-    assert memory.preferences() == []
+    assert memory.preferences("Endocide") == []
 
 
 def test_memory_routes_require_attorney(client, client_session):

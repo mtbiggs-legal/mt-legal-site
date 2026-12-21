@@ -707,7 +707,7 @@ def _run_preference(attorney, inp):
     from services import assistant_memory
     text, _ = _prep_preference(attorney, inp)
     try:
-        p = assistant_memory.add_preference(text, attorney)
+        p = assistant_memory.add_preference(attorney, text)
     except assistant_memory.MemoryError_ as exc:
         raise ToolError(str(exc)) from None
     return _dump({"saved": True, "id": p["id"], "preference": p["preference"],
@@ -716,7 +716,7 @@ def _run_preference(attorney, inp):
 
 def _prep_forget_preference(attorney, inp):
     from services import assistant_memory
-    hit = next((p for p in assistant_memory.preferences() if p.get("id") == inp.get("preference_id")), None)
+    hit = next((p for p in assistant_memory.preferences(attorney) if p.get("id") == inp.get("preference_id")), None)
     if not hit:
         raise ToolError("No saved preference with that id (ids are listed in your instructions).")
     return hit, f"Forget the preference: {hit['preference']}"
@@ -725,7 +725,7 @@ def _prep_forget_preference(attorney, inp):
 def _run_forget_preference(attorney, inp):
     from services import assistant_memory
     hit, _ = _prep_forget_preference(attorney, inp)
-    assistant_memory.forget_preference(hit["id"])
+    assistant_memory.forget_preference(attorney, hit["id"])
     return f"Forgot the preference: {hit['preference']}"
 
 
@@ -1175,8 +1175,9 @@ ACTION_TOOLS = {
                     "Remove one of a client's remembered facts by its id from get_client_details.",
                     _schema({"client": _CLIENT, "fact_id": {"type": "string"}}, ["client", "fact_id"])),
     "save_preference": (_prep_preference, _run_preference, "Save preference",
-                        "Save a firm-wide standing instruction for how you work (style, wording, "
-                        "routines). It is added to your instructions in every chat.",
+                        "Save a standing instruction from the signed-in attorney for how you work "
+                        "for them (style, wording, routines). It is added to your instructions in "
+                        "every chat with that attorney.",
                         _schema({"preference": {"type": "string"}}, ["preference"])),
     "forget_preference": (_prep_forget_preference, _run_forget_preference, "Forget preference",
                           "Remove a saved preference by its id.",
