@@ -33,7 +33,8 @@ def calendar_status():
         return jsonify({"authorized": False, "reason": "not_authorized"})
     try:
         from google.oauth2.credentials import Credentials
-        creds = Credentials.from_authorized_user_info(info, shared.CALENDAR_SCOPES)
+        from services.gcal import granted_scopes
+        creds = Credentials.from_authorized_user_info(info, granted_scopes(info))
         if creds.valid or (creds.expired and creds.refresh_token):
             return jsonify({"authorized": True})
     except Exception:

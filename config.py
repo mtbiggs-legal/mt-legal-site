@@ -234,6 +234,9 @@ class Settings:
         self.FIRM_PROFILES = ["https://www.youtube.com/@MTLEGAL615"]
 
         # ── Google Calendar ──────────────────────────────────────────────────
+        # The attorney's sign-in sees only files the app itself made (drive.file).
+        # Client documents in Drive use a separate service account instead
+        # (DRIVE_SERVICE_ACCOUNT_JSON), a member of only the client Shared Drive.
         self.CALENDAR_SCOPES = [
             "https://www.googleapis.com/auth/calendar.events",
             "https://www.googleapis.com/auth/drive.file",
@@ -246,6 +249,13 @@ class Settings:
         # the local machine with credentials.json.
         self.GOOGLE_CLIENT_ID     = get("GOOGLE_CLIENT_ID")
         self.GOOGLE_CLIENT_SECRET = get("GOOGLE_CLIENT_SECRET")
+        # Client documents in Google Drive (services/drive_store.py): Drive is the
+        # master copy, the portal's encrypted folders a cache. Off by default.
+        self.DRIVE_STORAGE         = flag("DRIVE_STORAGE")
+        self.DRIVE_SHARED_DRIVE_ID = get("DRIVE_SHARED_DRIVE_ID")
+        # The service account's JSON key (the whole file's contents). It is a
+        # member of only the client Shared Drive, so it can reach nothing else.
+        self.DRIVE_SERVICE_ACCOUNT_JSON = raw("DRIVE_SERVICE_ACCOUNT_JSON")
 
         # ── Email reviewer (Gmail) ───────────────────────────────────────────
         # Its own token, so the firm mailbox can be a different Google account

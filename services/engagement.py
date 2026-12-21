@@ -545,7 +545,7 @@ def draft(username: str, kind: str | None = None, terms=None, by: str = "") -> d
     prev = old.get("filename")
     if prev and prev != dest.name and old.get("category") == DRAFT_CATEGORY:
         try:
-            (folder / prev).unlink(missing_ok=True)
+            client_files.delete(folder / prev)
         except OSError:
             pass
     return record

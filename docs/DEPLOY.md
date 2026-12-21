@@ -251,3 +251,33 @@ Back up with `python scripts\backup_data.py create --out <folder>`; it needs
 `BACKUP_ENCRYPTION_KEY`, a key of its own. A backup left on the same disk does
 not survive losing the disk, so copy the file off the server, keep both keys
 somewhere else, and try a restore now and then.
+
+
+## Client documents in Google Drive
+
+Drive is the master copy of every client document; the portal keeps an
+encrypted cache and syncs about every minute (services/drive_store.py). Files
+appear on the Mac through Google Drive for Desktop.
+
+1. In Google Drive, **Shared drives → New** → `MT Legal Clients`. Open it; the
+   ID is the last part of the address (`drive.google.com/drive/folders/<ID>`).
+2. Google Cloud Console (project MT Legal Portal): make sure the **Google
+   Drive API** is enabled. Then **IAM & Admin → Service accounts → Create**:
+   name `mt-legal-drive`, no roles. Open it → **Keys → Add key → JSON**; a
+   file downloads. Copy the account's email (`…@….iam.gserviceaccount.com`).
+3. In the Shared Drive: **Manage members** → add that email as **Content
+   manager**. It is a member of nothing else, so it can reach only this drive
+   (the attorney's own Google sign-in never gets full Drive access).
+4. Render → Environment: `DRIVE_SHARED_DRIVE_ID=<ID>`, `DRIVE_STORAGE=1`, and
+   `DRIVE_SERVICE_ACCOUNT_JSON` = the whole contents of the JSON file. Then
+   delete the downloaded file (store a copy in your password manager if wanted).
+5. Render → Shell: `python scripts/drive_migrate.py` (dry run), then
+   `python scripts/drive_migrate.py --apply` to upload existing documents.
+6. On the Mac, install Google Drive for Desktop and sign in; `MT Legal Clients`
+   appears under Shared drives in Finder.
+
+Layout: `MT Legal Clients / <Client Name> (<username>) / <Category> / files`.
+The folder decides who sees a file, exactly as in the portal: anything put in a
+client-visible folder (everything except Drafts) is visible to that client.
+Files trashed in Drive leave the portal into the client's `.drive-trash`
+folder on the server. Status and **Sync now**: Insights → Google Drive Documents.

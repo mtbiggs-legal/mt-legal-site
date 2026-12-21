@@ -97,7 +97,7 @@ def delete_document():
     if path is None:
         return jsonify({"error": "File not found."}), 404
     safe_name = path.name
-    path.unlink()
+    client_files.delete(path)
     _log_access(client, "document_delete", f"{category}/{safe_name}")
     save_client(client)
     _log_activity(username, "document_delete", f"{category} — \"{safe_name}\" deleted.")

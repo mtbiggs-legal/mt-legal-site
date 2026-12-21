@@ -60,6 +60,16 @@ def oauth_client_config():
     return None
 
 
+def granted_scopes(info) -> list:
+    """The scopes the stored token was actually granted. Asking a refresh for
+    more than that fails, so a token from before a scope change keeps working
+    (with what it has) until the attorney authorizes again."""
+    scopes = (info or {}).get("scopes")
+    if isinstance(scopes, str):
+        scopes = scopes.split()
+    return list(scopes) if scopes else list(shared.CALENDAR_SCOPES)
+
+
 def _google_credentials(not_authorized_message: str):
     """Load stored Google credentials, refreshing them if they have expired.
 
@@ -69,7 +79,7 @@ def _google_credentials(not_authorized_message: str):
     if not GOOGLE_LIBS:
         raise ValueError("Google libraries not installed. Run: pip install -r requirements.txt")
     info = load_token_info()
-    creds = Credentials.from_authorized_user_info(info, shared.CALENDAR_SCOPES) if info else None
+    creds = Credentials.from_authorized_user_info(info, granted_scopes(info)) if info else None
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(_TimedGoogleRequest())

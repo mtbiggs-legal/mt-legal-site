@@ -1,0 +1,301 @@
+{
+  "title": "SEC staff no-action letters involving crypto assets, blockchain and tokenization",
+  "as_of": "2026-12-15",
+  "sources": [
+    "https://www.sec.gov/featured-topics/crypto-task-force/cryptosec",
+    "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action"
+  ],
+  "caveat": "Staff no-action letters state only that the staff would not recommend enforcement on the facts represented. They bind no one, protect only the requester, and every token letter was given in reliance on the requester's counsel's opinion. Summaries here are paraphrased; read the letter and the incoming request before relying on any of them.",
+  "letters": [
+    {
+      "id": "fiat-chain-2026-12-08",
+      "requester": "Fiat Chain Foundation",
+      "token_or_subject": "WIT governance token",
+      "date": "2026-12-08",
+      "request_date": "2026-12-08",
+      "division": "Corporation Finance",
+      "category": "token-offering",
+      "relief": "No enforcement recommendation if the Foundation offers and sells WIT as described without Securities Act section 5 registration and does not register WIT under Exchange Act section 12(g).",
+      "key_facts": [
+        "Governance token whose voting power lapses if unused ('use it or lose it').",
+        "Kept separate from fees, consensus and profit rights (per press reports).",
+        "Reported plan to sell 0.5% to 5% of supply by public Dutch auction only after the chain is fully operational (per press reports; check the incoming letter)."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/fiat-chain-120826",
+      "verified": "Staff response read on sec.gov 2026-12-15; key facts from press coverage."
+    },
+    {
+      "id": "molecule-2026-11-24",
+      "requester": "Molecule AG (LabsCo)",
+      "token_or_subject": "Project Tokens funding specific research projects",
+      "date": "2026-11-24",
+      "request_date": "2026-11-19",
+      "division": "Corporation Finance",
+      "category": "token-offering",
+      "relief": "No enforcement recommendation if LabsCo offers and sells Project Tokens as described without section 5 registration and does not register them under section 12(g).",
+      "key_facts": [
+        "Applies the 'digital tool' category from the Commission's March 17, 2026 interpretive release (Release 33-11412).",
+        "No financial or governance rights in LabsCo; no committed fixed supply; marketing restrictions.",
+        "Locked holders cast advisory votes only; any path to equity is separate and discretionary."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/molecule-ag-112426",
+      "verified": "Staff response read on sec.gov 2026-12-15; key facts from law-firm and press summaries."
+    },
+    {
+      "id": "canton-coin-2026-11-03",
+      "requester": "Canton Coin (Digital Asset Holdings, LLC; Canton Network)",
+      "token_or_subject": "Native token of a privacy-focused public network used by institutions",
+      "date": "2026-11-03",
+      "request_date": "2026-10-30",
+      "division": "Corporation Finance",
+      "category": "network-token",
+      "relief": "Staff view that Canton Coin is a 'digital commodity' under the March 2026 Interpretation, plus no enforcement recommendation if it is minted programmatically by Super Validators, Validators and application providers as described, without section 5 or section 12(g) registration.",
+      "key_facts": [
+        "Value tied to programmatic operation of the network and supply and demand, not the essential managerial efforts of others.",
+        "Network has no 'central party' as the Interpretation defines it.",
+        "Programmatic minting to network participants; per summaries, no pre-launch sale, no passive yield, and protocol changes need two-thirds of Super Validator operators."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/canton-coin-110326",
+      "incoming_url": "https://www.sec.gov/files/corpfin/no-action/canton-incoming-103026.pdf",
+      "verified": "Staff response read on sec.gov 2026-12-15."
+    },
+    {
+      "id": "franklin-templeton-2026-08-12",
+      "requester": "Franklin Templeton funds (Franklin Templeton Investor Services LLC)",
+      "token_or_subject": "Custody of blockchain-recorded shares of the Franklin OnChain U.S. Government Money Fund",
+      "date": "2026-08-12",
+      "request_date": null,
+      "division": "Investment Management",
+      "category": "custody-tokenized-fund",
+      "relief": "No enforcement recommendation under Investment Company Act section 17(f) and Rule 17f-2 if the affiliated transfer agent acts as custodian for the funds' OnChain Fund shares without complying with Rule 17f-2(b), (e) and (f), subject to conditions.",
+      "key_facts": [
+        "About 12 representations centered on the transfer agent's control of the official ownership record; private-key control is one factor.",
+        "Segregated wallets and records per fund, limited authorized senders, daily reconciliation, annual board approval.",
+        "Accountant examinations three times a year, two unannounced (per summaries)."
+      ],
+      "reliance_on_counsel_opinion": false,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-investment-management-staff-no-action-interpretive-letters/franklin-templeton-081226",
+      "verified": "Page title confirmed on sec.gov 2026-12-15; facts from Crypto@SEC summary and law-firm alerts."
+    },
+    {
+      "id": "hqlax-2026-05-04",
+      "requester": "HQLAx and Clearstream International",
+      "token_or_subject": "U.S. participants transferring securities on a private, permissioned distributed ledger",
+      "date": "2026-05-04",
+      "request_date": null,
+      "division": "Trading and Markets",
+      "category": "market-infrastructure",
+      "relief": "No enforcement recommendation under Exchange Act section 17A(b)(1) (clearing agency registration) for operating the HQLAx platform with U.S. participants as described.",
+      "key_facts": [
+        "Private, permissioned ledger used to transfer securities.",
+        "Staff did not necessarily concur with the requesters' analysis."
+      ],
+      "reliance_on_counsel_opinion": false,
+      "url": "https://www.sec.gov/files/tm/no-action/hqlax-nal-request-050426.pdf",
+      "url_note": "Link is the request as posted on Crypto@SEC; find the staff response from the Trading and Markets letters index.",
+      "verified": "Listed on Crypto@SEC 2026-12-15; response document not opened."
+    },
+    {
+      "id": "megprime-2026-01-15",
+      "requester": "MegPrime Holding LLC",
+      "token_or_subject": "MP rewards token in a payments and rewards program",
+      "date": "2026-01-15",
+      "request_date": "2026-01-12",
+      "division": "Corporation Finance",
+      "category": "consumptive-token",
+      "relief": "No enforcement recommendation if MegPrime offers and sells the tokens as described without section 5 registration and does not register them under section 12(g).",
+      "key_facts": [
+        "Marketed and distributed solely for consumptive use in the program.",
+        "Earned and redeemed through a linked payment card at specified merchants.",
+        "Also trades on secondary markets (per summaries)."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/megprime-holding-llc-011526",
+      "incoming_url": "https://www.sec.gov/files/corpfin/no-action/megprime-request-final-011226.pdf",
+      "verified": "Staff response read on sec.gov 2026-12-15."
+    },
+    {
+      "id": "dtc-2025-12-11",
+      "requester": "The Depository Trust Company",
+      "token_or_subject": "DTCC Tokenization Services pilot",
+      "date": "2025-12-11",
+      "request_date": null,
+      "division": "Trading and Markets",
+      "category": "market-infrastructure",
+      "relief": "No enforcement recommendation against DTC under Regulation SCI, Exchange Act section 19(b) and Rule 19b-4, and Rules 17Ad-22(e) and 17Ad-25(i) and (j) for operating the tokenization service.",
+      "key_facts": [
+        "Defined asset set (reported: Russell 1000 stocks, major index ETFs, U.S. Treasuries).",
+        "Limited scope, participants and size; relief runs three years from launch.",
+        "Staff did not necessarily concur with DTC's analysis."
+      ],
+      "reliance_on_counsel_opinion": false,
+      "url": "https://www.sec.gov/files/tm/no-action/dtc-nal-121125.pdf",
+      "verified": "PDF opened on sec.gov 2026-12-15; relief wording from Crypto@SEC."
+    },
+    {
+      "id": "fuse-2025-11-24",
+      "requester": "Fuse Crypto Limited",
+      "token_or_subject": "FUSE network reward token (DePIN, energy)",
+      "date": "2025-11-24",
+      "request_date": "2025-11-19",
+      "division": "Corporation Finance",
+      "category": "consumptive-token",
+      "relief": "No enforcement recommendation if Fuse offers and sells the Tokens as described without section 5 registration and does not register them under section 12(g).",
+      "key_facts": [
+        "Rewards for supporting the network, redeemable for discounts and rebates (electricity costs).",
+        "Marketed and distributed for consumptive use; redemption value tied to average third-party market price."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/fuse-crypto-limited-112425",
+      "incoming_url": "https://www.sec.gov/files/corpfin/no-action/fuse-incoming-final-conformed-111925.pdf",
+      "verified": "Staff response read on sec.gov 2026-12-15."
+    },
+    {
+      "id": "simpson-thacher-2025-09-30",
+      "requester": "Simpson Thacher & Bartlett LLP",
+      "token_or_subject": "State-chartered trust companies as crypto custodians",
+      "date": "2025-09-30",
+      "request_date": null,
+      "division": "Investment Management",
+      "category": "custody",
+      "relief": "No enforcement recommendation under the custody provisions against a registered adviser or regulated fund that treats a qualifying state trust company as a 'bank' for holding crypto assets and related cash.",
+      "key_facts": [
+        "Adviser must confirm the trust company's banking authority and segregation of assets.",
+        "Trust company must not lend or rehypothecate the assets (per summaries)."
+      ],
+      "reliance_on_counsel_opinion": false,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-investment-management-staff-no-action-interpretive-letters/simpsonthacherbartlett093025",
+      "incoming_url": "https://www.sec.gov/files/investment/no-action/simpsonthacherbartlett093025-incoming.pdf",
+      "verified": "Page title confirmed on sec.gov 2026-12-15; relief wording from Crypto@SEC."
+    },
+    {
+      "id": "doublezero-2025-09-29",
+      "requester": "DoubleZero",
+      "token_or_subject": "2Z token programmatic transfers (DePIN network)",
+      "date": "2025-09-29",
+      "request_date": "2025-09-25",
+      "division": "Corporation Finance",
+      "category": "network-token",
+      "relief": "No enforcement recommendation if Programmatic Transfers made as described are not registered under section 5 and 2Z is not registered under section 12(g).",
+      "key_facts": [
+        "Programmatic token transfers to providers of network infrastructure and computation.",
+        "Rewards depend on providers' own work, not a central promoter's efforts (per summaries).",
+        "First token letter of the current SEC; the response gives no reasoning."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/doublezero-092925",
+      "incoming_url": "https://www.sec.gov/files/corpfin/no-action/doublezero-final-conformed-092625.pdf",
+      "verified": "Staff response read on sec.gov 2026-12-15."
+    },
+    {
+      "id": "imvu-2020-11-19",
+      "requester": "IMVU, Inc.",
+      "token_or_subject": "VCOIN in-platform digital currency",
+      "date": "2020-11-19",
+      "request_date": "2020-11-17",
+      "division": "Corporation Finance",
+      "category": "consumptive-token",
+      "relief": "No enforcement recommendation if IMVU sells VCOIN as described without registration, in reliance on counsel's opinion that VCOIN is not a security.",
+      "key_facts": [
+        "First token letter allowing conversion back to fiat; transferable on and off the platform.",
+        "No sale proceeds used to build the platform upgrade; purchase, conversion and transfer limits.",
+        "No support for trading on third-party platforms."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/imvu-111920-2a1",
+      "verified": "Page title confirmed on sec.gov 2026-12-15; facts from law-firm summaries."
+    },
+    {
+      "id": "finra-ats-2020-09-25",
+      "requester": "FINRA",
+      "token_or_subject": "Role of alternative trading systems in settling digital asset security trades",
+      "date": "2020-09-25",
+      "request_date": null,
+      "division": "Trading and Markets",
+      "category": "market-infrastructure",
+      "relief": "Staff position on a three-step process in which an ATS could facilitate bilateral trades in digital asset securities without taking custody.",
+      "key_facts": [
+        "ATS does not custody the assets or control settlement.",
+        "Summary from memory of the letter; read it before relying on it."
+      ],
+      "reliance_on_counsel_opinion": false,
+      "url": "https://www.sec.gov/divisions/marketreg/mr-noaction/2020/finra-ats-role-in-settlement-of-digital-asset-security-trades-09252020.pdf",
+      "verified": "PDF opened on sec.gov 2026-12-15; contents not read."
+    },
+    {
+      "id": "paxos-2019-10-28",
+      "requester": "Paxos Trust Company, LLC",
+      "token_or_subject": "Blockchain-based settlement service pilot (clearing agency registration)",
+      "date": "2019-10-28",
+      "request_date": null,
+      "division": "Trading and Markets",
+      "category": "market-infrastructure",
+      "relief": "No enforcement recommendation for operating a limited, time-bound DLT settlement pilot without registering as a clearing agency.",
+      "key_facts": [
+        "Limited participants, volume and duration.",
+        "Summary from memory of the letter; read it before relying on it."
+      ],
+      "reliance_on_counsel_opinion": false,
+      "url": "https://www.sec.gov/divisions/marketreg/mr-noaction/2019/paxos-trust-company-102819-17a.pdf",
+      "verified": "PDF title confirmed on sec.gov 2026-12-15; contents not read."
+    },
+    {
+      "id": "pocketful-of-quarters-2019-07-25",
+      "requester": "Pocketful of Quarters, Inc.",
+      "token_or_subject": "Quarters gaming token (ERC-20)",
+      "date": "2019-07-25",
+      "request_date": null,
+      "division": "Corporation Finance",
+      "category": "consumptive-token",
+      "relief": "No enforcement recommendation if Quarters are sold as described without registration, in reliance on counsel's opinion that they are not securities.",
+      "key_facts": [
+        "Platform fully built before any sales; fixed price, unlimited supply.",
+        "Players cannot sell, buy or exchange Quarters with each other; only approved gamers can redeem for ETH.",
+        "KYC/AML at account opening and ongoing."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/pocketful-quarters-inc-072519-2a1",
+      "verified": "Page title confirmed on sec.gov 2026-12-15; facts from law-firm summaries."
+    },
+    {
+      "id": "turnkey-jet-2019-04-03",
+      "requester": "TurnKey Jet, Inc.",
+      "token_or_subject": "Tokenized jet charter credits",
+      "date": "2019-04-03",
+      "request_date": "2019-04-02",
+      "division": "Corporation Finance",
+      "category": "consumptive-token",
+      "relief": "No enforcement recommendation if TKJ offers and sells the Tokens without registration under the Securities Act and Exchange Act, in reliance on counsel's opinion that they are not securities.",
+      "key_facts": [
+        "No sale proceeds used to develop the platform, network or app; all fully built before sales.",
+        "Tokens usable only on the platform, sold at a fixed price, marketed for use and not profit.",
+        "First crypto token no-action letter."
+      ],
+      "reliance_on_counsel_opinion": true,
+      "url": "https://www.sec.gov/divisions/corpfin/cf-noaction/2019/turnkey-jet-040219-2a1.htm",
+      "verified": "Staff response read on sec.gov 2026-12-15."
+    }
+  ],
+  "related_staff_statements": [
+    {"date": "2026-11-02", "title": "Corporation Finance FAQs on the March 2026 Interpretive Release (update; first set Sept. 25, 2026)", "url": "https://www.sec.gov/about/divisions-offices/division-corporation-finance/faqs-crypto-assets"},
+    {"date": "2026-03-17", "title": "Commission Interpretive Release 33-11412: Application of the Federal Securities Laws to Certain Types of Crypto Assets (five-category taxonomy, 'digital commodity', 'digital tool', 'central party')", "url": "https://www.sec.gov/files/rules/interp/2026/33-11412.pdf"},
+    {"date": "2026-04-13", "title": "Trading and Markets staff statement on broker-dealer registration of certain user interfaces for crypto asset securities", "url": null},
+    {"date": "2026-01-28", "title": "Joint staff statement on tokenized securities", "url": null},
+    {"date": "2025-12-17", "title": "Trading and Markets statement on broker-dealer custody of crypto asset securities (Rule 15c3-3)", "url": null},
+    {"date": "2025-08-05", "title": "Corporation Finance statement on certain liquid staking activities", "url": "https://www.sec.gov/newsroom/speeches-statements/corpfin-certain-liquid-staking-activities-080525"},
+    {"date": "2025-05-29", "title": "Corporation Finance statement on certain protocol staking activities", "url": "https://www.sec.gov/newsroom/speeches-statements/statement-certain-protocol-staking-activities-052925"},
+    {"date": "2025-04-10", "title": "Corporation Finance statement on offerings and registrations of securities in the crypto asset markets", "url": null},
+    {"date": "2025-04-04", "title": "Corporation Finance statement on stablecoins", "url": null},
+    {"date": "2025-03-20", "title": "Corporation Finance statement on certain proof-of-work mining activities ('Protocol Mining')", "url": "https://www.sec.gov/newsroom/speeches-statements/statement-certain-proof-work-mining-activities-032025"},
+    {"date": "2025-03-12", "title": "Corporation Finance no-action letter to Latham & Watkins on Rule 506(c) verification (not crypto-specific; relevant to token sales to accredited investors)", "url": null},
+    {"date": "2025-02-27", "title": "Corporation Finance statement on meme coins", "url": "https://www.sec.gov/newsroom/speeches-statements/staff-statement-meme-coins"}
+  ],
+  "pending_commission_proposals": [
+    {"date": "2026-12-08", "title": "Proposed broker-dealer financial responsibility rules for tokenized securities and non-security crypto assets"},
+    {"date": "2026-10-01", "title": "Proposed adviser and fund custody rules, including crypto and state trust company custody"},
+    {"date": "2026-08-18", "title": "Proposed Regulation Crypto Assets: $5M and $75M offering exemptions and an investment-contract safe harbor", "url": "https://www.sec.gov/files/rules/proposed/2026/33-11434.pdf"}
+  ]
+}
