@@ -141,10 +141,13 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
             except ToolError:
                 continue
             if start <= d <= end:
-                events.append({"date": d.isoformat(), "weekday": d.strftime("%A"),
-                               "time": (g.get("start_datetime") or "")[11:16], "type": "Google Calendar",
-                               "client": "", "username": "", "matter": g.get("summary", ""),
-                               "county": "", "court": ""})
+                ev = {"date": d.isoformat(), "weekday": d.strftime("%A"),
+                      "time": (g.get("start_datetime") or "")[11:16], "type": "Google Calendar",
+                      "client": "", "username": "", "matter": g.get("summary", ""),
+                      "county": "", "court": "", "location": g.get("location", "")}
+                if g.get("added_by_assistant"):
+                    ev["event_id"] = g.get("gcal_id", "")      # removable with remove_calendar_event
+                events.append(ev)
     except Exception:
         pass                                  # calendar not connected: client dates still count
 
@@ -739,6 +742,111 @@ def _run_forget_preference(attorney, inp):
     return f"Forgot the preference: {hit['preference']}"
 
 
+# ── Calendar and email (after the attorney approves) ─────────────────────────
+
+def _cal_inp(inp):
+    title = " ".join(str(inp.get("title") or "").split())[:200]
+    if not title:
+        raise ToolError("The event needs a title.")
+    d = _parse_date(inp.get("date"))
+    t = str(inp.get("time") or "").strip()
+    if t:
+        try:
+            t = datetime.strptime(t, "%H:%M").strftime("%H:%M")
+        except ValueError:
+            raise ToolError("time must be 24-hour HH:MM, like 09:30 or 14:00.") from None
+    try:
+        minutes = int(inp.get("minutes") or 60)
+    except (TypeError, ValueError):
+        raise ToolError("minutes must be a number.") from None
+    if not 5 <= minutes <= 12 * 60:
+        raise ToolError("minutes must be between 5 and 720.")
+    location = " ".join(str(inp.get("location") or "").split())[:300]
+    details = str(inp.get("details") or "").strip()[:4000]
+    return title, d, t, minutes, location, details
+
+
+def _prep_calendar(attorney, inp):
+    from services import gcal
+    if not gcal.gcal_connected():
+        raise ToolError("Google Calendar isn't connected. Connect it from the dashboard first.")
+    title, d, t, minutes, location, details = _cal_inp(inp)
+    if inp.get("client"):
+        c = resolve_client(attorney, inp.get("client"))
+        details = (details + "\n\n" if details else "") + f"Client: {_name(c)}"
+    when = f"{d:%a %b} {d.day}, {d.year}" + (f" at {t} for {minutes} min" if t else " (all day)")
+    summary = f"Add to Google Calendar: {title}, {when}" + (f", at {location}" if location else "")
+    return (title, d, t, minutes, location, details), summary
+
+
+def _run_calendar(attorney, inp):
+    from services import gcal
+    (title, d, t, minutes, location, details), _ = _prep_calendar(attorney, inp)
+    body = gcal.assistant_event_body(title, d.isoformat(), t, minutes, location,
+                                     (details + "\n\n" if details else "") + "Added by the portal assistant.")
+    try:
+        event_id = gcal.gcal_assistant_create(body)
+    except Exception as exc:
+        raise ToolError(f"Google Calendar didn't accept the event ({type(exc).__name__}).") from None
+    from services import audit
+    audit.record("assistant_calendar_event_added", actor=attorney, role="attorney", detail=d.isoformat())
+    return _dump({"added": True, "event_id": event_id, "title": title, "date": d.isoformat(), "time": t})
+
+
+def _prep_remove_calendar(attorney, inp):
+    from services import gcal
+    ev = gcal.gcal_assistant_event(str(inp.get("event_id") or ""))
+    if not ev:
+        raise ToolError("No event with that id that the assistant added. Only events the assistant "
+                        "added can be removed here (event_id from get_schedule).")
+    start = ev.get("start") or {}
+    when = (start.get("dateTime") or start.get("date") or "")[:16].replace("T", " ")
+    return ev, f"Remove from Google Calendar: {ev.get('summary', '')} ({when})"
+
+
+def _run_remove_calendar(attorney, inp):
+    from services import gcal
+    ev, _ = _prep_remove_calendar(attorney, inp)
+    try:
+        gcal.gcal_assistant_delete(ev["id"])
+    except Exception as exc:
+        raise ToolError(f"Couldn't remove it ({type(exc).__name__}).") from None
+    return f"Removed \"{ev.get('summary', '')}\" from Google Calendar."
+
+
+def _prep_draft_email(attorney, inp):
+    from services import gmail_drafts
+    if not shared.GMAIL_TOKEN_FILE.exists():
+        raise ToolError("Gmail isn't connected. Connect it from the Inbox tab first.")
+    try:
+        to = gmail_drafts.clean_addresses(inp.get("to"))
+        cc = gmail_drafts.clean_addresses(inp.get("cc")) if inp.get("cc") else []
+        subject = gmail_drafts.clean_subject(inp.get("subject"))
+        body = gmail_drafts.clean_body(inp.get("body"))
+    except gmail_drafts.DraftError as exc:
+        raise ToolError(str(exc)) from None
+    if not to:
+        raise ToolError("Say who the email is to.")
+    preview = body if len(body) <= 1500 else body[:1500] + " [...]"
+    summary = (f"Save a Gmail draft to {', '.join(to)}" + (f" (cc {', '.join(cc)})" if cc else "")
+               + f". Subject: {subject}\n\n{preview}\n\nYou send it from Gmail.")
+    return (to, cc, subject, body), summary
+
+
+def _run_draft_email(attorney, inp):
+    from services import gmail_drafts
+    (to, cc, subject, body), _ = _prep_draft_email(attorney, inp)
+    try:
+        draft_id = gmail_drafts.create_draft(to, subject, body, cc)
+    except Exception as exc:
+        raise ToolError(f"Gmail didn't save the draft ({type(exc).__name__}).") from None
+    from services import audit
+    audit.record("assistant_email_drafted", actor=attorney, role="attorney",
+                 detail=f"{len(to) + len(cc)} recipient(s)")
+    return _dump({"drafted": True, "draft_id": draft_id, "to": to, "cc": cc, "subject": subject,
+                  "note": "Saved in Gmail Drafts. It is not sent until the attorney sends it from Gmail."})
+
+
 # ── Action tools (run only after the attorney confirms) ──────────────────────
 
 def _prep_esign(attorney, inp):
@@ -1192,6 +1300,29 @@ ACTION_TOOLS = {
     "forget_preference": (_prep_forget_preference, _run_forget_preference, "Forget preference",
                           "Remove a saved preference by its id.",
                           _schema({"preference_id": {"type": "string"}}, ["preference_id"])),
+    "add_calendar_event": (_prep_calendar, _run_calendar, "Add calendar event",
+                           "Add an event to the attorney's Google Calendar (Central time). time is "
+                           "24-hour HH:MM; leave it out for an all-day event. Optional client adds "
+                           "the client's name to the details. Client court dates belong in "
+                           "update_case_info, which keeps the calendar in step.",
+                           _schema({"title": {"type": "string"},
+                                    "date": {"type": "string", "description": "YYYY-MM-DD"},
+                                    "time": {"type": "string", "description": "HH:MM, 24-hour"},
+                                    "minutes": {"type": "integer", "description": "Length, default 60"},
+                                    "location": {"type": "string"}, "details": {"type": "string"},
+                                    "client": _CLIENT}, ["title", "date"])),
+    "remove_calendar_event": (_prep_remove_calendar, _run_remove_calendar, "Remove calendar event",
+                              "Remove an event that the assistant added to Google Calendar "
+                              "(event_id from get_schedule). Other events can't be removed here.",
+                              _schema({"event_id": {"type": "string"}}, ["event_id"])),
+    "draft_email": (_prep_draft_email, _run_draft_email, "Draft email",
+                    "Save an email as a draft in the firm's Gmail, addressed and ready; the attorney "
+                    "reviews and sends it from Gmail. Plain text body in the attorney's voice, signed "
+                    "as the attorney. Use plain email addresses only.",
+                    _schema({"to": {"type": "array", "items": {"type": "string"}},
+                             "cc": {"type": "array", "items": {"type": "string"}},
+                             "subject": {"type": "string"}, "body": {"type": "string"}},
+                            ["to", "subject", "body"])),
     "set_flat_fee": (_prep_flat_fee, _run_flat_fee, "Set flat fee",
                      "Bill a client a flat fee instead of hourly (earned on receipt), or switch "
                      "back to hourly with remove=true. plan: 'full' (paid up front) or 'half' "

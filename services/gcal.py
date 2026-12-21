@@ -336,6 +336,52 @@ def gcal_delete_event(event_id: str) -> str:
         return "gone" if _gcal_status(exc) in (404, 410) else "error"
 
 
+# ── Events the portal assistant adds (after the attorney approves) ───────────
+# Tagged with a private property, so the assistant can remove only what it added.
+
+ASSISTANT_TAG = {"private": {"mtl_source": "assistant"}}
+
+
+def assistant_event_body(summary: str, date_str: str, time_str: str = "", minutes: int = 60,
+                         location: str = "", description: str = "") -> dict:
+    if time_str:
+        start = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
+        end = start + timedelta(minutes=minutes)
+        body = {"start": {"dateTime": start.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ},
+                "end": {"dateTime": end.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ}}
+    else:
+        body = _gcal_all_day_body(summary, description, date_str)
+    body.update(summary=summary, description=description, extendedProperties=ASSISTANT_TAG)
+    if location:
+        body["location"] = location
+    return body
+
+
+def gcal_assistant_create(body: dict) -> str:
+    """Add an event. Returns its id; raises if Google isn't connected or refuses."""
+    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists():
+        raise RuntimeError("Google Calendar is not connected.")
+    return get_calendar_service().events().insert(calendarId="primary", body=body).execute().get("id", "")
+
+
+def gcal_assistant_event(event_id: str) -> dict:
+    """An event the assistant added, or {} (missing, or not the assistant's)."""
+    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists() or not event_id:
+        return {}
+    try:
+        ev = get_calendar_service().events().get(calendarId="primary", eventId=event_id).execute()
+    except Exception:
+        return {}
+    tag = ((ev.get("extendedProperties") or {}).get("private") or {}).get("mtl_source")
+    return ev if tag == "assistant" and ev.get("status") != "cancelled" else {}
+
+
+def gcal_assistant_delete(event_id: str) -> None:
+    if not gcal_assistant_event(event_id):
+        raise RuntimeError("That event wasn't added by the assistant, or is already gone.")
+    get_calendar_service().events().delete(calendarId="primary", eventId=event_id).execute()
+
+
 def _fetch_gcal_events(days_ahead: int = 180) -> list:
     """Upcoming Google Calendar events, or [] if Google isn't connected or fails."""
     try:
@@ -370,6 +416,9 @@ def _fetch_gcal_events_strict(days_ahead: int = 180) -> list:
             "start_date":     date_str or datetime_str[:10],
             "start_datetime": datetime_str,
             "gcal_id":        item.get("id", ""),
+            "location":       item.get("location", ""),
+            "added_by_assistant": ((item.get("extendedProperties") or {}).get("private") or {})
+                                  .get("mtl_source") == "assistant",
         })
     return events
 
@@ -472,5 +521,6 @@ def _then_refresh(fn):
 
 
 for _name in ("_push_court_date_to_gcal", "gcal_court_event", "gcal_create_all_day",
-              "gcal_update_all_day", "gcal_delete_event"):
+              "gcal_update_all_day", "gcal_delete_event", "gcal_assistant_create",
+              "gcal_assistant_delete"):
     globals()[_name] = _then_refresh(globals()[_name])
