@@ -362,3 +362,29 @@ def test_client_portal_never_shows_drafts(client_session, make_client):
     listing = client_session.get("/portal/client/documents").get_json()
     assert "Drafts" not in listing["categories"] and "Drafts" not in listing["files"]
     assert client_session.get("/portal/client/document/Drafts/DRAFT_x.docx").status_code == 400
+
+
+def test_confirmed_action_returns_a_receipt(attorney_session, clients, monkeypatch):
+    _script(monkeypatch,
+            _resp(_tool("log_time", {"client": "greer", "hours": 0.5, "note": "Call"}), stop="tool_use"),
+            _resp({"type": "text", "text": "Done."}))
+    pend = attorney_session.post("/portal/attorney/assistant/message", json={"text": "log"}).get_json()["pending"]
+    out = attorney_session.post("/portal/attorney/assistant/confirm",
+                                json={"decisions": {pend[0]["id"]: True}}).get_json()
+    assert out["confirmed"] == [pend[0]["title"]] and "0.5" in out["receipts"][0]
+
+
+def test_stale_proposal_is_not_run(attorney_session, clients, monkeypatch):
+    from services import assistant_tools as tools
+    _script(monkeypatch,
+            _resp(_tool("log_time", {"client": "greer", "hours": 0.5, "note": "Call"}), stop="tool_use"),
+            _resp({"type": "text", "text": "It changed."}))
+    pend = attorney_session.post("/portal/attorney/assistant/message", json={"text": "log"}).get_json()["pending"]
+    real = tools.prepare_action
+    monkeypatch.setattr(tools, "prepare_action",
+                        lambda a, n, i: dict(real(a, n, i), summary="something else now"))
+    before = len(storage.load_client("tgreer")["billing_log"])
+    out = attorney_session.post("/portal/attorney/assistant/confirm",
+                                json={"decisions": {pend[0]["id"]: True}}).get_json()
+    assert len(storage.load_client("tgreer")["billing_log"]) == before        # not written
+    assert out["confirmed"] == [] and "not done" in out["receipts"][0]
