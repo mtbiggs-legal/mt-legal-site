@@ -669,6 +669,17 @@ def _run_complete_task(attorney, inp):
     return f"{_name(c)}'s task \"{task['text']}\" is marked {'done' if done else 'not done'}."
 
 
+# ── Tennessee deadlines ──────────────────────────────────────────────────────
+
+def calculate_deadline(attorney: str, rule: str, date: str, served_by_mail: bool = False,
+                       summons_served: str = "", closed_days: list = None) -> str:
+    from services import deadlines
+    try:
+        return _dump(deadlines.compute(rule, date, served_by_mail, summons_served, closed_days or []))
+    except deadlines.DeadlineError as exc:
+        raise ToolError(str(exc)) from None
+
+
 # ── Memory (facts and preferences wait for the attorney's confirmation) ──────
 
 def _memory_text(inp, key, what):
@@ -1130,6 +1141,11 @@ def _run_admin_done(attorney, inp):
 
 # ── Registry ─────────────────────────────────────────────────────────────────
 
+def _deadline_rules() -> dict:
+    from services import deadlines
+    return deadlines.RULES
+
+
 def _schema(props: dict, required: list) -> dict:
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
 
@@ -1186,6 +1202,22 @@ DATA_TOOLS = {
                                       "required": ["document"]}}}, ["client", "title", "documents"])),
     "list_tasks": (list_tasks, "The attorney's private open tasks, for one client or all clients.",
                    _schema({"client": _CLIENT, "include_done": {"type": "boolean"}}, [])),
+    "calculate_deadline": (calculate_deadline, "Compute a Tennessee court deadline by the rules "
+                           "(Tenn. R. Civ. P. 6.01/6.05, Crim. P. 45, App. P. 21, legal holidays in "
+                           "Tenn. Code Ann. 15-1-101), with each counting step and the citation. date is "
+                           "the triggering event (service, entry of judgment...) or, for 'before' rules, "
+                           "the hearing date. Rules: " + "; ".join(
+                               f"{k} ({v['title']}, {v['days']} days {'after' if v['after'] else 'before'} "
+                               f"{v['trigger']}, {v['cite']})" for k, v in _deadline_rules().items()) + ".",
+                           _schema({"rule": {"type": "string", "enum": list(_deadline_rules())},
+                                    "date": {"type": "string", "description": "YYYY-MM-DD"},
+                                    "served_by_mail": {"type": "boolean"},
+                                    "summons_served": {"type": "string", "description":
+                                                       "YYYY-MM-DD; for a defendant's discovery responses"},
+                                    "closed_days": {"type": "array", "items": {"type": "string"},
+                                                    "description": "Extra closed days (clerk closures, "
+                                                    "election days), YYYY-MM-DD"}},
+                                   ["rule", "date"])),
     "list_leads": (list_leads, "Open incoming leads (prospective clients), newest first.",
                    _schema({"limit": {"type": "integer"}}, [])),
     "get_signature_status": (get_signature_status, "E-signature requests for one client: who has "
