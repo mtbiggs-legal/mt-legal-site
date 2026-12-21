@@ -18,9 +18,11 @@ def docs(make_client, monkeypatch):
     client_files.write("testclient", "Drafts", "DRAFT_memo.txt", b"private draft text")
     # PDFs: the PDF library is stubbed in tests, so give pages directly.
     client_files.write("testclient", "Court Orders", "notice.pdf", b"%PDF fake")
-    real = tools._pages
-    monkeypatch.setattr(tools, "_pages", lambda p: ["Hearing on Jan 5 in Room 2.", "", "Counsel must attend."]
-                        if p.suffix == ".pdf" else real(p))
+    from services import doc_index
+    real = doc_index.extract_pages
+    monkeypatch.setattr(doc_index, "extract_pages", lambda p, raw=None: ["Hearing on Jan 5 in Room 2.", "",
+                        "Counsel must attend."] if p.suffix == ".pdf" else real(p, raw))
+    tools._page_cache.clear()
 
 
 def _j(s):

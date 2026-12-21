@@ -170,6 +170,12 @@ class Settings:
         self.BLOG_MODEL             = raw("BLOG_MODEL", "claude-sonnet-5-5")
         # The attorney portal's chat assistant (services/assistant.py).
         self.ASSISTANT_MODEL        = raw("ASSISTANT_MODEL", "claude-opus-5-5")
+        # Every client document is read into an encrypted index (services/doc_index.py);
+        # scanned pages are transcribed by Claude, at most this many pages a day.
+        self.DOC_INDEX              = flag("DOC_INDEX", default=True)
+        self.DOC_OCR                = flag("DOC_OCR", default=True)
+        self.DOC_OCR_DAILY_PAGES    = number("DOC_OCR_DAILY_PAGES", 200, int)
+        self.DOC_OCR_MODEL          = raw("DOC_OCR_MODEL", "claude-opus-5-5")
         self.BLOG_AUTOGEN           = flag("BLOG_AUTOGEN")
         # Until this date the website chat sends a fixed "not taking new
         # clients" reply and never calls the model.

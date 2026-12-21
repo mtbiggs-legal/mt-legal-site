@@ -281,3 +281,16 @@ The folder decides who sees a file, exactly as in the portal: anything put in a
 client-visible folder (everything except Drafts) is visible to that client.
 Files trashed in Drive leave the portal into the client's `.drive-trash`
 folder on the server. Status and **Sync now**: Insights → Google Drive Documents.
+
+
+## Reading every document (scanned pages included)
+
+`services/doc_index.py` reads each client document once, in the background
+(about every minute, 15 documents a pass), into an encrypted per-client index
+the portal assistant searches and reads. Pages with no text layer (scans,
+photos of letters) are transcribed by Claude: only those pages are sent, at
+most `DOC_OCR_DAILY_PAGES` a day (default 200; roughly 1-2 cents a page).
+Existing documents are worked through over the first passes. Settings:
+`DOC_INDEX=0` turns it off, `DOC_OCR=0` stops scanned-page reading only,
+`DOC_OCR_MODEL` (default claude-opus-5-5). Usage appears in Insights → token
+usage as "Scanned page reading".
