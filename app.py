@@ -59,13 +59,14 @@ from blueprints.intake_review   import intake_review_bp   # noqa: E402
 from blueprints.matters         import matters_bp         # noqa: E402
 from blueprints.devices         import devices_bp         # noqa: E402
 from blueprints.drive           import drive_bp           # noqa: E402
+from blueprints.jobs            import jobs_bp            # noqa: E402
 from blueprints.client_export   import client_export_bp   # noqa: E402
 
 PUBLIC_BLUEPRINTS = (public_bp, intake_bp, blog_bp)
 PORTAL_BLUEPRINTS = (
     auth_bp, research_bp, drafting_bp, calendar_bp, portal_client_bp, portal_attorney_bp,
     insights_bp, assistant_bp, live_bp, esign_bp, filings_bp, email_review_bp, firm_admin_bp,
-    intake_review_bp, matters_bp, devices_bp, drive_bp, client_export_bp,
+    intake_review_bp, matters_bp, devices_bp, drive_bp, jobs_bp, client_export_bp,
 )
 # The attorney's way in: locked to trusted devices on the hosted portal.
 ATTORNEY_DOOR = frozenset({"auth.attorney_login", "auth.attorney_totp", "auth.attorney_totp_setup"})
@@ -413,6 +414,8 @@ def start_background_jobs(flask_app: Flask, include_local_only: bool) -> None:
     gcal.start_event_refresher()     # keep upcoming Google Calendar events ready for the dashboard
     drive_store.start()              # client documents to and from Google Drive (when on)
     doc_index.start()                # read every document once, scanned pages included
+    from services import jobs
+    jobs.start()                     # overnight document review, morning briefing (restart-safe)
     if include_local_only:
         # The Inbox reviewer and firm-admin reminders: the local app, or the
         # hosted service once the portal is on (wsgi.py).

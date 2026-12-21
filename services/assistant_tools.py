@@ -477,13 +477,23 @@ def list_documents(attorney: str, client: str, category: str = "") -> str:
     c = resolve_client(attorney, client)
     if category and category not in shared.DOCS_CATEGORIES:
         raise ToolError("Unknown category. Categories: " + ", ".join(shared.DOCS_CATEGORIES))
+    from services import doc_review
+    reviews = doc_review.load(c["username"])
     rows = []
     for cat, name, path in _doc_files(c, category):
         st = path.stat()
-        rows.append({"document": f"{cat}/{name}", "kb": max(1, client_files.plain_size(path) // 1024),
-                     "added": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d"),
-                     "client_can_see": cat not in shared.ATTORNEY_ONLY_CATEGORIES,
-                     "readable": path.suffix.lower() in READABLE})
+        row = {"document": f"{cat}/{name}", "kb": max(1, client_files.plain_size(path) // 1024),
+               "added": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d"),
+               "client_can_see": cat not in shared.ATTORNEY_ONLY_CATEGORIES,
+               "readable": path.suffix.lower() in READABLE}
+        r = reviews.get(f"{cat}/{name}") or {}
+        if r.get("status") == "ok":
+            # Written by Claude from the document's (untrusted) text overnight: a pointer
+            # to what to read, never a source to cite.
+            row["untrusted_overnight_summary"] = {
+                "type": r.get("document_type", ""), "summary": r.get("summary", ""),
+                "issues": r.get("issues") or [], "urgent": bool(r.get("urgent"))}
+        rows.append(row)
     _audit_read(attorney, c, "listed documents")
     return _dump({"client": _name(c), "documents": rows})
 

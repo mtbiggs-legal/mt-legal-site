@@ -568,6 +568,12 @@ def run_app_module(monkeypatch):
     """Execute app.py's module body as a production server import would."""
     started = []
     monkeypatch.setattr(blog_scheduler, "start_scheduler", lambda app: started.append(app))
+    # Every other background thread too: started for real, they would outlive the
+    # test's temporary folders and write to the real ones.
+    from services import doc_index, drive_store, gcal, jobs
+    for mod, fn in ((gcal, "start_event_refresher"), (drive_store, "start"), (doc_index, "start"),
+                    (jobs, "start")):
+        monkeypatch.setattr(mod, fn, lambda: None)
     monkeypatch.setattr(shared, "IS_PRODUCTION", True)
     monkeypatch.setenv("SECRET_KEY", "test-secret")
     return started, lambda: runpy.run_path(str(APP_PY), run_name="app_under_test")

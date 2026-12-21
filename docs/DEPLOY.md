@@ -294,3 +294,24 @@ Existing documents are worked through over the first passes. Settings:
 `DOC_INDEX=0` turns it off, `DOC_OCR=0` stops scanned-page reading only,
 `DOC_OCR_MODEL` (default claude-opus-5-5). Usage appears in Insights → token
 usage as "Scanned page reading".
+
+
+## Daily jobs: overnight document review and morning briefing
+
+`services/jobs.py` runs two jobs once a day, on server time (Nashville via `TZ`).
+Each records the day it finished in `firm-settings/jobs.json`, so a job missed
+while the server was down runs as soon as it's back; a failing job is retried
+up to 3 times that day. Status and "Run now" are on the Insights tab (Daily Jobs).
+
+- Overnight document review (`services/doc_review.py`), from `DOC_REVIEW_HOUR`
+  (default 2): Claude writes a short summary (type, key dates, people, things to
+  check) of each newly read document, at most `DOC_REVIEW_NIGHTLY_DOCS` a night
+  (default 25; roughly 5-15 cents a document). Model `DOC_REVIEW_MODEL`
+  (default claude-opus-5-5). Usage shows as "Overnight document review".
+- Morning briefing (`services/briefing.py`), from `BRIEFING_HOUR` (default 6):
+  one email to the firm inbox (Gmail send-to-self when connected, else SendGrid
+  to `FIRM_EMAIL`) with the day's court dates, the week ahead, tasks due, waiting
+  client messages, check-ins due, firm admin, and the overnight summaries. No
+  Claude call.
+
+Any hour set to -1 turns that job off; `JOBS_AUTO=0` turns both off.

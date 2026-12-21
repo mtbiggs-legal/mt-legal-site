@@ -176,6 +176,16 @@ class Settings:
         self.DOC_OCR                = flag("DOC_OCR", default=True)
         self.DOC_OCR_DAILY_PAGES    = number("DOC_OCR_DAILY_PAGES", 200, int)
         self.DOC_OCR_MODEL          = raw("DOC_OCR_MODEL", "claude-opus-5-5")
+        # Daily background jobs (services/jobs.py), restart-safe: a job missed while
+        # the server was down runs when it's back. JOBS_AUTO=0 turns them all off.
+        self.JOBS_AUTO              = flag("JOBS_AUTO", default=True)
+        # Overnight, Claude summarizes newly read documents (services/doc_review.py):
+        # at most DOC_REVIEW_NIGHTLY_DOCS a night, from DOC_REVIEW_HOUR (-1 = off).
+        self.DOC_REVIEW_HOUR        = number("DOC_REVIEW_HOUR", 2, int)
+        self.DOC_REVIEW_NIGHTLY_DOCS = number("DOC_REVIEW_NIGHTLY_DOCS", 25, int)
+        self.DOC_REVIEW_MODEL       = raw("DOC_REVIEW_MODEL", "claude-opus-5-5")
+        # The morning briefing email to the firm inbox (services/briefing.py); -1 = off.
+        self.BRIEFING_HOUR          = number("BRIEFING_HOUR", 6, int)
         self.BLOG_AUTOGEN           = flag("BLOG_AUTOGEN")
         # Until this date the website chat sends a fixed "not taking new
         # clients" reply and never calls the model.
