@@ -409,7 +409,8 @@ def start_background_jobs(flask_app: Flask, include_local_only: bool) -> None:
         log.info("Background jobs already running in another process.")
         return
     blog_scheduler.start_scheduler(flask_app)
-    from services import doc_index, drive_store
+    from services import doc_index, drive_store, gcal
+    gcal.start_event_refresher()     # keep upcoming Google Calendar events ready for the dashboard
     drive_store.start()              # client documents to and from Google Drive (when on)
     doc_index.start()                # read every document once, scanned pages included
     if include_local_only:

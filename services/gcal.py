@@ -4,7 +4,12 @@ import html
 import json
 from datetime import datetime, timedelta, timezone
 
+import logging
+import threading
+import time
 import shared
+
+log = logging.getLogger(__name__)
 
 # Google Calendar / Drive libraries (optional).
 # InstalledAppFlow is imported here only to prove google_auth_oauthlib is present —
@@ -332,32 +337,140 @@ def gcal_delete_event(event_id: str) -> str:
 
 
 def _fetch_gcal_events(days_ahead: int = 180) -> list:
-    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists():
-        return []
+    """Upcoming Google Calendar events, or [] if Google isn't connected or fails."""
     try:
-        service    = get_calendar_service()
-        now        = datetime.now(timezone.utc)
-        now_iso    = now.isoformat()
-        cutoff_iso = (now + timedelta(days=days_ahead)).isoformat()
-        result = service.events().list(
-            calendarId   = "primary",
-            timeMin      = now_iso,
-            timeMax      = cutoff_iso,
-            maxResults   = 250,
-            singleEvents = True,
-            orderBy      = "startTime",
-        ).execute()
-        events = []
-        for item in result.get("items", []):
-            start        = item.get("start", {})
-            date_str     = start.get("date", "")
-            datetime_str = start.get("dateTime", "")
-            events.append({
-                "summary":        item.get("summary", ""),
-                "start_date":     date_str or datetime_str[:10],
-                "start_datetime": datetime_str,
-                "gcal_id":        item.get("id", ""),
-            })
-        return events
+        return _fetch_gcal_events_strict(days_ahead)
     except Exception:
         return []
+
+
+def _fetch_gcal_events_strict(days_ahead: int = 180) -> list:
+    """Like _fetch_gcal_events, but raises on failure (so a cache keeps its last good copy)."""
+    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists():
+        return []
+    service    = get_calendar_service()
+    now        = datetime.now(timezone.utc)
+    now_iso    = now.isoformat()
+    cutoff_iso = (now + timedelta(days=days_ahead)).isoformat()
+    result = service.events().list(
+        calendarId   = "primary",
+        timeMin      = now_iso,
+        timeMax      = cutoff_iso,
+        maxResults   = 250,
+        singleEvents = True,
+        orderBy      = "startTime",
+    ).execute()
+    events = []
+    for item in result.get("items", []):
+        start        = item.get("start", {})
+        date_str     = start.get("date", "")
+        datetime_str = start.get("dateTime", "")
+        events.append({
+            "summary":        item.get("summary", ""),
+            "start_date":     date_str or datetime_str[:10],
+            "start_datetime": datetime_str,
+            "gcal_id":        item.get("id", ""),
+        })
+    return events
+
+
+# ── Upcoming events, kept ready in the background ────────────────────────────
+# The dashboard used to ask Google on every load and give up after 6 seconds,
+# which a slow Google reply (common just after a restart) turned into "Google
+# Calendar didn't answer in time". Now a background thread keeps the next 180
+# days ready, refreshed every CACHE_FRESH seconds and right after the portal
+# changes an event; pages read the copy instantly.
+
+CACHE_FRESH = 120          # refresh in the background once a copy is this old
+CACHE_MAX_AGE = 3600       # older than this, a copy isn't shown (Google is down)
+_cache = {"events": None, "at": 0.0, "error": "", "took": 0.0}
+_cache_lock = threading.Lock()
+_refreshing = threading.Event()
+_first = threading.Event()
+_refresher = None
+
+
+def refresh_events() -> None:
+    """Fetch the next 180 days from Google into the cache (one fetch at a time)."""
+    if _refreshing.is_set():
+        return
+    _refreshing.set()
+    started = time.monotonic()
+    try:
+        events = _fetch_gcal_events_strict(180)
+        with _cache_lock:
+            _cache.update(events=events, at=time.time(), error="", took=time.monotonic() - started)
+        if _cache["took"] > 5:
+            log.warning("Google Calendar took %.1fs to answer", _cache["took"])
+    except Exception as exc:
+        _cache["error"] = type(exc).__name__
+        log.warning("Google Calendar refresh failed after %.1fs: %s",
+                    time.monotonic() - started, type(exc).__name__)
+    finally:
+        _refreshing.clear()
+        _first.set()
+
+
+def _refresh_soon() -> None:
+    if not _refreshing.is_set():
+        threading.Thread(target=refresh_events, daemon=True, name="gcal-refresh").start()
+
+
+def invalidate_events() -> None:
+    """The portal just changed an event: refresh the copy now."""
+    with _cache_lock:
+        _cache["at"] = 0.0
+    _refresh_soon()
+
+
+def cached_events(wait: float = 0.0) -> tuple:
+    """(events, slow) instantly from the background copy. With no copy yet
+    (just after a restart), wait up to `wait` seconds for the first fetch;
+    slow is True if it still hasn't arrived."""
+    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists():
+        return [], False
+    with _cache_lock:
+        events, age = _cache["events"], time.time() - _cache["at"]
+    if events is not None and age < CACHE_FRESH:
+        return events, False
+    _refresh_soon()
+    if events is not None and age < CACHE_MAX_AGE:
+        return events, False
+    if wait > 0:
+        _first.wait(wait)
+        with _cache_lock:
+            if _cache["events"] is not None and time.time() - _cache["at"] < CACHE_MAX_AGE:
+                return _cache["events"], False
+    return [], True
+
+
+def start_event_refresher() -> None:
+    """Keep the copy warm: refresh every CACHE_FRESH seconds while Google is connected."""
+    global _refresher
+
+    def loop():
+        while True:
+            if GOOGLE_LIBS and shared.TOKEN_FILE.exists():
+                refresh_events()
+            time.sleep(CACHE_FRESH)
+    if _refresher is None:
+        _refresher = threading.Thread(target=loop, daemon=True, name="gcal-refresher")
+        _refresher.start()
+
+
+def _then_refresh(fn):
+    """After the portal adds, moves or removes a calendar event, refresh the copy."""
+    import functools
+
+    @functools.wraps(fn)
+    def inner(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            invalidate_events()
+    return inner
+
+
+for _name in ("_push_court_date_to_gcal", "gcal_court_event", "gcal_create_all_day",
+              "gcal_update_all_day", "gcal_delete_event"):
+    globals()[_name] = _then_refresh(globals()[_name])

@@ -127,11 +127,25 @@ def test_party_names_are_not_mistaken_for_case_numbers():
 
 # ── Dashboard never waits on Google ─────────────────────────────────────────
 
-def test_dashboard_answers_when_google_hangs(attorney_session, make_client, monkeypatch):
+@pytest.fixture
+def gcal_copy(monkeypatch, tmp_path):
+    """Google connected (a token file exists); the background copy starts empty."""
+    from services import gcal
+    token = tmp_path / "calendar-token.json"
+    token.write_text("{}")
+    monkeypatch.setattr(shared, "TOKEN_FILE", token, raising=False)
+    monkeypatch.setattr(gcal, "GOOGLE_LIBS", True)
+    monkeypatch.setattr(gcal, "_cache", {"events": None, "at": 0.0, "error": "", "took": 0.0})
+    gcal._first.clear()
+    gcal._refreshing.clear()
+    return gcal
+
+
+def test_dashboard_answers_when_google_hangs(attorney_session, make_client, monkeypatch, gcal_copy):
     import threading
     import blueprints.portal_attorney.pages as pages
     release = threading.Event()
-    monkeypatch.setattr(pages, "_fetch_gcal_events", lambda days_ahead=180: release.wait(5) or [])
+    monkeypatch.setattr(gcal_copy, "_fetch_gcal_events_strict", lambda days_ahead=180: release.wait(5) or [])
     monkeypatch.setattr(pages, "DASHBOARD_GOOGLE_BUDGET", 0.2)
     make_client("testclient", next_court_date="2026-12-30")
     try:
@@ -141,12 +155,50 @@ def test_dashboard_answers_when_google_hangs(attorney_session, make_client, monk
     assert d["google_slow"] is True and any(e["username"] == "testclient" for e in d["calendar"])
 
 
-def test_dashboard_includes_google_when_it_answers(attorney_session, monkeypatch):
-    import blueprints.portal_attorney.pages as pages
-    monkeypatch.setattr(pages, "_fetch_gcal_events", lambda days_ahead=180: [
+def test_dashboard_includes_google_when_it_answers(attorney_session, monkeypatch, gcal_copy):
+    monkeypatch.setattr(gcal_copy, "_fetch_gcal_events_strict", lambda days_ahead=180: [
         {"summary": "CLE seminar", "start_date": "2026-12-20", "start_datetime": "", "gcal_id": "g1"}])
     d = attorney_session.get("/portal/attorney/dashboard").get_json()
     assert d["google_slow"] is False and any(e.get("type") == "Event (GCal)" for e in d["calendar"])
+
+
+def test_dashboard_uses_the_copy_without_waiting_on_google(monkeypatch, gcal_copy):
+    import time
+    calls = []
+
+    def slow_google(days_ahead=180):
+        calls.append(1)
+        time.sleep(0.3)
+        return [{"summary": "Hearing", "start_date": "2026-12-21", "start_datetime": "", "gcal_id": "g2"}]
+    monkeypatch.setattr(gcal_copy, "_fetch_gcal_events_strict", slow_google)
+    gcal_copy.refresh_events()                                   # the background refresh
+    started = time.monotonic()
+    events, slow = gcal_copy.cached_events(wait=6)
+    assert time.monotonic() - started < 0.1 and not slow and events[0]["summary"] == "Hearing"
+    assert len(calls) == 1                                        # served from the copy
+
+
+def test_a_failed_refresh_keeps_the_last_good_copy(monkeypatch, gcal_copy):
+    monkeypatch.setattr(gcal_copy, "_fetch_gcal_events_strict", lambda days_ahead=180: [
+        {"summary": "Kept", "start_date": "2026-12-22", "start_datetime": "", "gcal_id": "g3"}])
+    gcal_copy.refresh_events()
+
+    def boom(days_ahead=180):
+        raise RuntimeError("google down")
+    monkeypatch.setattr(gcal_copy, "_fetch_gcal_events_strict", boom)
+    import time
+    gcal_copy._cache["at"] = time.time() - gcal_copy.CACHE_FRESH - 1   # due for a refresh, under an hour old
+    gcal_copy.refresh_events()
+    assert gcal_copy.cached_events()[0][0]["summary"] == "Kept"
+    assert gcal_copy._cache["error"] == "RuntimeError"
+
+
+def test_portal_calendar_changes_refresh_the_copy(monkeypatch, gcal_copy):
+    seen = []
+    monkeypatch.setattr(gcal_copy, "invalidate_events", lambda: seen.append(1))
+    wrapped = gcal_copy._then_refresh(lambda: "ok")
+    assert wrapped() == "ok" and seen == [1]
+    assert gcal_copy.gcal_delete_event.__wrapped__                # the real ones are wrapped too
 
 
 def test_token_renewal_has_a_time_limit(monkeypatch):

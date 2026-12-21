@@ -39,26 +39,17 @@ def attorney_portal(subpath=None):
                            court_setting_types=list(COURT_SETTING_TYPES))
 
 
-# The dashboard waits this long for Google Calendar, then answers with the
-# firm's own dates and says Google was slow, rather than holding every card on
-# "Loading" while Google responds.
+# Google Calendar events come from a copy kept fresh in the background
+# (services/gcal.cached_events), so the dashboard answers instantly. Only right
+# after a restart, before the first fetch lands, does it wait, at most this long.
 DASHBOARD_GOOGLE_BUDGET = 6
-_google_pool = None
 
 
 def _gcal_events_within(seconds):
-    """(events, slow): Google Calendar events, or [] and True if Google didn't
-    answer in time (the lookup finishes in the background and is discarded)."""
-    global _google_pool
-    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-    if _google_pool is None:
-        _google_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="dash-gcal")
-    future = _google_pool.submit(_fetch_gcal_events, 180)
+    """(events, slow): upcoming Google Calendar events from the background copy."""
+    from services.gcal import cached_events
     try:
-        return future.result(timeout=seconds), False
-    except FutureTimeout:
-        log.warning("Dashboard: Google Calendar took over %ss; showing portal dates only", seconds)
-        return [], True
+        return cached_events(wait=seconds)
     except Exception:
         log.warning("Dashboard: Google Calendar lookup failed", exc_info=True)
         return [], False

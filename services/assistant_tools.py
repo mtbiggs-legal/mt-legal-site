@@ -130,9 +130,12 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
         add(md, "Meeting", c, matter, mt)
 
     try:
-        from services.gcal import _fetch_gcal_events
+        from services.gcal import _fetch_gcal_events, cached_events
         days = (end - date.today()).days
-        for g in (_fetch_gcal_events(days_ahead=days + 1) if days >= 0 else []):
+        # The background copy covers 180 days; ask Google directly only beyond that.
+        upcoming = (cached_events(wait=8)[0] if days <= 179 else _fetch_gcal_events(days_ahead=days + 1)) \
+            if days >= 0 else []
+        for g in upcoming:
             try:
                 d = _parse_date(g.get("start_date"))
             except ToolError:
