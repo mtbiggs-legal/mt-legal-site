@@ -1222,3 +1222,10 @@ body[data-page="portal_attorney.attorney_portal"] #portal-main textarea:focus {
 body[data-page="portal_attorney.attorney_portal"] #tab-overview > .page-header { display: none; }
 body[data-page="portal_attorney.attorney_portal"] #portal-main .page-header h1 { font-size: 1.2rem !important; font-weight: 600; }
 body[data-page="portal_attorney.attorney_portal"] #portal-main .page-header p { color: var(--faint); }
+
+/* Assistant: recent chats */
+.asst-head-select {
+  max-width: 9.5rem; font: inherit; font-size: .75rem; color: #3A3D8F;
+  border: 1px solid rgba(58, 61, 143, .25); border-radius: 6px; background: #fff;
+  padding: .2rem .3rem; cursor: pointer;
+}

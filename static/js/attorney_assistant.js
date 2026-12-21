@@ -167,6 +167,7 @@ function _asstHandle(d) {
   _asstSetBusy(false);
   if (d.error) { _asstNote(d.error, true); return; }
   if (d.reply) _asstBubble("assistant", d.reply);
+  loadAssistantChats();
   _asstDocCards(d.documents);
   _asstPendingCards(d.pending);
 }
@@ -207,13 +208,26 @@ function askAssistant(text) {
 function resetAssistant() {
   if (_asstBusy) return;
   fetch("/portal/attorney/assistant/reset", { method: "POST" }).finally(function () {
-    var log = _asstLog();
-    Array.prototype.slice.call(log.children).forEach(function (c) {
-      if (c.id !== "asst-empty") c.remove();
-    });
+    _asstClearLog();
     document.getElementById("asst-empty").style.display = "";
     document.getElementById("asst-input").focus();
+    loadAssistantChats();
   });
+}
+
+function _asstClearLog() {
+  var log = _asstLog();
+  Array.prototype.slice.call(log.children).forEach(function (c) {
+    if (c.id !== "asst-empty") c.remove();
+  });
+}
+
+function _asstShowHistory(d) {
+  _asstClearLog();
+  var msgs = d.messages || [];
+  document.getElementById("asst-empty").style.display = msgs.length ? "none" : "";
+  msgs.forEach(function (m) { _asstBubble(m.role, m.text); });
+  _asstPendingCards(d.pending);
 }
 
 function loadAssistantHistory() {
@@ -224,6 +238,42 @@ function loadAssistantHistory() {
       _asstPendingCards(d.pending);
     })
     .catch(function () {});
+  loadAssistantChats();
+}
+
+// Saved chats (kept 30 days): the "Recent" list in the drawer header.
+function loadAssistantChats() {
+  var sel = document.getElementById("asst-chats");
+  if (!sel) return;
+  fetch("/portal/attorney/assistant/chats")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      while (sel.options.length > 1) sel.remove(1);
+      (d.chats || []).forEach(function (c) {
+        var o = document.createElement("option");
+        o.value = c.id;
+        o.textContent = new Date(c.updated * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+          + " · " + c.title;
+        if (c.id === d.current) o.selected = true;
+        sel.appendChild(o);
+      });
+    })
+    .catch(function () {});
+}
+
+function openAssistantChat(id) {
+  if (!id || _asstBusy) return;
+  fetch("/portal/attorney/assistant/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: id }),
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d.error) { _asstNote(d.error, true); loadAssistantChats(); return; }
+      _asstShowHistory(d);
+    })
+    .catch(function (e) { _asstNote("Couldn't open that chat: " + e.message, true); });
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -232,6 +282,8 @@ document.addEventListener("DOMContentLoaded", function () {
   input.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAssistant(); }
   });
+  var chats = document.getElementById("asst-chats");
+  if (chats) chats.addEventListener("change", function () { openAssistantChat(chats.value); });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && document.getElementById("asst-drawer").classList.contains("open")) closeAssistant();
   });

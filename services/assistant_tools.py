@@ -201,7 +201,14 @@ def get_client_details(attorney: str, client: str) -> str:
                              for i in felony.checklist_view(c)],
         "discovery_draft": c.get("discovery_draft"),
         "engagement_letter": c.get("engagement_letter"),
+        "remembered_facts": [{"id": f["id"], "fact": f["fact"], "saved": f.get("created", "")[:10]}
+                             for f in _facts(c["username"])],
     })
+
+
+def _facts(username: str) -> list:
+    from services import assistant_memory
+    return assistant_memory.facts(username)
 
 
 def get_billing_status(attorney: str, client: str) -> str:
@@ -649,6 +656,79 @@ def _run_complete_task(attorney, inp):
     return f"{_name(c)}'s task \"{task['text']}\" is marked {'done' if done else 'not done'}."
 
 
+# ── Memory (facts and preferences wait for the attorney's confirmation) ──────
+
+def _memory_text(inp, key, what):
+    from services import assistant_memory
+    try:
+        return assistant_memory._clean(inp.get(key), what)
+    except assistant_memory.MemoryError_ as exc:
+        raise ToolError(str(exc)) from None
+
+
+def _prep_remember(attorney, inp):
+    """A fact planted by document text must not slip into memory unseen."""
+    c = resolve_client(attorney, inp.get("client"))
+    text = _memory_text(inp, "fact", "fact")
+    return c, text, f"Remember for {_name(c)}: {text}"
+
+
+def _run_remember(attorney, inp):
+    from services import assistant_memory
+    c, text, _ = _prep_remember(attorney, inp)
+    try:
+        f = assistant_memory.add_fact(c["username"], text, attorney)
+    except assistant_memory.MemoryError_ as exc:
+        raise ToolError(str(exc)) from None
+    return _dump({"remembered": True, "client": _name(c), "id": f["id"], "fact": f["fact"]})
+
+
+def _prep_forget_fact(attorney, inp):
+    c = resolve_client(attorney, inp.get("client"))
+    hit = next((f for f in _facts(c["username"]) if f.get("id") == inp.get("fact_id")), None)
+    if not hit:
+        raise ToolError("No remembered fact with that id. Use get_client_details.")
+    return c, hit, f"Forget for {_name(c)}: {hit['fact']}"
+
+
+def _run_forget_fact(attorney, inp):
+    from services import assistant_memory
+    c, hit, _ = _prep_forget_fact(attorney, inp)
+    assistant_memory.forget_fact(c["username"], hit["id"])
+    return f"Forgot for {_name(c)}: {hit['fact']}"
+
+
+def _prep_preference(attorney, inp):
+    text = _memory_text(inp, "preference", "preference")
+    return text, f"Save as a standing preference: {text}"
+
+
+def _run_preference(attorney, inp):
+    from services import assistant_memory
+    text, _ = _prep_preference(attorney, inp)
+    try:
+        p = assistant_memory.add_preference(text, attorney)
+    except assistant_memory.MemoryError_ as exc:
+        raise ToolError(str(exc)) from None
+    return _dump({"saved": True, "id": p["id"], "preference": p["preference"],
+                  "note": "It applies from the attorney's next message on."})
+
+
+def _prep_forget_preference(attorney, inp):
+    from services import assistant_memory
+    hit = next((p for p in assistant_memory.preferences() if p.get("id") == inp.get("preference_id")), None)
+    if not hit:
+        raise ToolError("No saved preference with that id (ids are listed in your instructions).")
+    return hit, f"Forget the preference: {hit['preference']}"
+
+
+def _run_forget_preference(attorney, inp):
+    from services import assistant_memory
+    hit, _ = _prep_forget_preference(attorney, inp)
+    assistant_memory.forget_preference(hit["id"])
+    return f"Forgot the preference: {hit['preference']}"
+
+
 # ── Action tools (run only after the attorney confirms) ──────────────────────
 
 def _prep_esign(attorney, inp):
@@ -1086,6 +1166,21 @@ ACTION_TOOLS = {
                       "Mark one of a client's private tasks done (or not done) by its id from list_tasks.",
                       _schema({"client": _CLIENT, "task_id": {"type": "string"}, "done": {"type": "boolean"}},
                               ["client", "task_id"])),
+    "remember_fact": (_prep_remember, _run_remember, "Remember",
+                      "Remember a short fact the attorney told you about one client (people, "
+                      "arrangements, preferences, history). Attorney-only; shown in "
+                      "get_client_details as remembered_facts in later chats.",
+                      _schema({"client": _CLIENT, "fact": {"type": "string"}}, ["client", "fact"])),
+    "forget_fact": (_prep_forget_fact, _run_forget_fact, "Forget",
+                    "Remove one of a client's remembered facts by its id from get_client_details.",
+                    _schema({"client": _CLIENT, "fact_id": {"type": "string"}}, ["client", "fact_id"])),
+    "save_preference": (_prep_preference, _run_preference, "Save preference",
+                        "Save a firm-wide standing instruction for how you work (style, wording, "
+                        "routines). It is added to your instructions in every chat.",
+                        _schema({"preference": {"type": "string"}}, ["preference"])),
+    "forget_preference": (_prep_forget_preference, _run_forget_preference, "Forget preference",
+                          "Remove a saved preference by its id.",
+                          _schema({"preference_id": {"type": "string"}}, ["preference_id"])),
     "set_flat_fee": (_prep_flat_fee, _run_flat_fee, "Set flat fee",
                      "Bill a client a flat fee instead of hourly (earned on receipt), or switch "
                      "back to hourly with remove=true. plan: 'full' (paid up front) or 'half' "
