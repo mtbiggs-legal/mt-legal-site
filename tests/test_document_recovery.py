@@ -207,3 +207,33 @@ def test_text_read_after_removal_is_not_saved(doc, attorney_session):
     _delete(attorney_session)
     doc_review._save_entry(U, "Motions/motion.pdf", {"summary": "late"})
     assert doc_review.load(U) == {}
+
+
+def test_a_draft_edited_and_moved_is_erased_but_others_are_kept(doc, attorney_session):
+    import json
+    from services import assistant_tools
+    save = lambda t: json.loads(assistant_tools.save_draft_document("Endocide", U, t, f"{t} confidential " * 5))["filename"]
+    moved, kept, removed = save("Moved"), save("Kept"), save("Removed")
+    drafts = doc.parent.parent / "Drafts"
+    client_files.write_path(drafts / moved, b"edited in Word")
+    (drafts / moved).replace(doc.parent / "Final.docx")
+    _delete(attorney_session, removed, "Drafts")
+    _delete(attorney_session, "Final.docx")
+    item = next(i for i in _removed(attorney_session) if i["filename"] == "Final.docx")
+    assert _post(attorney_session, "purge", item["id"]).get_json()["success"]
+    text = {r["filename"]: bool(r["text"]) for r in _private("drafts.json")}
+    assert text == {moved: False, kept: True, removed: True}
+
+
+def test_delete_forever_waits_for_a_running_discovery_review(doc, attorney_session):
+    from services import discovery_review
+    _delete(attorney_session)
+    [item] = _removed(attorney_session)
+    discovery_review._save(U, {"id": "live", "status": "running"})
+    discovery_review._running.add("live")
+    try:
+        assert "review is running" in _post(attorney_session, "purge", item["id"]).get_json()["error"]
+        assert len(_removed(attorney_session)) == 1
+    finally:
+        discovery_review._running.discard("live")
+    assert _post(attorney_session, "purge", item["id"]).get_json()["success"]    # interrupted reviews don't block

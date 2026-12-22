@@ -92,13 +92,17 @@ def read(username: str, path: Path) -> dict:
                               "saved": r["at"]} for r in (_chain(username, rows, row) if row else [])]}
 
 
-def forget(username: str, filename: str, payload: bytes) -> None:
-    """Erase the kept text of a permanently deleted draft. The version number
-    and name stay, so later versions keep their place."""
+def forget(username: str, filename: str, payload: bytes, removed: set = frozenset()) -> None:
+    """Erase the kept text of a permanently deleted draft, and of any draft whose
+    file is in neither Drafts nor `removed` (names in Recently removed): it may be
+    this document, edited and moved. The version number and name stay, so later
+    versions keep their place."""
     sha = hashlib.sha256(payload).hexdigest()
     with _lock:
         rows = _load(username)
-        hits = [r for r in rows if r["text"] and (r["sha"] == sha or r["filename"] == filename)]
+        hits = [r for r in rows if r["text"] and (
+            r["sha"] == sha or r["filename"] == filename
+            or not (r["filename"] in removed or (_folder(username) / r["filename"]).is_file()))]
         for r in hits:
             r["text"] = ""                       # a copy still on file is read from the file
         if hits:

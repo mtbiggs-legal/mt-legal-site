@@ -184,6 +184,8 @@ class Settings:
         self.DOC_REVIEW_HOUR        = number("DOC_REVIEW_HOUR", 2, int)
         self.DOC_REVIEW_NIGHTLY_DOCS = number("DOC_REVIEW_NIGHTLY_DOCS", 25, int)
         self.DOC_REVIEW_MODEL       = raw("DOC_REVIEW_MODEL", "claude-opus-5-5")
+        # Discovery review, run when the attorney approves it (services/discovery_review.py).
+        self.DISCOVERY_REVIEW_MODEL = raw("DISCOVERY_REVIEW_MODEL", "claude-opus-5-5")
         # The morning briefing email to the firm inbox (services/briefing.py); -1 = off.
         self.BRIEFING_HOUR          = number("BRIEFING_HOUR", 6, int)
         self.BLOG_AUTOGEN           = flag("BLOG_AUTOGEN")

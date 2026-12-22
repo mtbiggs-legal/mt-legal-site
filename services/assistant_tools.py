@@ -663,6 +663,70 @@ def build_pdf_packet(attorney: str, client: str, title: str, documents: list) ->
 
 # ── The attorney's private tasks ─────────────────────────────────────────────
 
+# ── Discovery review (services/discovery_review.py) ──────────────────────────
+
+def _prep_discovery_review(attorney, inp):
+    """The confirm card: which documents, how many pages, roughly what it costs."""
+    from services import discovery_review as review
+    c = resolve_client(attorney, inp.get("client"))
+    refs = inp.get("documents") or [review.DEFAULT_CATEGORY]
+    if not isinstance(refs, list) or not all(isinstance(r, str) and r.strip() for r in refs):
+        raise ToolError("documents must be a list of folder names or Category/filename.")
+    files = {}
+    for ref in refs:
+        found = _doc_files(c, ref) if ref in shared.DOCS_CATEGORIES else [_doc(c, ref)]
+        files.update({(cat, name): (cat, name, path) for cat, name, path in found})
+    files = list(files.values())
+    if not files:
+        raise ToolError(f"There are no documents in {', '.join(refs)} for {_name(c)}. Name the documents to review.")
+    if not shared.ANTHROPIC_API_KEY:
+        raise ToolError("The AI service isn't set up, so a discovery review can't run.")
+    if review.status(c["username"]).get("status") == "running":
+        raise ToolError("A discovery review is already running for this client. Use get_discovery_review.")
+    p = review.plan(files)
+    if not p["docs"]:
+        raise ToolError("None of those documents has readable text yet. Scanned pages are read in the background.")
+    if p["chars"] > review.MAX_TOTAL_CHARS:
+        raise ToolError(f"That is too much for one review ({p['pages']} pages). Choose fewer documents.")
+    unread = sum(len(u["pages"]) or 1 for u in p["unread"])
+    names = [d["name"] for d in p["docs"]]
+    lines = [f"Review discovery for {_name(c)}: {p['pages']} pages in {len(names)} documents"
+             + (f", {review.cost_note(p)}." if review.cost_note(p) else "."),
+             "Documents: " + "; ".join(names[:15]) + (f"; and {len(names) - 15} more" if len(names) > 15 else "")]
+    if unread:
+        lines.append(f"Can't be read yet and will be listed as gaps: {unread} page(s) or file(s).")
+    if p["duplicates"]:
+        lines.append(f"Identical copies skipped: {len(p['duplicates'])}.")
+    lines.append("It runs in the background and saves a Word report in Drafts, which only you can see.")
+    return c, files, "\n".join(lines)
+
+
+def _run_discovery_review(attorney, inp):
+    from services import discovery_review as review
+    c, files, _ = _prep_discovery_review(attorney, inp)
+    try:
+        review.start(c["username"], attorney, files)
+    except review.ReviewError as exc:
+        raise ToolError(str(exc)) from None
+    _audit_read(attorney, c, f"discovery review of {len(files)} documents")
+    return _dump({"started": True, "client": _name(c), "documents": len(files),
+                  "note": "Running in the background. The report will appear in Drafts; get_discovery_review "
+                          "says when it is done."})
+
+
+def get_discovery_review(attorney: str, client: str) -> str:
+    from services import discovery_review as review
+    c = resolve_client(attorney, client)
+    s = review.status(c["username"])
+    if not s:
+        return _dump({"client": _name(c), "status": "none", "note": "No discovery review has been run."})
+    out = {k: v for k, v in s.items() if k not in ("id", "report")}
+    if s.get("report"):
+        path = shared.CLIENT_FILES_DIR / c["username"] / "documents" / DRAFT_CATEGORY / s["report"]
+        out["report"] = f"{DRAFT_CATEGORY}/{s['report']}" if path.is_file() else "moved or removed from Drafts"
+    return _dump({"client": _name(c), **out})
+
+
 def list_tasks(attorney: str, client: str = "", include_done: bool = False) -> str:
     from services import case_tasks
     clients = [resolve_client(attorney, client)] if client else _my_clients(attorney)
@@ -1259,6 +1323,9 @@ DATA_TOOLS = {
                                   "documents": {"type": "array", "items": {"type": "object", "properties": {
                                       "document": {"type": "string"}, "pages": {"type": "string"}},
                                       "required": ["document"]}}}, ["client", "title", "documents"])),
+    "get_discovery_review": (get_discovery_review, "Whether a client's discovery review is running or done, "
+                             "its counts, and the report's name in Drafts (read it with read_draft).",
+                             _schema({"client": _CLIENT}, ["client"])),
     "list_tasks": (list_tasks, "The attorney's private open tasks, for one client or all clients.",
                    _schema({"client": _CLIENT, "include_done": {"type": "boolean"}}, [])),
     "calculate_deadline": (calculate_deadline, "Compute a Tennessee court deadline by the rules "
@@ -1376,6 +1443,13 @@ ACTION_TOOLS = {
                                          "matter": {"type": "string", "description": "The matter as the letter names it"},
                                          "scope": {"type": "string", "description": "Tasks (limited) or topics (evergreen)"}},
                                         ["client"])),
+    "review_discovery": (_prep_discovery_review, _run_discovery_review, "Review discovery",
+                         "Start a full background review of a client's discovery: matches requests to "
+                         "responses, flags what is missing or conflicting, and builds a cited timeline and "
+                         "people list in a Word report in Drafts. documents: folder names or "
+                         "Category/filename; blank means the Warrants & Discovery folder.",
+                         _schema({"client": _CLIENT, "documents": {"type": "array", "items": {"type": "string"}}},
+                                 ["client"])),
     "add_task": (_prep_add_task, _run_add_task, "Add task",
                  "Add a private task (attorney-only to-do) to a client's file, with an optional due date "
                  "(YYYY-MM-DD). The client never sees tasks.",

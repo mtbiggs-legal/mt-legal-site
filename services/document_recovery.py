@@ -104,11 +104,16 @@ def purge(username: str, item: str) -> dict:
     """Permanently delete one removed document, with the text the portal copied
     from it (search index, overnight summary, draft history). Those go first: if
     one can't be updated, the document stays listed and the purge can be retried."""
-    from services import client_files, doc_index, doc_review, draft_versions, drive_store
+    from services import client_files, discovery_review, doc_index, doc_review, draft_versions, drive_store
     gone = RecoveryError("That document is no longer in Recently removed.")
     d = _details(username, item)
     if not d:
         raise gone
+    # A running review may already have read this document and would quote it in
+    # its report. (One that starts later can't: the document is off the file.)
+    if discovery_review.status(username).get("status") == "running":
+        raise RecoveryError("A discovery review is running for this client and may be using this document. "
+                            "Delete it when the review finishes.")
     try:
         raw = client_files.read_bytes(_folder(username) / item)
     except FileNotFoundError:
@@ -116,7 +121,9 @@ def purge(username: str, item: str) -> dict:
     # Outside cache_lock: draft_versions.save takes its own lock, then cache_lock.
     try:
         # By contents too: a draft may have been moved to another folder in Drive.
-        draft_versions.forget(username, d["filename"] if d["category"] == draft_versions.CATEGORY else "", raw)
+        drafts = draft_versions.CATEGORY
+        draft_versions.forget(username, d["filename"] if d["category"] == drafts else "", raw,
+                              {i["filename"] for i in items(username) if i["category"] == drafts and i["id"] != item})
         doc_index.forget(username, d["category"], d["filename"])
         doc_review.forget(username, d["category"], d["filename"])
     except (draft_versions.DraftError, doc_index.IndexUnreadable):

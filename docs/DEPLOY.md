@@ -315,3 +315,12 @@ up to 3 times that day. Status and "Run now" are on the Insights tab (Daily Jobs
   Claude call.
 
 Any hour set to -1 turns that job off; `JOBS_AUTO=0` turns both off.
+
+### Discovery review
+
+Ask the assistant to "review the discovery" for a client. Nothing runs until you
+approve the card, which shows the documents, page count and a rough cost. The
+review (`services/discovery_review.py`, model `DISCOVERY_REVIEW_MODEL`, default
+claude-opus-5-5) runs in the background and saves a Word report in Drafts. A
+restart or deploy partway stops it; run it again. Usage shows as "Discovery
+review". Try it on a made-up case: `python scripts/discovery_review_demo.py --live`.
