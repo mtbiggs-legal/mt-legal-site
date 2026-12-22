@@ -187,6 +187,19 @@
     <div id="jobs-status"></div>
   </div>
 
+  <!-- Backups: an encrypted copy of everything, saved off the server -->
+  <div class="card" style="margin-top:1rem">
+    <div class="ins-section-title" style="margin-top:0">Backups</div>
+    <p style="font-family:Arial,sans-serif;font-size:.82rem;color:var(--gray-3);margin:.25rem 0 .6rem">
+      One encrypted file with every client record, document and setting. Save it somewhere other than
+      the server, weekly. It can only be opened with your two saved keys.</p>
+    <div id="backup-status"></div>
+    <form id="backup-form" method="post" action="/portal/attorney/backup/download" style="margin-top:.6rem">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-secondary" id="backup-download">Download a backup</button>
+    </form>
+  </div>
+
   <!-- Trusted devices: the only browsers that reach the hosted attorney side -->
   <div class="card" style="margin-top:1rem">
     <div class="ins-section-title" style="margin-top:0">Trusted Devices</div>

@@ -88,6 +88,9 @@ def build(now: datetime | None = None) -> dict:
         extra.append(f"Open leads: {att['open_leads']}")
     for d in att.get("drafts_to_review") or []:
         extra.append(f"Draft to review: {d['client']}, {d['document']}")
+    from services import backup
+    if backup.overdue(now):
+        extra.append(backup.overdue(now))
     if extra:
         sections.append(("Also", extra))
 

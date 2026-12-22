@@ -211,6 +211,11 @@ def decrypt_stream(read, key_file: dict, out) -> int:
     except ValueError as exc:
         raise ExportCryptoError("Damaged export header.") from exc
     aead = AESGCM(_derive(shared_secret, eph_pub, _raw_public(box.public_key())))
+    return decrypt_chunks(read, aead, prefix, out)
+
+
+def decrypt_chunks(read, aead, prefix: bytes, out) -> int:
+    """The chunks after the header (also used by services/backup.py)."""
     total, counter = 0, 0
     while True:
         (length,) = struct.unpack(">I", _read_exact(read, 4))

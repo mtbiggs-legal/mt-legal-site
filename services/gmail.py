@@ -11,6 +11,7 @@ tests/test_email_review.py checks that it stays that way.
 
 import base64
 import html
+import json
 import os
 import re
 from email.message import EmailMessage
@@ -44,7 +45,7 @@ def _credentials():
     token = shared.GMAIL_TOKEN_FILE
     if not token.exists():
         raise GmailError(NOT_CONNECTED)
-    creds = Credentials.from_authorized_user_file(str(token), shared.GMAIL_SCOPES)
+    creds = Credentials.from_authorized_user_info(_load_token(), shared.GMAIL_SCOPES)
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             try:
@@ -57,16 +58,36 @@ def _credentials():
     return creds
 
 
+def _load_token() -> dict:
+    """The stored token. One saved unencrypted by an earlier version is encrypted now."""
+    from services import storage
+    raw = shared.GMAIL_TOKEN_FILE.read_bytes()
+    plain = raw.lstrip().startswith(b"{")
+    try:
+        text = (raw if plain else storage.decrypt_bytes(raw)).decode("utf-8")
+        info = json.loads(text)
+    except Exception as exc:
+        raise GmailError(NOT_CONNECTED) from exc
+    if plain:
+        _write_token(text)
+    return info
+
+
 def save_token(creds) -> None:
-    """Write the OAuth token owner-only (0600) and atomically, so it is never
-    readable by other users and never left half-written."""
+    _write_token(creds.to_json())
+
+
+def _write_token(text: str) -> None:
+    """Write the OAuth token encrypted, owner-only (0600) and atomically, so it is
+    never readable on the disk or in a backup and never left half-written."""
+    from services import storage
     path = shared.GMAIL_TOKEN_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(creds.to_json())
+        with os.fdopen(fd, "wb") as f:
+            f.write(storage.encrypt_bytes(text.encode("utf-8")))
         os.chmod(tmp, 0o600)          # in case the file already existed with a wider mode
         os.replace(tmp, path)
     except BaseException:

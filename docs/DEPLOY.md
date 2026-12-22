@@ -247,10 +247,33 @@ first start after this change moves any old `client-accounts/*.json` files into
 it by itself, keeping the originals in `DATA_DIR/migration-backup/`. Locally,
 run `python scripts\migrate_to_db.py` instead (dry run first).
 
-Back up with `python scripts\backup_data.py create --out <folder>`; it needs
-`BACKUP_ENCRYPTION_KEY`, a key of its own. A backup left on the same disk does
-not survive losing the disk, so copy the file off the server, keep both keys
-somewhere else, and try a restore now and then.
+**Two layers.** Render snapshots the disk about once a day and keeps each one
+at least seven days (service > Disk): use that for "undo yesterday". It lives in
+the Render account and can't restore single files, so also keep your own copy.
+
+**Your own copy, weekly.** Insights > **Backups** > Download a backup. The file is
+encrypted with `BACKUP_ENCRYPTION_KEY` (a key of its own, set in Render), and
+what is inside is still encrypted with `DATA_ENCRYPTION_KEY`. Keep both keys in
+your password manager: without both, a backup is unreadable. The morning
+briefing reminds you after seven days. Locally, use
+`python scripts\backup_data.py create --out <folder>`.
+
+**Check one now and then** on the office PC. It asks for both keys, so it also
+proves the saved keys are the right ones:
+`python scripts\backup_data.py check <file>`
+
+**Restore on Render** (tried on made-up data, not yet on Render itself):
+
+1. If the service is new, create it as above with the **same**
+   `DATA_ENCRYPTION_KEY`, `BACKUP_ENCRYPTION_KEY` and other settings.
+2. Copy the backup file to the server. Render's Shell has Magic Wormhole: run
+   `wormhole send <file>` on the PC and `wormhole receive <code>` in the Shell,
+   inside `/tmp`.
+3. In the Shell, from the project folder:
+   `python scripts/backup_data.py restore /tmp/<file> --to /var/data/restored-<date>`
+4. Set `DATA_DIR` to `/var/data/restored-<date>` and save; Render restarts on the
+   restored copy. The old data stays where it was until you remove it.
+5. Sign in, open a client and a document. Changes made after the backup are gone.
 
 
 ## Client documents in Google Drive

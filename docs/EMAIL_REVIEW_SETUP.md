@@ -99,7 +99,7 @@ The first check looks back 3 days and reviews up to 25 emails. If more are waiti
 the portal says so; click **Check now** again. After that, the app checks hourly.
 
 The token is saved to `gmail-token.json` in the project folder, or under `DATA_DIR` if
-that is set. Treat it like a password: never copy it anywhere or commit it.
+that is set, encrypted with `DATA_ENCRYPTION_KEY`. Treat it like a password: never copy it anywhere or commit it.
 
 ## 5. Using it
 

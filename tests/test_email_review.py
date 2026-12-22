@@ -413,10 +413,21 @@ def test_token_is_written_owner_only_and_replaces_old(monkeypatch):
     shared.GMAIL_TOKEN_FILE.write_text("old")
     creds = types.SimpleNamespace(to_json=lambda: '{"token": "new"}')
     gmail.save_token(creds)
-    assert shared.GMAIL_TOKEN_FILE.read_text() == '{"token": "new"}'
+    assert b"new" not in shared.GMAIL_TOKEN_FILE.read_bytes()             # encrypted on the disk
+    assert gmail._load_token() == {"token": "new"}
     assert not shared.GMAIL_TOKEN_FILE.with_name("gmail-token.json.tmp").exists()
     if os.name != "nt":                      # Windows ignores POSIX mode bits
         assert stat.S_IMODE(shared.GMAIL_TOKEN_FILE.stat().st_mode) == 0o600
+
+
+def test_an_unencrypted_token_is_encrypted_when_used():
+    shared.GMAIL_TOKEN_FILE.write_text('{"refresh_token": "r-secret"}')
+    assert gmail._load_token() == {"refresh_token": "r-secret"}
+    assert b"r-secret" not in shared.GMAIL_TOKEN_FILE.read_bytes()
+    assert gmail._load_token() == {"refresh_token": "r-secret"}
+    shared.GMAIL_TOKEN_FILE.write_bytes(b"damaged")
+    with pytest.raises(gmail.GmailError):
+        gmail._load_token()
 
 
 def test_token_writes_go_through_save_token():
