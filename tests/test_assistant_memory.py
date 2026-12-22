@@ -51,6 +51,80 @@ def test_pending_confirmation_survives_a_restart(attorney_session, clients, monk
     assert storage.load_client("tgreer")["billing_log"][-1]["note"] == "Call"
 
 
+def _propose_time(attorney_session, monkeypatch, *after):
+    _script(monkeypatch,
+            _resp(_tool("log_time", {"client": "greer", "hours": 0.5, "note": "Call"}), stop="tool_use"),
+            *after)
+    return attorney_session.post("/portal/attorney/assistant/message",
+                                 json={"text": "Log half an hour"}).get_json()["pending"][0]["id"]
+
+
+def _calls_logged():
+    from services import storage
+    return [b for b in storage.load_client("tgreer").get("billing_log", []) if b.get("note") == "Call"]
+
+
+@pytest.mark.parametrize("dies", ["during the action", "while the model replies"])
+def test_an_interrupted_approval_is_never_offered_again(attorney_session, clients, monkeypatch, dies):
+    aid = _propose_time(attorney_session, monkeypatch)
+    conv = next(iter(assistant._conversations.values()))
+    on_disk = {}
+
+    def crash(*a, **k):                         # what a restarted server would find
+        if not on_disk:
+            on_disk.update(memory.load_chat(conv["id"], conv["attorney"]))
+        raise assistant.AssistantError("server went away")
+    if dies == "during the action":
+        monkeypatch.setattr(tools, "run_action", crash)
+    monkeypatch.setattr(assistant, "_call_model", crash)
+    attorney_session.post("/portal/attorney/assistant/confirm", json={"decisions": {aid: True}})
+    assert on_disk and not on_disk["pending"]
+    last = on_disk["messages"][-1]["content"]
+    assert [b["tool_use_id"] for b in last] == [aid]          # the saved chat can still continue
+
+
+def test_nothing_runs_if_the_approval_cannot_be_recorded(attorney_session, clients, monkeypatch):
+    aid = _propose_time(attorney_session, monkeypatch)
+
+    def full(conv):
+        raise OSError("disk full")
+    monkeypatch.setattr(memory, "save_chat", full)
+    r = attorney_session.post("/portal/attorney/assistant/confirm", json={"decisions": {aid: True}})
+    assert r.status_code == 400 and "Nothing was done" in r.get_json()["error"]
+    assert _calls_logged() == []
+
+
+def test_receipt_is_shown_when_the_reply_fails_after_an_action(attorney_session, clients, monkeypatch):
+    aid = _propose_time(attorney_session, monkeypatch)
+
+    def down(*a, **k):
+        raise assistant.AssistantError("Couldn't reach the Anthropic API.")
+    monkeypatch.setattr(assistant, "_call_model", down)
+    out = attorney_session.post("/portal/attorney/assistant/confirm", json={"decisions": {aid: True}}).get_json()
+    assert out["success"] and out["confirmed"] and "0.5" in out["receipts"][0]
+    assert out["receipts"][0] in out["reply"]
+    assert len(_calls_logged()) == 1
+
+
+def test_reopening_a_chat_twice_at_once_gives_one_conversation(attorney_session, clients, monkeypatch):
+    import threading
+    _propose_time(attorney_session, monkeypatch)
+    conv = next(iter(assistant._conversations.values()))
+    _restart()
+    real, gate = memory.load_chat, threading.Event()
+
+    def slow(cid, attorney):
+        gate.wait(0.2)
+        return real(cid, attorney)
+    monkeypatch.setattr(memory, "load_chat", slow)
+    got = []
+    ts = [threading.Thread(target=lambda: got.append(assistant.get_conversation(conv["id"], conv["attorney"])))
+          for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert got[0] is got[1]                     # one lock, so one approval at a time
+
+
 def test_recent_chats_list_and_reopen(attorney_session, clients, monkeypatch):
     _script(monkeypatch, _resp({"type": "text", "text": "One."}), _resp({"type": "text", "text": "Two."}))
     attorney_session.post("/portal/attorney/assistant/message", json={"text": "First question"})

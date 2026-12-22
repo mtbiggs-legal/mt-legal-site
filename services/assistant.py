@@ -144,7 +144,7 @@ class AssistantError(Exception):
     """A problem to show the attorney (no API key, conversation not found)."""
 
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _conversations: dict = {}
 
 
@@ -176,14 +176,16 @@ def _new_conversation(attorney: str) -> dict:
 
 
 def get_conversation(cid: str, attorney: str, create: bool = True) -> dict:
+    # Loaded under the lock: two requests reopening a chat at once must share one
+    # conversation (and its lock), or each could run the same approved action.
     with _lock:
         conv = _conversations.get(cid or "")
-    if conv and conv["attorney"] == attorney:
-        return conv
-    saved = memory.load_chat(cid, attorney)      # after a restart, or an older chat reopened
-    if saved:
-        _remember(saved)
-        return saved
+        if conv and conv["attorney"] == attorney:
+            return conv
+        saved = memory.load_chat(cid, attorney)  # after a restart, or an older chat reopened
+        if saved:
+            _remember(saved)
+            return saved
     if create:
         return _new_conversation(attorney)
     raise AssistantError("This chat has expired. Start a new one.")
@@ -402,6 +404,23 @@ def send_message(conv: dict, text: str) -> dict:
             _save(conv)
 
 
+def _retire_approval(conv: dict) -> None:
+    """Save the chat with its confirm cards already closed, before anything runs.
+    If the server stops partway, the reopened chat can't offer the same approval
+    again; the model is told to check the records instead."""
+    pend = conv["pending"]
+    results = list(pend.get("results") or []) + [
+        _tool_result(a["id"], "Error: interrupted after the attorney decided. It may or may not have been "
+                              "done. Check the records before proposing it again.", True)
+        for a in pend["actions"]]
+    try:
+        memory.save_chat({**conv, "pending": None,
+                          "messages": conv["messages"] + [{"role": "user", "content": results}]})
+    except Exception:
+        log.warning("Couldn't record an approval", exc_info=True)
+        raise AssistantError("Your approval couldn't be saved. Nothing was done; try again.")
+
+
 def confirm(conv: dict, decisions: dict) -> dict:
     with conv["lock"]:
         if not conv.get("pending"):
@@ -409,10 +428,21 @@ def confirm(conv: dict, decisions: dict) -> dict:
         ids = {a["id"] for a in conv["pending"]["actions"]}
         decisions = {k: bool(v) for k, v in (decisions or {}).items() if k in ids}
         done = [a for a in conv["pending"]["actions"] if decisions.get(a["id"])]
+        if done:
+            _retire_approval(conv)
         conv["messages"].append({"role": "user", "content": _close_pending(conv, decisions)})
         conv["updated"] = time.time()
+        _save(conv)                              # the real results, before waiting on the model
         try:
             out = _run(conv)
+        except (AssistantError, ValueError):     # ValueError: no API key
+            if not done:
+                raise
+            # The actions already ran: say what happened, not just that the reply failed.
+            log.warning("Assistant reply failed after approved actions", exc_info=True)
+            out = {"reply": "I couldn't write a reply, but here is what happened with what you approved:\n\n"
+                            + "\n".join("- " + a.get("receipt", a["title"] + ": unverified") for a in done),
+                   "pending": [], "documents": []}
         finally:
             _save(conv)
         out["confirmed"] = [a["title"] for a in done if a.get("completed")]

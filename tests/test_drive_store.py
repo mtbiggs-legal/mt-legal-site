@@ -320,3 +320,141 @@ def test_clash_is_logged_without_the_file_name(drive, caplog):
     drive_store.push(drive)
     assert "secret-matter" not in caplog.text
     assert _activity("portal copy")
+
+
+# ── Nothing lost when a sync step fails or two edits overlap ─────────────────
+
+def _seed(drive, name="notes.txt", data=b"v1"):
+    client_files.write("u1", "Other", name, data)
+    drive_store.push(drive)
+    drive_store.pull(drive)
+    return drive.file_named(name)["id"]
+
+
+def _break_downloads(monkeypatch, drive, *broken):
+    real = drive.get_media
+
+    def get_media(fileId, **kw):
+        if fileId in broken:
+            def boom():
+                raise RuntimeError("google down")
+            return _Call(boom)
+        return real(fileId, **kw)
+    monkeypatch.setattr(drive, "get_media", get_media)
+    return lambda: monkeypatch.setattr(drive, "get_media", real)
+
+
+def test_a_failed_download_is_retried_and_does_not_block_others(drive, monkeypatch):
+    fid = _seed(drive)
+    drive.update(fid, media_body=_media(b"v2")).execute()
+    drive.add("second.txt", drive.folder_named("Other"), b"other file")
+    fix = _break_downloads(monkeypatch, drive, fid)
+    drive_store.tick()
+    assert client_files.read_bytes(_cache("Other", "notes.txt")) == b"v1"
+    assert client_files.read_bytes(_cache("Other", "second.txt")) == b"other file"
+    assert drive_store.status()["retrying"] == 1 and "retry" in drive_store.status()["error"]
+    fix()
+    drive_store.pull(drive)                                   # no new change in Drive
+    assert client_files.read_bytes(_cache("Other", "notes.txt")) == b"v2"
+    assert drive_store.status()["retrying"] == 0
+
+
+def test_a_file_deleted_for_good_leaves_the_retry_list(drive, monkeypatch):
+    fid = _seed(drive)
+    drive.update(fid, media_body=_media(b"v2")).execute()
+    _break_downloads(monkeypatch, drive, fid)
+    drive_store.pull(drive)
+
+    class Gone(Exception):
+        resp = type("R", (), {"status": 404})()
+
+    def gone():
+        raise Gone()
+    monkeypatch.setattr(drive, "get", lambda fileId, **kw: _Call(gone))
+    drive_store.pull(drive)
+    assert drive_store.status()["retrying"] == 0
+    assert not _cache("Other", "notes.txt").exists()
+    assert len(list((shared.CLIENT_FILES_DIR / "u1" / ".drive-trash").iterdir())) == 1
+
+
+def test_oversized_drive_file_is_reported_not_retried(drive, monkeypatch):
+    _seed(drive)
+    monkeypatch.setattr(drive_store, "MAX_BYTES", 5)
+    drive.add("body cam.mp4", drive.folder_named("Other"), b"123456789")
+    drive_store.pull(drive)
+    assert _activity("too large") and drive_store.status()["retrying"] == 0
+
+
+def test_missing_portal_copy_never_trashes_the_drive_file(drive):
+    fid = _seed(drive)
+    client_files.write_path(_cache("Other", "notes.txt"), b"v2")
+    _cache("Other", "notes.txt").unlink()                     # lost, not deleted by anyone
+    drive_store.push(drive)
+    assert not drive.items[fid]["trashed"]
+    drive_store.pull(drive)
+    assert client_files.read_bytes(_cache("Other", "notes.txt")) == b"v1"     # restored from Drive
+
+
+def test_portal_delete_keeps_a_newer_drive_edit(drive):
+    fid = _seed(drive)
+    drive.update(fid, media_body=_media(b"mac edit")).execute()
+    client_files.delete(_cache("Other", "notes.txt"))
+    drive_store.push(drive)
+    assert not drive.items[fid]["trashed"] and _activity("not deleted")
+    drive_store.pull(drive)
+    assert client_files.read_bytes(_cache("Other", "notes.txt")) == b"mac edit"
+
+
+def test_google_docs_can_still_be_deleted_from_the_portal(drive, monkeypatch):
+    _seed(drive)
+    fid = drive.add("Timeline", drive.folder_named("Other"), b"",
+                    mime="application/vnd.google-apps.document")
+    real = drive._meta
+
+    def meta(i):                                              # Google Docs have no checksum
+        out = real(i)
+        if out["mimeType"].startswith("application/vnd.google-apps."):
+            out.pop("md5Checksum", None)
+        return out
+    monkeypatch.setattr(drive, "_meta", meta)
+    drive_store.pull(drive)
+    client_files.delete(_cache("Other", "Timeline.docx"))
+    drive_store.push(drive)
+    assert drive.items[fid]["trashed"]
+
+
+def test_portal_edit_during_a_download_is_not_overwritten(drive, monkeypatch):
+    fid = _seed(drive)
+    drive.update(fid, media_body=_media(b"mac edit")).execute()
+    real, fired = drive.get_media, []
+
+    def get_media(fileId, **kw):
+        if not fired:
+            fired.append(1)
+            client_files.write_path(_cache("Other", "notes.txt"), b"portal edit")
+        return real(fileId, **kw)
+    monkeypatch.setattr(drive, "get_media", get_media)
+    drive_store.pull(drive)
+    assert client_files.read_bytes(_cache("Other", "notes.txt")) == b"portal edit"
+    drive_store.push(drive)
+    drive_store.pull(drive)
+    assert client_files.read_bytes(_cache("Other", "notes.txt")) == b"mac edit"
+    assert client_files.read_bytes(_cache("Other", "notes_portal_copy.txt")) == b"portal edit"
+
+
+def test_second_save_during_an_upload_is_still_sent(drive, monkeypatch):
+    fid = _seed(drive)
+    monkeypatch.setattr(drive_store, "_now", lambda: "2026-01-01T00:00:00")   # all in one second
+    client_files.write_path(_cache("Other", "notes.txt"), b"v2")
+    real, fired = drive.update, []
+
+    def update(fileId, **kw):
+        if not fired:
+            fired.append(1)
+            client_files.write_path(_cache("Other", "notes.txt"), b"v3")
+        return real(fileId, **kw)
+    monkeypatch.setattr(drive, "update", update)
+    drive_store.push(drive)
+    assert drive_store.queue_length() == 1
+    drive_store.push(drive)
+    assert drive.items[fid]["data"] == b"v3"

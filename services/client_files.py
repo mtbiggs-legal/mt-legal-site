@@ -68,31 +68,26 @@ def write(username: str, category: str, filename: str, data: bytes,
     numbered name when `filename` is taken, unless overwrite=True)."""
     dest = (folder(username, category) / (secure_filename(filename) or "document")) \
         if overwrite else unique_path(username, category, filename)
-    storage._atomic_write(dest, encrypt(data))
-    _to_drive(dest)
-    return dest
+    return write_path(dest, data)
 
 
 def write_path(dest: Path, data: bytes) -> Path:
     """Encrypt and save to a path already chosen under a client's documents."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    storage._atomic_write(dest, encrypt(data))
-    _to_drive(dest)
+    from services import drive_store
+    with drive_store.cache_lock:                 # saved and queued as one step
+        storage._atomic_write(dest, encrypt(data))
+        drive_store.queue_put(dest)
     return dest
 
 
 def delete(path: Path) -> None:
     """Delete a client document (and move its Google Drive copy to Drive's trash)."""
     path = Path(path)
-    path.unlink(missing_ok=True)
     from services import drive_store
-    drive_store.queue_delete(path)
-
-
-def _to_drive(path: Path) -> None:
-    """Google Drive is the master copy when DRIVE_STORAGE is on: queue the upload."""
-    from services import drive_store
-    drive_store.queue_put(path)
+    with drive_store.cache_lock:
+        path.unlink(missing_ok=True)
+        drive_store.queue_delete(path)
 
 
 def save_upload(upload, username: str, category: str) -> Path:

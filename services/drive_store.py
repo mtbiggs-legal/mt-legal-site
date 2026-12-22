@@ -22,6 +22,8 @@ Drive id and MD5, so unchanged content is never sent back. If a file changed
 in Drive since the portal last saw it, the portal's version is uploaded beside
 it as "<name> (portal copy)" instead of replacing it. Files trashed in Drive
 leave the cache into the client's .drive-trash folder, never deleted outright.
+A Drive change that can't be applied is remembered in the index ("retry") and
+tried again on every pull, so one bad file neither gets lost nor blocks the rest.
 """
 
 import hashlib
@@ -52,8 +54,12 @@ PUSH_EVERY = 10          # seconds between queue passes
 PULL_EVERY = 60          # seconds between change-feed reads
 MAX_BYTES = 50 * 1024 * 1024
 ALL = {"supportsAllDrives": True}
+FILE_FIELDS = "id,name,mimeType,parents,trashed,md5Checksum,modifiedTime,size"
 
-_queue_lock = threading.Lock()
+# Saving a document and queueing it happen under this lock, and so does replacing
+# a cached copy with Drive's: neither side can slip between the other's two steps.
+# Hold it only for work on disk, never across a call to Google.
+cache_lock = _queue_lock = threading.RLock()
 _tick_lock = threading.Lock()        # one pass at a time ("sync now" and the worker)
 _index_lock = threading.RLock()
 _thread = None
@@ -62,6 +68,10 @@ _state = {"last_pull": "", "last_push": "", "error": "", "unknown": 0}
 
 class DriveError(Exception):
     pass
+
+
+class _Waiting(DriveError):
+    """The portal's own change to this file hasn't reached Drive yet."""
 
 
 def enabled() -> bool:
@@ -87,6 +97,7 @@ def _load_index() -> dict:
     for k in ("clients", "categories", "files"):
         data.setdefault(k, {})
     data.setdefault("page_token", "")
+    data.setdefault("retry", [])
     return data
 
 
@@ -115,7 +126,7 @@ def _enqueue(op: str, path: Path) -> None:
     if not where:
         return
     username, category, filename = where
-    item = {"op": op, "key": _key(username, category, filename), "at": _now()}
+    item = {"op": op, "key": _key(username, category, filename), "at": time.time_ns()}
     with _queue_lock:
         items = [i for i in (storage.read_json(_queue_path(), []) or []) if i.get("key") != item["key"]]
         items.append(item)                       # the latest change to a file wins
@@ -191,14 +202,46 @@ def _media(data: bytes, filename: str):
     return MediaIoBaseUpload(io.BytesIO(data), mimetype=mime, resumable=False)
 
 
+def _retry_later(idx: dict, fid: str) -> None:
+    if fid and fid not in idx["retry"]:
+        idx["retry"].append(fid)
+
+
+def _changed_in_drive(known: dict, meta: dict) -> bool:
+    """Whether a file was edited in Drive since the portal last copied it."""
+    if meta.get("md5Checksum"):
+        return bool(known.get("md5")) and meta["md5Checksum"] != known["md5"]
+    # Google Docs and Sheets have no checksum: go by the time of the last edit.
+    return bool(known.get("modified")) and meta.get("modifiedTime") != known["modified"]
+
+
 def _push_one(svc, idx: dict, item: dict) -> None:
     username, category, filename = item["key"].split("/", 2)
     path = shared.CLIENT_FILES_DIR / username / "documents" / category / filename
     known = idx["files"].get(item["key"])
-    if item["op"] == "delete" or not path.exists():
+    if item["op"] == "delete":
         if known:
+            meta = svc.files().get(fileId=known["id"], fields="id,md5Checksum,modifiedTime,trashed",
+                                   **ALL).execute()
+            if not meta.get("trashed") and _changed_in_drive(known, meta):
+                _retry_later(idx, known["id"])    # the next pull brings the newer version back
+                storage._log_activity(username, "document_upload",
+                                      f"{category} — \"{filename}\" was not deleted: it had been edited "
+                                      "in Google Drive since the portal last copied it.")
+                return
             svc.files().update(fileId=known["id"], body={"trashed": True}, **ALL).execute()
             idx["files"].pop(item["key"], None)
+        return
+    if not path.exists():
+        # Nobody deleted it, so this is a lost cache file, never a reason to
+        # touch the master copy: fetch that one back instead.
+        log.warning("Drive: a queued %s file is missing from the portal", category)
+        if known:
+            _retry_later(idx, known["id"])
+        else:
+            storage._log_activity(username, "document_upload",
+                                  f"{category} — \"{filename}\" could not be sent to Google Drive: "
+                                  "the portal's copy is missing.")
         return
     from services import client_files
     data = client_files.read_bytes(path)
@@ -287,6 +330,12 @@ def _cache_path(username, category, filename) -> Path:
     return shared.CLIENT_FILES_DIR / username / "documents" / category / filename
 
 
+def _check_waiting(*keys) -> None:
+    """Call with cache_lock held, right before changing a cached file."""
+    if any(i.get("key") in keys for i in (storage.read_json(_queue_path(), []) or [])):
+        raise _Waiting("A portal change is waiting to upload.")
+
+
 def _write_cache(path: Path, data: bytes) -> None:
     from services import client_files
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -299,7 +348,9 @@ def _retire(username: str, path: Path) -> None:
         return
     trash = shared.CLIENT_FILES_DIR / username / ".drive-trash"
     trash.mkdir(parents=True, exist_ok=True)
-    path.replace(trash / f"{datetime.now():%Y%m%d%H%M%S}_{path.parent.name}_{path.name}")
+    with cache_lock:
+        _check_waiting(_key(username, path.parent.name, path.name))
+        path.replace(trash / f"{datetime.now():%Y%m%d%H%M%S%f}_{path.parent.name}_{path.name}")
 
 
 def _by_id(idx: dict, fid: str):
@@ -346,10 +397,15 @@ def _apply(svc, idx: dict, change: dict) -> None:
         return
     if old_key and idx["files"][old_key].get("md5") and idx["files"][old_key]["md5"] == f.get("md5Checksum") \
             and old_key.split("/", 2)[:2] == [username, category] \
-            and old_key.split("/", 2)[2] == secure_filename(f["name"]):
+            and old_key.split("/", 2)[2] == secure_filename(f["name"]) \
+            and _cache_path(*old_key.split("/", 2)).exists():
         return                                    # nothing new (often our own upload)
     data, name = _download(svc, f)
     if data is None:
+        if int(f.get("size") or 0) > MAX_BYTES:
+            storage._log_activity(username, "document_upload",
+                                  f"{category} — \"{f['name']}\" is too large to copy into the portal "
+                                  f"(over {MAX_BYTES // 1024 // 1024} MB). Open it in Google Drive.")
         return
     filename = secure_filename(name) or "document"
     key = _key(username, category, filename)
@@ -357,18 +413,42 @@ def _apply(svc, idx: dict, change: dict) -> None:
         stem, suffix = Path(filename).stem, Path(filename).suffix
         filename = f"{stem}_{fid[:6]}{suffix}"
         key = _key(username, category, filename)
-    if old_key and old_key != key:                # renamed or moved in Drive
-        ou, oc, on = old_key.split("/", 2)
-        old = _cache_path(ou, oc, on)
-        if old.exists():
-            old.unlink()
-        idx["files"].pop(old_key, None)
-    _write_cache(_cache_path(username, category, filename), data)
+    with cache_lock:
+        _check_waiting(key, old_key)
+        _write_cache(_cache_path(username, category, filename), data)
+        if old_key and old_key != key:            # renamed or moved in Drive
+            _cache_path(*old_key.split("/", 2)).unlink(missing_ok=True)
+            idx["files"].pop(old_key, None)
     idx["files"][key] = {"id": fid, "md5": f.get("md5Checksum") or hashlib.md5(data).hexdigest(),
                          "modified": f.get("modifiedTime", "")}
     if not old_key:
         storage._log_activity(username, "document_upload",
                               f"{category} — \"{filename}\" added in Google Drive.")
+
+
+def _try_apply(svc, idx: dict, change: dict) -> None:
+    """Apply one change, or remember the file so the next pull tries again."""
+    fid = change.get("fileId")
+    try:
+        _apply(svc, idx, change)
+    except Exception as exc:
+        if not isinstance(exc, _Waiting):
+            log.warning("Drive change could not be applied: %s", type(exc).__name__)
+        _retry_later(idx, fid)
+    else:
+        if fid in idx["retry"]:
+            idx["retry"].remove(fid)
+
+
+def _retry_change(svc, fid: str) -> dict:
+    """The file's current state in Drive, in the shape of a change-feed entry."""
+    from services.gcal import _gcal_status
+    try:
+        return {"fileId": fid, "file": svc.files().get(fileId=fid, fields=FILE_FIELDS, **ALL).execute()}
+    except Exception as exc:
+        if _gcal_status(exc) in (404, 410):
+            return {"fileId": fid, "removed": True}
+        raise
 
 
 def pull(svc=None) -> int:
@@ -383,22 +463,28 @@ def pull(svc=None) -> int:
                 driveId=shared.DRIVE_SHARED_DRIVE_ID, **ALL).execute()["startPageToken"]
             _save_index(idx)
             return 0
+        waiting = list(idx["retry"])
         while token:
             page = svc.changes().list(
                 pageToken=token, driveId=shared.DRIVE_SHARED_DRIVE_ID,
                 includeItemsFromAllDrives=True, pageSize=200,
-                fields="nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,"
-                       "mimeType,parents,trashed,md5Checksum,modifiedTime,size))",
+                fields=f"nextPageToken,newStartPageToken,changes(fileId,removed,file({FILE_FIELDS}))",
                 **ALL).execute()
             for change in page.get("changes", []):
-                try:
-                    _apply(svc, idx, change)
-                except Exception as exc:
-                    log.warning("Drive change could not be applied: %s", type(exc).__name__)
+                _try_apply(svc, idx, change)
+                if change.get("fileId") in waiting:
+                    waiting.remove(change["fileId"])     # just tried
                 seen += 1
             token = page.get("nextPageToken")
             if page.get("newStartPageToken"):
                 idx["page_token"] = page["newStartPageToken"]
+        for fid in waiting:
+            try:
+                change = _retry_change(svc, fid)
+            except Exception as exc:
+                log.warning("Drive retry failed: %s", type(exc).__name__)
+                continue                                 # still in idx["retry"]
+            _try_apply(svc, idx, change)
         _save_index(idx)
     _state["last_pull"] = _now()
     return seen
@@ -412,11 +498,11 @@ def tick() -> None:
         return                                   # a pass is already running
     try:
         svc = _service()
+        _state["error"] = ""                     # push sets it again if an upload fails
         push(svc)
         if not _state["last_pull"] or time.time() - _state.get("_pulled", 0) >= PULL_EVERY:
             pull(svc)
             _state["_pulled"] = time.time()
-        _state["error"] = ""
     except DriveError as exc:
         _state["error"] = str(exc)
     except ValueError as exc:                    # not authorized
@@ -442,8 +528,11 @@ def start() -> None:
 
 
 def status() -> dict:
-    idx = _load_index() if enabled() else {"files": {}}
+    idx = _load_index() if enabled() else {"files": {}, "retry": []}
+    retrying = len(idx["retry"])
     return {"enabled": enabled(), "queued": queue_length() if enabled() else 0,
             "files": len(idx["files"]), "last_pull": _state["last_pull"],
-            "last_push": _state["last_push"], "error": _state["error"],
+            "last_push": _state["last_push"], "retrying": retrying,
+            "error": _state["error"] or (f"{retrying} file(s) could not be copied from Drive yet; "
+                                         "the portal will retry." if retrying else ""),
             "unknown": _state["unknown"]}
