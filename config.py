@@ -254,7 +254,7 @@ class Settings:
         # ── Google Calendar ──────────────────────────────────────────────────
         # The attorney's sign-in sees only files the app itself made (drive.file).
         # Client documents in Drive use a separate service account instead
-        # (DRIVE_SERVICE_ACCOUNT_JSON), a member of only the client Shared Drive.
+        # (GCP_SERVICE_ACCOUNT_EMAIL), a member of only the client Shared Drive.
         self.CALENDAR_SCOPES = [
             "https://www.googleapis.com/auth/calendar.events",
             "https://www.googleapis.com/auth/drive.file",
@@ -271,8 +271,14 @@ class Settings:
         # master copy, the portal's encrypted folders a cache. Off by default.
         self.DRIVE_STORAGE         = flag("DRIVE_STORAGE")
         self.DRIVE_SHARED_DRIVE_ID = get("DRIVE_SHARED_DRIVE_ID")
-        # The service account's JSON key (the whole file's contents). It is a
-        # member of only the client Shared Drive, so it can reach nothing else.
+        # The service account is a member of only the client Shared Drive, so it can
+        # reach nothing else. Keyless: Render proves the service's identity to
+        # Google (Workload Identity Federation) and, given the first two settings,
+        # writes the credential file and sets GOOGLE_APPLICATION_CREDENTIALS itself.
+        self.GCP_WORKLOAD_IDENTITY_PROVIDER = get("GCP_WORKLOAD_IDENTITY_PROVIDER")
+        self.GCP_SERVICE_ACCOUNT_EMAIL      = get("GCP_SERVICE_ACCOUNT_EMAIL")
+        self.GOOGLE_APPLICATION_CREDENTIALS = get("GOOGLE_APPLICATION_CREDENTIALS")
+        # Or a downloaded JSON key (the whole file's contents), where Google allows one.
         self.DRIVE_SERVICE_ACCOUNT_JSON = raw("DRIVE_SERVICE_ACCOUNT_JSON")
 
         # ── Email reviewer (Gmail) ───────────────────────────────────────────

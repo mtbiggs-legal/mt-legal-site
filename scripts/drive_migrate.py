@@ -1,11 +1,12 @@
 """Move every client document into the Google Drive Shared Drive (one time).
 
-Run where the portal's data lives (the Render shell, or locally for a local
-copy). Needs DRIVE_STORAGE=1, DRIVE_SHARED_DRIVE_ID, and a Google sign-in that
-includes Drive (click Authorize Google Calendar on the Dashboard once).
+Run it in the Render Shell BEFORE setting DRIVE_STORAGE in Render's Environment:
+with Drive already on, the portal's own sync would work the same upload list at
+the same time and could upload files twice. DRIVE_SHARED_DRIVE_ID and the service
+account's sign-in must be set (docs/DEPLOY.md).
 
-    python scripts/drive_migrate.py            # dry run: counts only
-    python scripts/drive_migrate.py --apply    # upload everything
+    DRIVE_STORAGE=1 python scripts/drive_migrate.py            # counts, and checks the connection
+    DRIVE_STORAGE=1 python scripts/drive_migrate.py --apply    # upload everything
 
 The portal's encrypted copies stay where they are (they become the cache), so
 nothing is lost if this stops part way; running it again skips what Drive
@@ -48,12 +49,18 @@ def main(argv=None) -> int:
     clients = {f.parts[-4] for f in files}
     print(f"{len(files)} document(s) for {len(clients)} client(s).")
     if not drive_store.enabled():
-        print("DRIVE_STORAGE=1 and DRIVE_SHARED_DRIVE_ID must be set.")
+        print("DRIVE_STORAGE=1, DRIVE_SHARED_DRIVE_ID and the service account's sign-in "
+              "(GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT_EMAIL) must be set.")
+        return 1
+    try:
+        svc = drive_store._service()
+        print(f'Connected to "{drive_store.check(svc)}" in Google Drive.')
+    except drive_store.DriveError as exc:
+        print(f"Not connected: {exc}")
         return 1
     if not args.apply:
         print("Dry run. Re-run with --apply to upload.")
         return 0
-    svc = drive_store._service()
     drive_store.pull(svc)            # take the change-feed position first: no Mac edit is missed
     for f in files:
         drive_store.queue_put(f)

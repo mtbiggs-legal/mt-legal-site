@@ -2,6 +2,9 @@
 
 import hashlib
 import itertools
+import json
+import sys
+import types
 
 import pytest
 
@@ -27,6 +30,11 @@ class FakeDrive:
         self.log = []                       # change feed: list of file ids
         self.ids = (f"id{n}" for n in itertools.count(1))
         self.fail_create = False
+        self.can_add = True
+
+    def drives(self):
+        return types.SimpleNamespace(get=lambda driveId, fields: _Call(
+            lambda: {"name": "MT Legal Clients", "capabilities": {"canAddChildren": self.can_add}}))
 
     # helpers
     def _touch(self, fid):
@@ -303,7 +311,12 @@ def test_migration_dry_run_and_apply(drive, capsys):
     spec.loader.exec_module(mod)
     _cache("Other", "x").parent.mkdir(parents=True, exist_ok=True)
     storage._atomic_write(_cache("Other", "existing.pdf"), client_files.encrypt(b"old file"))
-    assert mod.main([]) == 0 and "1 document(s)" in capsys.readouterr().out
+    assert mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert "1 document(s)" in out and 'Connected to "MT Legal Clients"' in out and not drive.items
+    drive.can_add = False                                    # stops before sending anything
+    assert mod.main(["--apply"]) == 1 and drive_store.queue_length() == 0 and not drive.items
+    drive.can_add = True
     assert drive_store.queue_length() == 0
     assert mod.main(["--apply"]) == 0
     assert drive.file_named("existing.pdf")["data"] == b"old file"
@@ -328,6 +341,104 @@ def test_needs_the_service_account(patch_dirs, monkeypatch):
     monkeypatch.setattr(shared, "DRIVE_SERVICE_ACCOUNT_JSON", "not json")
     with pytest.raises(drive_store.DriveError):
         drive_store._service()
+
+
+# ── Keyless sign-in (Render's identity, no downloaded key) ───────────────────
+
+ROBOT = "mt-legal-drive@example.iam.gserviceaccount.com"
+
+
+@pytest.fixture
+def keyless(patch_dirs, monkeypatch, tmp_path):
+    """Render's credential file, and a stand-in for Google's library."""
+    def config(email=ROBOT, **extra):
+        path = tmp_path / "render-google.json"
+        path.write_text(json.dumps({"type": "external_account", "service_account_impersonation_url":
+            f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{email}:generateAccessToken",
+            **extra}), encoding="utf-8")
+        monkeypatch.setattr(shared, "GOOGLE_APPLICATION_CREDENTIALS", str(path))
+    made = []
+
+    class Credentials:
+        @classmethod
+        def from_info(cls, info, scopes):
+            made.append((info, scopes))
+            c = cls()
+            c.service_account_email = info["service_account_impersonation_url"].rsplit("/", 1)[1].split(":")[0]
+            return c
+
+    monkeypatch.setitem(sys.modules, "google.auth.identity_pool", types.SimpleNamespace(Credentials=Credentials))
+    from services import gcal
+    monkeypatch.setattr(gcal, "build_service", lambda name, version, creds: creds)
+    monkeypatch.setattr(shared, "DRIVE_STORAGE", True)
+    monkeypatch.setattr(shared, "DRIVE_SHARED_DRIVE_ID", SD)
+    monkeypatch.setattr(shared, "DRIVE_SERVICE_ACCOUNT_JSON", "")
+    monkeypatch.setattr(shared, "GCP_WORKLOAD_IDENTITY_PROVIDER", "projects/1/providers/render")
+    monkeypatch.setattr(shared, "GCP_SERVICE_ACCOUNT_EMAIL", ROBOT)
+    config()
+    return types.SimpleNamespace(config=config, made=made)
+
+
+def test_keyless_signs_in_as_the_service_account(keyless):
+    assert drive_store.enabled()
+    assert drive_store._service().service_account_email == ROBOT
+    assert keyless.made[0][1] == drive_store.SCOPES
+
+
+@pytest.mark.parametrize("missing", ["GCP_WORKLOAD_IDENTITY_PROVIDER", "GCP_SERVICE_ACCOUNT_EMAIL"])
+def test_keyless_needs_both_settings(keyless, monkeypatch, missing):
+    monkeypatch.setattr(shared, missing, "")
+    assert not drive_store.enabled()
+
+
+def test_keyless_refuses_another_account(keyless):
+    keyless.config(email="someone-else@example.iam.gserviceaccount.com")
+    with pytest.raises(drive_store.DriveError, match="GCP_SERVICE_ACCOUNT_EMAIL"):
+        drive_store._service()
+
+
+def test_keyless_without_renders_file_says_so(keyless, monkeypatch, tmp_path):
+    for value in ("", str(tmp_path / "gone.json")):
+        monkeypatch.setattr(shared, "GOOGLE_APPLICATION_CREDENTIALS", value)
+        with pytest.raises(drive_store.DriveError, match="Render"):
+            drive_store._service()
+
+
+def test_keyless_accepts_only_renders_kind_of_file(keyless):
+    for extra in ({"type": "authorized_user"}, {"credential_source": {"executable": {"command": "x"}}}):
+        keyless.config(**extra)
+        with pytest.raises(drive_store.DriveError):
+            drive_store._service()
+    assert not keyless.made
+
+
+def test_refused_sign_in_is_explained(drive, monkeypatch):
+    class RefreshError(Exception):
+        pass
+
+    def refuse():
+        raise RefreshError("token details")
+    monkeypatch.setattr(drive_store, "_service", refuse)
+    drive_store.tick()
+    error = drive_store.status()["error"]
+    assert "sign-in" in error and "token details" not in error
+
+
+def test_check_reports_the_drive_and_what_is_wrong(drive, monkeypatch):
+    assert drive_store.check(drive) == "MT Legal Clients"
+    drive.can_add = False
+    with pytest.raises(drive_store.DriveError, match="Content manager"):
+        drive_store.check(drive)
+
+    class NotFound(Exception):
+        status_code = 404
+        resp = types.SimpleNamespace(status=404)
+
+    def missing(**kw):
+        raise NotFound()
+    monkeypatch.setattr(drive, "drives", lambda: types.SimpleNamespace(get=missing))
+    with pytest.raises(drive_store.DriveError, match="member"):
+        drive_store.check(drive)
 
 
 def test_attorney_sign_in_stays_narrow():

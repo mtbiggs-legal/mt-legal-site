@@ -2,8 +2,11 @@
 
 Client documents live in a Workspace Shared Drive (DRIVE_SHARED_DRIVE_ID),
 synced to the firm Mac by Google Drive for Desktop. The portal reaches Drive
-as a service account (DRIVE_SERVICE_ACCOUNT_JSON) that is a member of only
-that Shared Drive, never with the attorney's own Google sign-in:
+as a service account that is a member of only that Shared Drive, never with
+the attorney's own Google sign-in. No key is stored: Render proves the
+service's identity to Google (GCP_WORKLOAD_IDENTITY_PROVIDER and
+GCP_SERVICE_ACCOUNT_EMAIL). DRIVE_SERVICE_ACCOUNT_JSON, a downloaded key,
+still works where Google allows one.
 
     MT Legal Clients / <Client Name> (<username>) / <Category> / files
 
@@ -29,6 +32,7 @@ tried again on every pull, so one bad file neither gets lost nor blocks the rest
 
 import hashlib
 import io
+import json
 import logging
 import threading
 import time
@@ -75,8 +79,13 @@ class _Waiting(DriveError):
     """The portal's own change to this file hasn't reached Drive yet."""
 
 
+def _keyless() -> bool:
+    return bool(shared.GCP_WORKLOAD_IDENTITY_PROVIDER and shared.GCP_SERVICE_ACCOUNT_EMAIL)
+
+
 def enabled() -> bool:
-    return bool(shared.DRIVE_STORAGE and shared.DRIVE_SHARED_DRIVE_ID and shared.DRIVE_SERVICE_ACCOUNT_JSON)
+    return bool(shared.DRIVE_STORAGE and shared.DRIVE_SHARED_DRIVE_ID
+                and (_keyless() or shared.DRIVE_SERVICE_ACCOUNT_JSON))
 
 
 def _now() -> str:
@@ -156,11 +165,34 @@ def queue_length() -> int:
 SCOPES = ["https://www.googleapis.com/auth/drive"]
 
 
+def _keyless_credentials():
+    """Short-lived access as the service account, from the file Render writes.
+    Only a plain token file for that one account is accepted."""
+    try:
+        info = json.loads(Path(shared.GOOGLE_APPLICATION_CREDENTIALS or "missing").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise DriveError("Render hasn't set up its Google sign-in for this service. Check "
+                         "GCP_WORKLOAD_IDENTITY_PROVIDER, then redeploy.") from None
+    if not isinstance(info, dict) or info.get("type") != "external_account" \
+            or "executable" in (info.get("credential_source") or {}):
+        raise DriveError("GOOGLE_APPLICATION_CREDENTIALS isn't the file Render writes; remove that setting.")
+    try:
+        from google.auth import identity_pool
+        creds = identity_pool.Credentials.from_info(info, scopes=SCOPES)
+    except (ValueError, KeyError, TypeError):
+        raise DriveError("Render's Google sign-in file could not be read. Redeploy, then try again.") from None
+    if creds.service_account_email != shared.GCP_SERVICE_ACCOUNT_EMAIL:
+        raise DriveError("Render's Google sign-in is for a different account than "
+                         "GCP_SERVICE_ACCOUNT_EMAIL. Check it, then redeploy.")
+    return creds
+
+
 def _service():
     """Drive as the service account. Its reach is limited by membership: it is
     added to the client Shared Drive only, so it can see nothing else."""
-    import json
     from services import gcal
+    if _keyless():
+        return gcal.build_service("drive", "v3", _keyless_credentials())
     try:
         info = json.loads(shared.DRIVE_SERVICE_ACCOUNT_JSON)
         from google.oauth2 import service_account
@@ -168,6 +200,40 @@ def _service():
     except (ValueError, KeyError, TypeError):
         raise DriveError("DRIVE_SERVICE_ACCOUNT_JSON isn't a valid service account key.") from None
     return gcal.build_service("drive", "v3", creds)
+
+
+def _sign_in_refused(exc) -> bool:
+    return type(exc).__name__ == "RefreshError" and not getattr(exc, "retryable", False)
+
+
+SIGN_IN_REFUSED = ("Google refused the portal's sign-in. Check the workload identity provider "
+                   "and the service account's Workload Identity User access.")
+
+
+def check(svc=None) -> str:
+    """The Shared Drive's name, if the service account can reach it and add files.
+    Reads only; raises DriveError saying what to fix."""
+    from services.gcal import _gcal_status
+    try:
+        svc = svc or _service()
+        drive = svc.drives().get(driveId=shared.DRIVE_SHARED_DRIVE_ID,
+                                 fields="name,capabilities/canAddChildren").execute()
+    except DriveError:
+        raise
+    except Exception as exc:
+        if _sign_in_refused(exc):
+            raise DriveError(SIGN_IN_REFUSED) from None
+        status = _gcal_status(exc)
+        if status == 404:
+            raise DriveError("The Shared Drive wasn't found: check DRIVE_SHARED_DRIVE_ID, and that the "
+                             "service account is a member of it.") from None
+        if status == 403:
+            raise DriveError("Google refused access: check that the Google Drive API is enabled in the "
+                             "service account's project.") from None
+        raise DriveError(f"Google Drive could not be reached ({type(exc).__name__}).") from None
+    if not (drive.get("capabilities") or {}).get("canAddChildren"):
+        raise DriveError("The service account can't add files: make it a Content manager of the Shared Drive.")
+    return drive.get("name", "")
 
 
 def _folder(svc, name: str, parent: str) -> str:
@@ -509,7 +575,8 @@ def tick() -> None:
         _state["error"] = str(exc)
     except Exception as exc:
         log.warning("Drive sync pass failed: %s", type(exc).__name__)
-        _state["error"] = "Google Drive is unreachable right now; changes will retry."
+        _state["error"] = (SIGN_IN_REFUSED if _sign_in_refused(exc) else
+                           "Google Drive is unreachable right now; changes will retry.")
     finally:
         _tick_lock.release()
 

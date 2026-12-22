@@ -284,18 +284,35 @@ appear on the Mac through Google Drive for Desktop.
 
 1. In Google Drive, **Shared drives → New** → `MT Legal Clients`. Open it; the
    ID is the last part of the address (`drive.google.com/drive/folders/<ID>`).
-2. Google Cloud Console (project MT Legal Portal): make sure the **Google
-   Drive API** is enabled. Then **IAM & Admin → Service accounts → Create**:
-   name `mt-legal-drive`, no roles. Open it → **Keys → Add key → JSON**; a
-   file downloads. Copy the account's email (`…@….iam.gserviceaccount.com`).
+2. Google Cloud Console (project MT Legal Portal), **APIs & Services → Library**:
+   enable **Google Drive API**, **IAM API**, **Security Token Service API** and
+   **IAM Service Account Credentials API**. Then **IAM & Admin → Service accounts →
+   Create**: name `mt-legal-drive`, no roles, no key. Copy its email.
 3. In the Shared Drive: **Manage members** → add that email as **Content
    manager**. It is a member of nothing else, so it can reach only this drive
    (the attorney's own Google sign-in never gets full Drive access).
-4. Render → Environment: `DRIVE_SHARED_DRIVE_ID=<ID>`, `DRIVE_STORAGE=1`, and
-   `DRIVE_SERVICE_ACCOUNT_JSON` = the whole contents of the JSON file. Then
-   delete the downloaded file (store a copy in your password manager if wanted).
-5. Render → Shell: `python scripts/drive_migrate.py` (dry run), then
-   `python scripts/drive_migrate.py --apply` to upload existing documents.
+4. Keyless sign-in (https://render.com/docs/oidc; needs a Render Pro workspace).
+   Google's default policy blocks downloaded keys, so Render proves who it is:
+   1. Google Cloud → **IAM & Admin → Workload Identity Federation → Create pool**
+      (`render`). Add an **OpenID Connect** provider: issuer
+      `https://oidc.render.com/<workspace ID>` (starts `tea-`), default audience,
+      mapping `google.subject` = `assertion.sub`, and the condition
+      `assertion.sub.endsWith(":service:<service ID>")` (starts `srv-`), so only
+      this one Render service is accepted.
+   2. Open the service account → **Principals with access → Grant access**: give
+      **Workload Identity User** to
+      `principal://iam.googleapis.com/projects/<project number>/locations/global/workloadIdentityPools/render/subject/workspace:<workspace ID>:environment:<environment ID, or default>:service:<service ID>`
+   3. Render → Environment: `DRIVE_SHARED_DRIVE_ID=<ID>`,
+      `GCP_SERVICE_ACCOUNT_EMAIL=<its email>`, and `GCP_WORKLOAD_IDENTITY_PROVIDER=`
+      `projects/<project number>/locations/global/workloadIdentityPools/render/providers/<provider ID>`.
+      Leave `DRIVE_STORAGE` unset, and don't set `GOOGLE_APPLICATION_CREDENTIALS`:
+      Render does that itself.
+5. Upload the existing documents **before** turning Drive on (with it on, the
+   portal's own sync could upload the same files twice). Add no documents
+   meanwhile. In a new Render Shell:
+   `DRIVE_STORAGE=1 python scripts/drive_migrate.py` counts the documents and checks
+   the connection; the same with `--apply` uploads them. Then set
+   `DRIVE_STORAGE=1` in Render → Environment.
 6. On the Mac, install Google Drive for Desktop and sign in; `MT Legal Clients`
    appears under Shared drives in Finder.
 
