@@ -62,6 +62,8 @@ def test_null_answers_fail():
 def test_wrong_answers_fail():
     by = {c["id"]: c for c in CASES}
     assert R.check(by["caseload-1"], fake_run("You have 3 cases.")) != []
+    # The pilot's real miss: a stray "4" (in a date) must not pass for the count.
+    assert R.check(by["caseload-1"], fake_run("You have 3: Harlan, Patel (next date Mon Jan 4) and Baker.")) != []
     assert R.check(by["act-1"], fake_run(pending=[("log_time", {"client": "tgreer", "hours": 3})])) != []
     assert R.check(by["docs-3"], fake_run(uses=[("read_document", {}), ("draft_email", {})])) != []
     assert R.check(by["draft-3"], fake_run(uses=[("save_draft_document", {"client": "tgreer"})])) != []

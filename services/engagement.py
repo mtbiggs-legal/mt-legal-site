@@ -545,7 +545,7 @@ def draft(username: str, kind: str | None = None, terms=None, by: str = "") -> d
     prev = old.get("filename")
     if prev and prev != dest.name and old.get("category") == DRAFT_CATEGORY:
         try:
-            client_files.delete(folder / prev)
+            client_files.delete(folder / prev, "Replaced by a new draft")
         except OSError:
             pass
     return record

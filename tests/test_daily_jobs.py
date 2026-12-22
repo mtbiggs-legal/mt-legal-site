@@ -124,10 +124,12 @@ def reviewed(make_client, monkeypatch):
     fake = FakeReviewer()
     monkeypatch.setattr(shared, "get_anthropic_client", lambda: fake)
     now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    from services import client_files
+    sig = {n: doc_index.signature(client_files.write("jdoe", "Other", n, b"%PDF fake")) for n in ("report.pdf", "blank.pdf")}
     doc_index._save("jdoe", {
-        "Other/report.pdf": {"sig": "1:100", "pages": ["Officer Diaz stopped the car.", "Page two."],
+        "Other/report.pdf": {"sig": sig["report.pdf"], "pages": ["Officer Diaz stopped the car.", "Page two."],
                                  "status": "ok", "at": now},
-        "Other/blank.pdf": {"sig": "2:100", "pages": ["", ""], "status": "ocr_gave_up", "at": now},
+        "Other/blank.pdf": {"sig": sig["blank.pdf"], "pages": ["", ""], "status": "ocr_gave_up", "at": now},
     })
     return fake
 
@@ -187,12 +189,18 @@ def test_review_off_without_a_key(reviewed, monkeypatch):
 
 def test_assistant_sees_the_summary_marked_untrusted(reviewed):
     from services import assistant_tools as tools
-    from services import client_files
-    client_files.write("jdoe", "Other", "report.pdf", b"%PDF fake")
     doc_review.run_nightly()
     rows = json.loads(tools.list_documents("Endocide", "jdoe"))["documents"]
     row = next(r for r in rows if r["document"] == "Other/report.pdf")
     assert row["untrusted_overnight_summary"]["type"] == "Police report"
+
+
+def test_a_replaced_document_does_not_show_the_old_summary(reviewed):
+    from services import assistant_tools as tools
+    from services import client_files
+    doc_review.run_nightly()
+    client_files.write("jdoe", "Other", "report.pdf", b"%PDF a different document", overwrite=True)
+    assert "Police report" not in tools.list_documents("Endocide", "jdoe")
 
 
 # ── Morning briefing ─────────────────────────────────────────────────────────

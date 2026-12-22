@@ -87,6 +87,36 @@ def signature(path) -> str:
     return f"{st.st_mtime_ns}:{st.st_size}"
 
 
+class IndexUnreadable(ValueError):
+    pass
+
+
+def drop_deleted(path, username: str, category: str = "", filename: str = "") -> None:
+    """Drop entries whose document is gone from a {"Category/file": {sig, ...}}
+    file, and the named entry unless it belongs to a newer file of that name.
+    Raises IndexUnreadable rather than leave text behind unnoticed."""
+    if not path.exists():
+        return
+    data = storage.read_encrypted_json(path)
+    if not isinstance(data, dict):
+        raise IndexUnreadable(path.name)
+    root = shared.CLIENT_FILES_DIR / username / "documents"
+    gone = [k for k in data if not (root / k).is_file()]
+    key = f"{category}/{filename}"
+    if key in data and key not in gone and (data[key] or {}).get("sig") != signature(root / key):
+        gone.append(key)
+    for k in gone:
+        data.pop(k)
+    if gone:
+        storage.write_encrypted_json(path, data)
+
+
+def forget(username: str, category: str, filename: str) -> None:
+    """Drop the text of a permanently deleted document."""
+    with _lock:
+        drop_deleted(_path(username), username, category, filename)
+
+
 # ── Reading text ─────────────────────────────────────────────────────────────
 
 def extract_pages(path, raw: bytes = None) -> list:
@@ -245,6 +275,8 @@ def index_document(username: str, category: str, filename: str, path) -> dict:
         entry = {"sig": sig, "pages": pages, "ocr": ocr, "status": status, "attempts": attempts,
                  "at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")}
     with _lock:
+        if not path.is_file():                        # removed while it was being read
+            return entry
         data = load(username)
         data[f"{category}/{filename}"] = entry
         _save(username, data)

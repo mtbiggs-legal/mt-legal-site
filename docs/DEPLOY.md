@@ -279,8 +279,8 @@ appear on the Mac through Google Drive for Desktop.
 Layout: `MT Legal Clients / <Client Name> (<username>) / <Category> / files`.
 The folder decides who sees a file, exactly as in the portal: anything put in a
 client-visible folder (everything except Drafts) is visible to that client.
-Files trashed in Drive leave the portal into the client's `.drive-trash`
-folder on the server. Status and **Sync now**: Insights → Google Drive Documents.
+Files trashed in Drive leave the portal for the client's **Recently removed**
+list (Documents tab), where you can restore them. Status and **Sync now**: Insights → Google Drive Documents.
 
 
 ## Reading every document (scanned pages included)

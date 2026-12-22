@@ -2,6 +2,7 @@
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
+from services import document_recovery
 
 
 @portal_attorney_bp.route("/portal/attorney/documents/<username>")
@@ -97,11 +98,62 @@ def delete_document():
     if path is None:
         return jsonify({"error": "File not found."}), 404
     safe_name = path.name
-    client_files.delete(path)
+    try:
+        client_files.delete(path, by=session.get("username", ""))
+    except OSError as exc:
+        current_app.logger.error("Document could not be removed: %s (errno %s)", type(exc).__name__, exc.errno)
+        return jsonify({"error": "The document could not be removed. Nothing was changed."}), 500
     _log_access(client, "document_delete", f"{category}/{safe_name}")
     save_client(client)
-    _log_activity(username, "document_delete", f"{category} — \"{safe_name}\" deleted.")
+    _log_activity(username, "document_delete", f"{category} — \"{safe_name}\" removed (kept in Recently removed).")
     return jsonify({"success": True})
+
+
+@portal_attorney_bp.route("/portal/attorney/removed-documents/<username>")
+@require_attorney
+def removed_documents(username):
+    client = load_client_for_attorney(username, assigned_only=True)
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    log_access_atomic(client["username"], "view_removed_documents")
+    return jsonify({"items": document_recovery.items(client["username"])})
+
+
+def _removed_document(action):
+    """Restore or permanently delete one removed document (the request's id)."""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    username, item = data.get("username"), data.get("id")
+    if not isinstance(username, str) or not isinstance(item, str) or not username or not item:
+        return jsonify({"error": "Missing parameters."}), 400
+    client = load_client_for_attorney(username, assigned_only=True)
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    try:
+        doc = action(client["username"], item)
+    except document_recovery.RecoveryError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except OSError as exc:
+        current_app.logger.error("Removed document could not be changed: %s (errno %s)", type(exc).__name__, exc.errno)
+        return jsonify({"error": "That didn't work. The document is still in Recently removed."}), 500
+    restored = action is document_recovery.restore
+    kind = "document_restore" if restored else "document_purge"
+    log_access_atomic(client["username"], kind, f"{doc['category']}/{doc['filename']}")
+    _log_activity(client["username"], kind, f"{doc['category']} — \"{doc['filename']}\" "
+                  + ("restored." if restored else "permanently deleted."))
+    return jsonify({"success": True, **doc})
+
+
+@portal_attorney_bp.route("/portal/attorney/restore-document", methods=["POST"])
+@require_attorney
+def restore_document():
+    return _removed_document(document_recovery.restore)
+
+
+@portal_attorney_bp.route("/portal/attorney/purge-document", methods=["POST"])
+@require_attorney
+def purge_document():
+    return _removed_document(document_recovery.purge)
 
 
 @portal_attorney_bp.route("/portal/attorney/document/<username>/<category>/<filename>")

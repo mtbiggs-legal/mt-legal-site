@@ -21,7 +21,8 @@ The index (FIRM_SETTINGS_DIR/drive-index.json) maps each cached file to its
 Drive id and MD5, so unchanged content is never sent back. If a file changed
 in Drive since the portal last saw it, the portal's version is uploaded beside
 it as "<name> (portal copy)" instead of replacing it. Files trashed in Drive
-leave the cache into the client's .drive-trash folder, never deleted outright.
+leave the cache for the client's Recently removed list (document_recovery), never
+deleted outright.
 A Drive change that can't be applied is remembered in the index ("retry") and
 tried again on every pull, so one bad file neither gets lost nor blocks the rest.
 """
@@ -343,14 +344,13 @@ def _write_cache(path: Path, data: bytes) -> None:
 
 
 def _retire(username: str, path: Path) -> None:
-    """Out of the portal, but kept: move to the client's .drive-trash folder."""
+    """Out of the portal, but kept in the client's Recently removed list."""
+    from services import document_recovery
     if not path.exists():
         return
-    trash = shared.CLIENT_FILES_DIR / username / ".drive-trash"
-    trash.mkdir(parents=True, exist_ok=True)
     with cache_lock:
         _check_waiting(_key(username, path.parent.name, path.name))
-        path.replace(trash / f"{datetime.now():%Y%m%d%H%M%S%f}_{path.parent.name}_{path.name}")
+        document_recovery.keep(path, "Google Drive")
 
 
 def _by_id(idx: dict, fid: str):

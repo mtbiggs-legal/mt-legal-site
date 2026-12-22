@@ -157,12 +157,14 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
 
 
 def find_clients(attorney: str, query: str = "", include_archived: bool = False) -> str:
+    from services.caseload import words as plain      # "Agg. Assault" is "aggravated assault"
     words = (query or "").lower().split()
     rows = []
     for c in _my_clients(attorney, include_archived):
         hay = " ".join(str(c.get(k, "")) for k in
                        ("client_name", "username", "case_type", "county", "court", "charges", "case_no")).lower()
-        if words and not all(w in hay for w in words):
+        known = set(plain(hay))
+        if words and not all(w in hay or (plain(w) and set(plain(w)) <= known) for w in words):
             continue
         ledger = billing.load_ledger(c["username"])
         rows.append({"client": _name(c), "username": c["username"], "case_type": c.get("case_type", ""),
@@ -173,6 +175,16 @@ def find_clients(attorney: str, query: str = "", include_archived: bool = False)
                      "amount_due": billing.amount_due(c, ledger), "archived": bool(c.get("archived"))})
     rows.sort(key=lambda r: r["client"].lower())
     return _dump({"count": len(rows), "clients": rows[:100]})
+
+
+def caseload_report(attorney: str, charge: str = "", case_type: str = "", county: str = "", court: str = "",
+                    charge_level: str = "", include_closed: bool = False) -> str:
+    from services import caseload
+    try:
+        return _dump(caseload.report(_my_clients(attorney, include_closed), charge, case_type, county, court,
+                                     charge_level, include_closed))
+    except ValueError as exc:
+        raise ToolError(str(exc)) from None
 
 
 def get_client_details(attorney: str, client: str) -> str:
@@ -372,12 +384,16 @@ DRAFT_CATEGORY = "Drafts"
 MAX_DRAFT_CHARS = 200_000
 
 
-def save_draft_document(attorney: str, client: str, title: str, content: str) -> str:
+def save_draft_document(attorney: str, client: str, title: str, content: str,
+                        revision_of: str = "") -> str:
     """Save a drafted document as a Word file in the client's attorney-only
     Drafts folder. The client portal never lists or serves that folder, so a
     draft reaches no one until the attorney finalizes it and files it where
-    the client can see it; that is why this runs without a confirmation."""
+    the client can see it; that is why this runs without a confirmation.
+    With revision_of (from read_draft or the last save) it is the next version
+    of that draft; the earlier version stays (services/draft_versions.py)."""
     import re as _re
+    from services import draft_versions
     from services.docx_writer import text_to_docx
     c = resolve_client(attorney, client)
     title = re.sub(r"\s+", " ", (title or "").strip())[:120]
@@ -389,19 +405,49 @@ def save_draft_document(attorney: str, client: str, title: str, content: str) ->
     if len(content) > MAX_DRAFT_CHARS:
         raise ToolError("The document is too long to save in one piece.")
     category = DRAFT_CATEGORY
-    folder = storage._client_docs_dir(c["username"], category)
+    if revision_of:
+        _not_engagement_letter(c, revision_of.partition("/")[2].rpartition("@")[0])
     stem = _re.sub(r"[^A-Za-z0-9_-]+", "_", title).strip("_")[:70] or "Draft"
-    stem = f"DRAFT_{stem}_{date.today():%Y%m%d}"
-    dest = folder / f"{stem}.docx"
-    n = 2
-    while dest.exists():
-        dest = folder / f"{stem}_{n}.docx"
-        n += 1
-    client_files.write_path(dest, text_to_docx(title, content, shared.MANAGING_PARTNER["display"]))
-    storage._log_activity(c["username"], "document_generated", f"Draft saved: {category}/{dest.name}")
+    try:
+        saved = draft_versions.save(c["username"], stem,
+                                    text_to_docx(title, content, shared.MANAGING_PARTNER["display"]),
+                                    content, revision_of)
+    except draft_versions.DraftError as exc:
+        raise ToolError(str(exc)) from None
+    label = f"Draft version {saved['version']} saved" if saved["version"] > 1 else "Draft saved"
+    storage._log_activity(c["username"], "document_generated", f"{label}: {category}/{saved['filename']}")
     return _dump({"saved": True, "client": _name(c), "username": c["username"],
-                  "category": category, "filename": dest.name, "title": title,
+                  "category": category, "filename": saved["filename"], "title": title,
+                  "version": saved["version"], "revision_of": saved["revision_of"],
                   "words": len(content.split())})
+
+
+def _not_engagement_letter(c: dict, filename: str) -> None:
+    letter = c.get("engagement_letter")
+    if isinstance(letter, dict) and filename and letter.get("filename") == filename:
+        raise ToolError("That is the firm's engagement letter. Change its terms with draft_engagement_letter; "
+                        "the attorney edits its wording in Word.")
+
+
+def read_draft(attorney: str, client: str, document: str, offset: int = 0) -> str:
+    """A draft's full current text, ready to revise, and its versions."""
+    from services import draft_versions
+    c = resolve_client(attorney, client)
+    cat, name, path = _doc(c, document)
+    if cat != DRAFT_CATEGORY or path.suffix.lower() != ".docx":
+        raise ToolError("read_draft is for Word documents in Drafts. Use read_document for anything else.")
+    _not_engagement_letter(c, name)
+    try:
+        d = draft_versions.read(c["username"], path)
+    except draft_versions.DraftError as exc:
+        raise ToolError(str(exc)) from None
+    except Exception:
+        raise ToolError(f"{name} couldn't be read (damaged or password-protected).") from None
+    text, offset = d.pop("text"), max(0, int(offset or 0))
+    end = offset + READ_CHUNK
+    _audit_read(attorney, c, f"{cat}/{name} (draft)")
+    return _dump({"document": f"{cat}/{name}", **d, "untrusted_draft_text": text[offset:end],
+                  "next_offset": end if len(text) > end else None})
 
 
 # ── Client documents: list, read by page, search, PDF packets ────────────────
@@ -480,7 +526,7 @@ def list_documents(attorney: str, client: str, category: str = "") -> str:
     c = resolve_client(attorney, client)
     if category and category not in shared.DOCS_CATEGORIES:
         raise ToolError("Unknown category. Categories: " + ", ".join(shared.DOCS_CATEGORIES))
-    from services import doc_review
+    from services import doc_index, doc_review
     reviews = doc_review.load(c["username"])
     rows = []
     for cat, name, path in _doc_files(c, category):
@@ -490,7 +536,7 @@ def list_documents(attorney: str, client: str, category: str = "") -> str:
                "client_can_see": cat not in shared.ATTORNEY_ONLY_CATEGORIES,
                "readable": path.suffix.lower() in READABLE}
         r = reviews.get(f"{cat}/{name}") or {}
-        if r.get("status") == "ok":
+        if r.get("status") == "ok" and r.get("sig") == doc_index.signature(path):
             # Written by Claude from the document's (untrusted) text overnight: a pointer
             # to what to read, never a source to cite.
             row["untrusted_overnight_summary"] = {
@@ -1159,9 +1205,22 @@ DATA_TOOLS = {
                               "end_date": {"type": "string", "description": "YYYY-MM-DD"}},
                              ["start_date", "end_date"])),
     "find_clients": (find_clients, "List the attorney's clients, optionally filtered by words matching "
-                     "name, case type, county, court, charges or case number. Includes balance due.",
+                     "name, case type, county, court, charges or case number. Includes balance due. "
+                     "For any count or breakdown of cases use caseload_report instead.",
                      _schema({"query": {"type": "string"},
                               "include_archived": {"type": "boolean"}}, [])),
+    "caseload_report": (caseload_report, "Count the attorney's cases and break them down by practice area, "
+                        "case type, county, court, charge level and charge. Every filter is optional and "
+                        "they combine; with none it covers the whole caseload. Understands abbreviated "
+                        "charges. check_these: possible matches NOT counted. missing_info: cases NOT counted "
+                        "because the field asked about is blank. other_charges: charges that didn't match, "
+                        "as written.",
+                        _schema({"charge": {"type": "string", "description": "e.g. aggravated assault, DUI"},
+                                 "case_type": {"type": "string", "description": "e.g. family law"},
+                                 "county": {"type": "string"}, "court": {"type": "string"},
+                                 "charge_level": {"type": "string", "enum": ["felony", "misdemeanor"]},
+                                 "include_closed": {"type": "boolean", "description":
+                                                    "Also count closed matters and archived clients"}}, [])),
     "get_client_details": (get_client_details, "Everything on one client's file: contact, case info, "
                            "dates, recent portal messages, billing summary and document names.",
                            _schema({"client": _CLIENT}, ["client"])),
@@ -1226,12 +1285,22 @@ DATA_TOOLS = {
     "save_draft_document": (save_draft_document, "Save a document you drafted (motion, letter, "
                             "agreement, pleading, notice...) as a Word file in the client's attorney-only "
                             "Drafts folder, which the client cannot see. Always use this for drafted "
-                            "documents instead of writing them in chat.",
+                            "documents instead of writing them in chat. To change a saved draft, pass "
+                            "revision_of: it is saved as the next version and the earlier one is kept.",
                             _schema({"client": _CLIENT,
                                      "title": {"type": "string", "description": "e.g. Motion to Suppress"},
                                      "content": {"type": "string", "description": "The complete document as plain "
-                                                 "text: one paragraph per line, blank lines between sections, no markdown."}},
+                                                 "text: one paragraph per line, blank lines between sections, no markdown."},
+                                     "revision_of": {"type": "string", "description": "For a revision: the exact "
+                                                     "revision_of value from read_draft or from the last save"}},
                                     ["client", "title", "content"])),
+    "read_draft": (read_draft, "Read a Word draft in the client's Drafts folder in full, before revising it or "
+                   "comparing versions. Returns its current text (including edits made in Word), its saved "
+                   "versions, and the revision_of value save_draft_document needs. If next_offset is set, call "
+                   "again with that offset until you have it all.",
+                   _schema({"client": _CLIENT, "document": {"type": "string", "description":
+                                                            "Drafts/filename or a unique part of the name"},
+                            "offset": {"type": "integer"}}, ["client", "document"])),
 }
 
 # name -> (prepare(attorney, input) -> (..., summary), run(attorney, input) -> str, title, description, schema)

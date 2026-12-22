@@ -74,11 +74,24 @@ def load(username: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _on_file(username: str, key: str) -> bool:
+    return (shared.CLIENT_FILES_DIR / username / "documents" / key).is_file()
+
+
 def _save_entry(username: str, key: str, entry: dict) -> None:
     with _lock:
+        if not _on_file(username, key):               # removed while it was being reviewed
+            return
         data = load(username)
         data[key] = entry
         storage.write_encrypted_json(_path(username), data)
+
+
+def forget(username: str, category: str, filename: str) -> None:
+    """Drop the summary of a permanently deleted document (see doc_index.forget)."""
+    from services import doc_index
+    with _lock:
+        doc_index.drop_deleted(_path(username), username, category, filename)
 
 
 def enabled() -> bool:
@@ -151,7 +164,7 @@ def _candidates() -> list:
             continue
         reviews = load(username)
         for key, entry in index.items():
-            if not isinstance(entry, dict) or not any((p or "").strip() for p in entry.get("pages") or []):
+            if not isinstance(entry, dict) or not _on_file(username, key) or not any((p or "").strip() for p in entry.get("pages") or []):
                 continue
             prior = reviews.get(key) or {}
             if prior.get("sig") == entry.get("sig") and (

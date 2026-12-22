@@ -4,6 +4,7 @@
 
 // ── Document management ───────────────────────────────────────────────────────
 var _docCategory = "Intake";
+var _removedOpen = false;
 
 function setDocCategory(cat, btn) {
   _docCategory = cat;
@@ -16,6 +17,7 @@ function setDocCategory(cat, btn) {
 
 function loadDocumentList() {
   if (!_currentClient) return;
+  if (_removedOpen) loadRemovedDocs();
   document.getElementById("doc-file-list").innerHTML =
     '<p class="doc-empty" style="color:var(--gray-3)">Loading…</p>';
   fetch("/portal/attorney/documents/" + encodeURIComponent(_currentClient.username))
@@ -144,7 +146,7 @@ function escHtml(s) {
 
 function deleteDocument(filename) {
   if (!_currentClient) return;
-  if (!confirm(`Delete "${filename}"?\n\nThis cannot be undone.`)) return;
+  if (!confirm(`Delete "${filename}"?\n\nIt moves to Recently removed, where you can restore it.`)) return;
   fetch("/portal/attorney/delete-document", {
     method: "POST",
     headers: {"Content-Type":"application/json"},
@@ -157,6 +159,56 @@ function deleteDocument(filename) {
     if (d.success) loadDocumentList();
     else alert("Error: " + d.error);
   });
+}
+
+// ── Recently removed ──────────────────────────────────────────────────────────
+function toggleRemovedDocs() {
+  _removedOpen = !_removedOpen;
+  const btn = document.getElementById("doc-removed-toggle");
+  btn.textContent = _removedOpen ? "Hide" : "Show";
+  btn.setAttribute("aria-expanded", String(_removedOpen));
+  document.getElementById("doc-removed-list").style.display = _removedOpen ? "" : "none";
+  if (_removedOpen) loadRemovedDocs();
+}
+
+function loadRemovedDocs() {
+  const wrap = document.getElementById("doc-removed-list");
+  const note = text => _show(wrap, _el("p", {className: "doc-empty"}, text));
+  if (!_currentClient) { note("Select a client from the sidebar first."); return; }
+  const username = _currentClient.username;
+  const current = () => _currentClient && _currentClient.username === username;
+  note("Loading…");
+  fetch("/portal/attorney/removed-documents/" + encodeURIComponent(username))
+    .then(r => r.json())
+    .then(d => {
+      if (!current()) return;               // another client was opened meanwhile
+      if (d.error) { note(d.error); return; }
+      if (!d.items.length) { note("Nothing has been removed from this client's file."); return; }
+      _show(wrap, d.items.map(it => _el("div", {className: "doc-file-row"},
+        _el("div", {className: "doc-file-icon"}, docIcon(it.filename)),
+        _el("div", {className: "doc-file-name"}, it.filename),
+        _el("div", {className: "doc-file-meta"},
+            it.category + " · removed " + it.removed_at.slice(0, 10) + (it.by ? " · " + it.by : "")),
+        _el("div", {className: "doc-file-actions"},
+          _el("button", {type: "button", className: "doc-btn", title: "Put it back in " + it.category,
+                         onclick: () => changeRemovedDoc("restore", username, it)}, "↩ Restore"),
+          _el("button", {type: "button", className: "doc-btn doc-btn-del", title: "Delete permanently",
+                         onclick: () => changeRemovedDoc("purge", username, it)}, "🗑 Delete forever")))));
+    })
+    .catch(() => { if (current()) note("Couldn't load removed documents. Try again."); });
+}
+
+function changeRemovedDoc(action, username, it) {
+  if (action === "purge" && !confirm(`Permanently delete "${it.filename}"?\n\nThis cannot be undone in the portal. ` +
+      "Older backups, and Google Drive's trash, may still hold a copy for a while.")) return;
+  fetch("/portal/attorney/" + action + "-document", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({username, id: it.id}),
+  }).then(r => r.json())
+    .then(d => { if (d.error) alert(d.error); })
+    .catch(() => alert("Couldn't reach the portal. Check Recently removed before trying again."))
+    .finally(loadDocumentList);
 }
 
 function initDocDropZone() {

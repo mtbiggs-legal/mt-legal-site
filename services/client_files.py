@@ -81,12 +81,13 @@ def write_path(dest: Path, data: bytes) -> Path:
     return dest
 
 
-def delete(path: Path) -> None:
-    """Delete a client document (and move its Google Drive copy to Drive's trash)."""
+def delete(path: Path, by: str = "") -> None:
+    """Remove a client document: it moves to the client's Recently removed list
+    (services/document_recovery.py) and its Google Drive copy to Drive's trash."""
     path = Path(path)
-    from services import drive_store
+    from services import document_recovery, drive_store
     with drive_store.cache_lock:
-        path.unlink(missing_ok=True)
+        document_recovery.keep(path, by)
         drive_store.queue_delete(path)
 
 

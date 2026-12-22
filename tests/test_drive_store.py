@@ -6,7 +6,7 @@ import itertools
 import pytest
 
 import shared
-from services import client_files, drive_store, storage
+from services import client_files, document_recovery, drive_store, storage
 
 SD = "shared-drive-1"
 
@@ -214,7 +214,7 @@ def test_edits_renames_and_trash_in_drive(drive):
     drive.update(fid, body={"trashed": True}).execute()
     drive_store.pull(drive)
     assert not _cache("Other", "notes_final.txt").exists()
-    kept = list((shared.CLIENT_FILES_DIR / "u1" / ".drive-trash").iterdir())
+    kept = document_recovery.items("u1")
     assert len(kept) == 1                                          # kept, not destroyed
 
 
@@ -224,6 +224,29 @@ def test_deleting_in_the_portal_trashes_in_drive(drive):
     client_files.delete(_cache("Other", "old.pdf"))
     drive_store.push(drive)
     assert drive.items[next(i for i, f in drive.items.items() if f["name"] == "old.pdf")]["trashed"]
+
+
+def test_restored_document_goes_back_to_drive(drive):
+    client_files.write("u1", "Other", "old.pdf", b"x")
+    drive_store.push(drive)
+    client_files.delete(_cache("Other", "old.pdf"))
+    drive_store.push(drive)
+    document_recovery.restore("u1", document_recovery.items("u1")[0]["id"])
+    drive_store.push(drive)
+    drive_store.pull(drive)
+    assert drive.file_named("old.pdf")["data"] == b"x"
+    assert client_files.read_bytes(_cache("Other", "old.pdf")) == b"x"
+
+
+def test_restore_before_the_delete_reaches_drive(drive):
+    client_files.write("u1", "Other", "old.pdf", b"x")
+    drive_store.push(drive)
+    client_files.delete(_cache("Other", "old.pdf"))
+    document_recovery.restore("u1", document_recovery.items("u1")[0]["id"])
+    drive_store.push(drive)
+    drive_store.pull(drive)
+    assert len([f for f in drive.items.values() if f["name"] == "old.pdf" and not f["trashed"]]) == 1
+    assert _cache("Other", "old.pdf").exists()
 
 
 def test_same_file_changed_on_both_sides_keeps_both(drive):
@@ -374,7 +397,7 @@ def test_a_file_deleted_for_good_leaves_the_retry_list(drive, monkeypatch):
     drive_store.pull(drive)
     assert drive_store.status()["retrying"] == 0
     assert not _cache("Other", "notes.txt").exists()
-    assert len(list((shared.CLIENT_FILES_DIR / "u1" / ".drive-trash").iterdir())) == 1
+    assert len(document_recovery.items("u1")) == 1
 
 
 def test_oversized_drive_file_is_reported_not_retried(drive, monkeypatch):

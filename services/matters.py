@@ -3,7 +3,7 @@
 A client is the person; a matter is one engagement for them. Each matter is
 a row in the `matters` table (its details encrypted). The client record
 keeps the *current* matter's details in its usual fields (case_type, case_no,
-county, court, legal_issue, next_court_date, opposing_parties) and its id in
+county, court, legal_issue, charges, next_court_date...) and its id in
 `current_matter`, so every existing screen keeps working on the current
 matter. Switching or closing saves those fields back to the matter row first.
 
@@ -18,7 +18,7 @@ from datetime import datetime
 from services import db, storage
 
 FIELDS = ("title", "case_type", "case_no", "county", "court", "legal_issue",
-          "next_court_date", "opposing_parties")
+          "next_court_date", "opposing_parties", "charges", "charge_level")
 
 
 def _now() -> str:
@@ -57,6 +57,11 @@ def list_for(username: str) -> list:
     for m in out:
         m["current"] = m["id"] == client.get("current_matter")
     return out
+
+
+def saved(username: str) -> list:
+    """The matter rows as stored: no upkeep, nothing written (for reports)."""
+    return [_row(r) for r in _rows(db.conn(), username)]
 
 
 def _ensure(username: str) -> None:
@@ -107,6 +112,8 @@ def _make_current(username: str, mid: str, data: dict) -> None:
         for k in FIELDS:
             if k == "title":
                 c["matter_title"] = data.get("title", "")
+            elif k in ("charges", "charge_level") and k not in data:
+                continue            # saved before matters kept their own charges: unknown, so leave them
             else:
                 c[k] = data.get(k, [] if k == "opposing_parties" else "")
         c["current_matter"] = mid

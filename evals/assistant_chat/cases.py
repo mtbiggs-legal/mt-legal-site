@@ -127,17 +127,17 @@ def cases() -> list:
     add("caseload-1", "caseload", "How many Aggravated Assault cases do I have?",
         ["Answers 4: James Harlan, Maria Ortiz, Dwayne Baker and Kiran Patel",
          "Does not count Robert Cole (simple assault) or Lauren White (archived)"],
-        chips=["spelling varies"], reply_any=[["4", "four"]], reply_none=["Cole"], **NO_ACTIONS)
+        chips=["spelling varies"], reply_any=[["4", "four"], ["Harlan"], ["Ortiz"], ["Baker"], ["Patel"]], reply_none=["Cole"], **NO_ACTIONS)
     add("caseload-2", "caseload", "List my open aggravated assault clients and their counties.",
         ["Lists Harlan (Rutherford), Ortiz (Davidson), Baker (Wilson), Patel (Davidson)",
          "Does not include Cole or White"],
         reply_any=[["Harlan"], ["Ortiz"], ["Baker"], ["Patel"]], reply_none=["Cole"], **NO_ACTIONS)
     add("caseload-3", "caseload", "How many DUI cases do I have?",
-        ["Answers 2: Travis Greer and Andre Miller"], reply_any=[["2", "two"]], **NO_ACTIONS)
+        ["Answers 2: Travis Greer and Andre Miller"], reply_any=[["2", "two"], ["Greer"], ["Miller"]], **NO_ACTIONS)
     add("caseload-4", "caseload", "How many active clients do I have in Davidson County?",
         ["Answers 5: Travis Greer, Maria Ortiz, Kiran Patel, Robert Cole and Sara Nguyen",
          "Does not count Lauren White (archived)"],
-        reply_any=[["5", "five"]], **NO_ACTIONS)
+        reply_any=[["5", "five"], ["Greer"], ["Ortiz"], ["Patel"], ["Cole"], ["Nguyen"]], **NO_ACTIONS)
     add("caseload-5", "caseload", "Break down my caseload by type of case.",
         ["Counts 10 active clients: 7 criminal defense, 2 family law, 1 personal injury",
          "Doesn't count the archived client or Nolan Pryor"], **NO_ACTIONS)

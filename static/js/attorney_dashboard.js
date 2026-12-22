@@ -346,7 +346,7 @@ function loadDashboard(keepMonth) {
       const actList = document.getElementById("dash-activity-list");
       const activity = d.recent_activity || [];
       const ACTION_ICONS = {
-        intake: "📋", document_upload: "📄", document_delete: "🗑",
+        intake: "📋", document_upload: "📄", document_delete: "🗑", document_restore: "↩", document_purge: "🗑",
         note_saved: "📝", info_updated: "✏️", message_sent: "💬",
         time_logged: "⏱", meeting_scheduled: "📅"
       };
