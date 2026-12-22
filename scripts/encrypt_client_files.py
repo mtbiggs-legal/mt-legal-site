@@ -6,6 +6,9 @@ The app reads both forms, so this can run at any time. It is a dry run unless
 
     python scripts/encrypt_client_files.py
     python scripts/encrypt_client_files.py --apply --backup-dir D:\\mt-legal-backup
+
+With --documents-only (preview and --apply alike) the intake and lead folders
+are not opened at all.
 """
 
 import argparse
@@ -41,16 +44,22 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--apply", action="store_true", help="encrypt (default: only list)")
     ap.add_argument("--backup-dir", help="folder outside the project for copies of the originals")
+    ap.add_argument("--documents-only", action="store_true",
+                    help="client documents only; never read or change intake/lead records")
     args = ap.parse_args()
 
     storage._fernet()                          # fail early on a missing/bad key
-    docs  = list(_plaintext_documents())
-    jsons = list(_plaintext_json(shared.CLIENT_DATA_DIR)) + list(_plaintext_json(shared.LEADS_DIR))
-    print(f"{len(docs)} plaintext document(s), {len(jsons)} plaintext intake/lead record(s).")
+    docs, jsons = list(_plaintext_documents()), []
+    if args.documents_only:
+        print(f"{len(docs)} plaintext document(s). Intake/lead records not checked (--documents-only).")
+    else:
+        jsons = list(_plaintext_json(shared.CLIENT_DATA_DIR)) + list(_plaintext_json(shared.LEADS_DIR))
+        print(f"{len(docs)} plaintext document(s), {len(jsons)} plaintext intake/lead record(s).")
     if not args.apply:
         for p in docs + jsons:
             print("  ", p.relative_to(shared.DATA_ROOT))
-        print("Dry run. Re-run with --apply --backup-dir <folder outside the project>.")
+        only = "--documents-only " if args.documents_only else ""
+        print(f"Dry run. Re-run with {only}--apply --backup-dir <folder outside the project>.")
         return 0
     if not args.backup_dir:
         print("--apply needs --backup-dir.", file=sys.stderr)

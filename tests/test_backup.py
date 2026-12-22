@@ -201,3 +201,45 @@ def test_briefing_reminder(server, monkeypatch):
     assert "backup" not in also()
     when(9)
     assert "9 days ago" in also()
+
+
+# ── The Mac's one-file check (scripts/mac/check_backup.py) ──
+
+_mac_spec = importlib.util.spec_from_file_location(
+    "check_backup", Path(__file__).parent.parent / "scripts" / "mac" / "check_backup.py")
+mac = importlib.util.module_from_spec(_mac_spec)
+_mac_spec.loader.exec_module(mac)
+
+
+def test_the_mac_check_agrees_with_the_portal(server, tmp_path, monkeypatch):
+    big = bytes(range(256)) * 12000                         # over two pieces of the file
+    client_files.write("jdoe", "Court Orders", "big.bin", big)
+    bak = backup.create(tmp_path / "out")
+    good = backup.check(bak, _backup_key(), _data_key())
+    assert mac.check(bak, _backup_key(), _data_key()) == good
+    assert good["clients"] == 1 and good["documents"] == 2 and not good["problems"]
+    other = Fernet.generate_key().decode()
+    assert mac.check(bak, _backup_key(), other)["problems"]
+    with pytest.raises(mac.CheckError):
+        mac.check(bak, other, _data_key())
+    raw = bak.read_bytes()
+    for bad in (raw[:-1], raw[:len(raw) // 2], raw + b"x", raw[:100] + bytes([raw[100] ^ 1]) + raw[101:], b"nope"):
+        bak.write_bytes(bad)
+        with pytest.raises(mac.CheckError):
+            mac.check(bak, _backup_key(), _data_key())
+
+
+def test_the_mac_check_finds_the_newest_download(server, tmp_path, monkeypatch, capsys):
+    import os
+    downloads = tmp_path / "Downloads"
+    bak = backup.create(downloads)
+    old = downloads / "mt-legal-20200101-0000.bak"
+    old.write_bytes(b"old")
+    os.utime(old, (1, 1))
+    monkeypatch.setattr(mac.Path, "home", lambda: tmp_path)
+    keys = [_backup_key(), _data_key()]
+    monkeypatch.setattr(mac.getpass, "getpass", lambda prompt: keys.pop(0) + "\x16")
+    assert mac.main([]) == 0
+    said = capsys.readouterr().out
+    assert bak.name in said and "GOOD" in said
+    assert mac.main([str(tmp_path / "gone.bak")]) == 1
