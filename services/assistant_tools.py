@@ -302,7 +302,10 @@ def get_attention_items(attorney: str) -> str:
     drafts = [{"client": d["client_name"], "document": f"{d['category']}/{d['filename']}", "note": d["text"]}
               for d in felony.pending_reviews(_my_clients(attorney))]
     leads = [l for l in _leads(attorney)]
-    from services import case_tasks
+    from services import case_tasks, daily_picture
+    court = daily_picture.court_checks(_my_clients(attorney))
+    recent = today - timedelta(days=14)
+    doubled = [g for c in _my_clients(attorney) for g in daily_picture.duplicate_time(c, recent, unbilled_only=True)]
     tasks_due = [{"client": _name(c), "id": t["id"], "task": t["text"], "due": t["due"],
                   "days_left": t["days_left"]}
                  for c in _my_clients(attorney) for t in case_tasks.due_soon(c["username"])]
@@ -310,7 +313,40 @@ def get_attention_items(attorney: str) -> str:
                   "need_follow_up": sorted(follow_up, key=lambda x: -x["days_since_contact"]),
                   "unanswered_client_messages": unanswered, "unresolved_conflicts": conflicts,
                   "open_leads": len(leads), "drafts_to_review": drafts,
+                  "court_dates_without_notice_on_file": court["no_notice"],
+                  "court_dates_passed_nothing_new_set": court["passed"],
+                  "possible_duplicate_time": doubled,
                   "firm_admin_due": firm_admin.reminders()})
+
+
+def get_client_timeline(attorney: str, client: str, start_date: str = "", end_date: str = "") -> str:
+    from services import daily_picture
+    c = resolve_client(attorney, client)
+    end = _parse_date(end_date, "end_date") if end_date else date.today() + timedelta(days=366)
+    start = _parse_date(start_date, "start_date") if start_date else date.today() - timedelta(days=183)
+    if end < start:
+        raise ToolError("end_date is before start_date.")
+    return _dump({"client": _name(c), **daily_picture.timeline(c, start, end)})
+
+
+def practice_trends(attorney: str) -> str:
+    from services import daily_picture
+    return _dump(daily_picture.trends(_my_clients(attorney, include_archived=True),
+                                      _leads(attorney, include_archived=True)))
+
+
+def check_time_entries(attorney: str, client: str = "", days: int = 90) -> str:
+    from services import daily_picture
+    try:
+        days = max(1, min(int(days or 90), 730))
+    except (TypeError, ValueError):
+        raise ToolError("days must be a number.") from None
+    clients = [resolve_client(attorney, client)] if client else _my_clients(attorney, include_archived=True)
+    since = date.today() - timedelta(days=days)
+    found = sorted((g for c in clients for g in daily_picture.duplicate_time(c, since)),
+                   key=lambda g: g["date"], reverse=True)
+    return _dump({"since": since.isoformat(), "clients_checked": len(clients), "count": len(found),
+                  "possible_duplicates": found[:50]})
 
 
 def get_firm_admin(attorney: str) -> str:
@@ -327,11 +363,12 @@ def get_firm_admin(attorney: str) -> str:
                   "reminder_days": data["reminder_days"]})
 
 
-def _leads(attorney: str) -> list:
+def _leads(attorney: str, include_archived: bool = False) -> list:
     out = []
     for p in sorted(shared.LEADS_DIR.glob("*.json"), reverse=True):
         lead = storage.read_encrypted_json(p)
-        if isinstance(lead, dict) and lead.get("assigned_attorney") == attorney and not lead.get("archived"):
+        if isinstance(lead, dict) and lead.get("assigned_attorney") == attorney \
+                and (include_archived or not lead.get("archived")):
             out.append(lead)
     return out
 
@@ -1297,7 +1334,21 @@ DATA_TOOLS = {
                            _schema({"month": {"type": "string", "description": "YYYY-MM"}}, ["month"])),
     "get_attention_items": (get_attention_items, "What needs the attorney now: court within 7 days, "
                             "clients not contacted in 30+ days, unanswered client messages, unresolved "
-                            "conflict checks, and open leads.", _schema({}, [])),
+                            "conflict checks, open leads, court dates in the next 30 days with no notice found "
+                            "on file, court dates that passed with nothing new set, and time logged in the "
+                            "last 14 days that may be entered twice.", _schema({}, [])),
+    "get_client_timeline": (get_client_timeline, "One client's history in date order from the portal's records: "
+                            "messages, court dates, filings, documents added, time, statements and payments. "
+                            "Blank dates cover the last six months and what's coming up. For the facts of the "
+                            "case from discovery, use review_discovery instead.",
+                            _schema({"client": _CLIENT, "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+                                     "end_date": {"type": "string", "description": "YYYY-MM-DD"}}, ["client"])),
+    "practice_trends": (practice_trends, "How the practice is doing over the last six full months and this month "
+                        "so far: hours, statements, payments, new clients and leads by month, with the latest "
+                        "three months against the three before.", _schema({}, [])),
+    "check_time_entries": (check_time_entries, "Find time that may be logged twice: same client, same day, same or "
+                           "nearly the same note. client: blank checks everyone. days: how far back (default 90).",
+                           _schema({"client": _CLIENT, "days": {"type": "integer"}}, [])),
     "get_firm_admin": (get_firm_admin, "The firm's own compliance deadlines (BPR registration, CLE, "
                        "professional privilege tax, estimated taxes, PLLC annual report, insurance...): "
                        "next due dates, overdue items, and records of what was filed or paid.",

@@ -56,6 +56,21 @@ def build(now: datetime | None = None) -> dict:
              + (", overdue" if t["days_left"] < 0 else "") + ")" for t in att["tasks_due_within_7_days"]]
     if tasks:
         sections.append(("Tasks due", tasks))
+    def _case(r):
+        return r["client"] + (f" (No. {r['case_no']})" if r["case_no"] else "")
+    checks = [f"{_case(r)}: court {_fmt_day(r['date'])}, but no notice found on file"
+              + (f" ({r['documents_not_readable_yet']} document{'s' * (r['documents_not_readable_yet'] != 1)} "
+                 "not fully read yet)" if r["documents_not_readable_yet"] else "")
+              for r in att["court_dates_without_notice_on_file"]]
+    checks += [f"{_case(r)}: court date {_fmt_day(r['date'])} has passed and nothing new is set"
+               for r in att["court_dates_passed_nothing_new_set"]]
+    for g in att["possible_duplicate_time"]:
+        checks.append(f"{g['client']}: time on {_fmt_day(g['date'])} may be entered twice: "
+                      + " / ".join(f"{e['hours']:g} hr {e['untrusted_note'][:60]}" for e in g["entries"]))
+    if checks:
+        extra_n = len(checks) - 15
+        sections.append(("Worth checking", checks[:15] + ([f"and {extra_n} more (ask the assistant what needs "
+                                                           "attention)"] if extra_n > 0 else [])))
     msgs = [f"{m['client']} ({m['sent']}): {m['message'][:160]}" for m in att["unanswered_client_messages"]]
     if msgs:
         sections.append(("Client messages waiting for a reply", msgs))

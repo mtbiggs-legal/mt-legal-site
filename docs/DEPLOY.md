@@ -312,7 +312,10 @@ up to 3 times that day. Status and "Run now" are on the Insights tab (Daily Jobs
   one email to the firm inbox (Gmail send-to-self when connected, else SendGrid
   to `FIRM_EMAIL`) with the day's court dates, the week ahead, tasks due, waiting
   client messages, check-ins due, firm admin, and the overnight summaries. No
-  Claude call.
+  Claude call. "Worth checking" lists court dates in the next 30 days with no
+  notice found on file (looked for in Court Orders, Scheduling Orders, Warrants &
+  Discovery and Other), court dates that passed with nothing new set, and recent
+  time that may be entered twice.
 
 Any hour set to -1 turns that job off; `JOBS_AUTO=0` turns both off.
 
