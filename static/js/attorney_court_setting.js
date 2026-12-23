@@ -116,7 +116,7 @@ function csSave() {
       _currentClient.case_no = d.case_no;
       if (window.renderOverviewStats) renderOverviewStats(_currentClient);
       _show(out, _note("Saved: next court date " + d.next_court_date +
-                       (d.next_court_setting.time ? " at " + d.next_court_setting.time : "") + "."),
+                       (d.next_court_setting.time ? " at " + courtTimeLabel(d.next_court_setting.time) : "") + "."),
             (d.warnings || []).map(w => _note(w, true)));
     })
     .catch(() => _show(out, _note("Request failed — reload the page and try again.", true)))

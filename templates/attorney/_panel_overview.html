@@ -15,16 +15,12 @@
       <div class="portal-stat-sub" id="ov-fee-sub"></div>
     </div>
 
-    <!-- Next Court Date → calendar picker -->
+    <!-- Next Court Date → date and time -->
     <div class="portal-stat ov-stat-link" id="ov-court-card"
-         data-on-click='[["openCourtDatePicker",[]]]' title="Click to set court date"
-         style="position:relative">
+         data-on-click='[["openCourtDateModal",[]]]' title="Click to set the court date and time">
       <div class="portal-stat-label">Next Court Date</div>
       <div class="portal-stat-value" id="ov-court" style="font-size:1rem"></div>
       <div class="ov-stat-hint">📅 click to change</div>
-      <input type="date" id="ov-court-date-picker"
-             style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;top:0;left:0"
-             data-on-change='[["saveCourtDateFromPicker",["$value"]]]'>
     </div>
 
     <!-- Last Communication → Messages -->

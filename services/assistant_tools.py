@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 import shared
 from services import client_files
-from services import billing, felony, firm_admin, storage
+from services import billing, court_settings, felony, firm_admin, storage
 from services.accounts import _log_access, can_access_client
 from services.scheduling_orders import CASE_DATE_LABELS
 
@@ -116,7 +116,7 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
         matter = c.get("charges") or c.get("case_type") or ""
         if c.get("next_court_date"):
             try:
-                add(_parse_date(c["next_court_date"]), "Court date", c, matter)
+                add(_parse_date(c["next_court_date"]), "Court date", c, matter, court_settings.court_time(c))
             except ToolError:
                 pass
         case_dates = c.get("case_dates") if isinstance(c.get("case_dates"), dict) else {}
@@ -284,7 +284,8 @@ def get_attention_items(attorney: str) -> str:
         try:
             d = _parse_date(c.get("next_court_date"))
             if 0 <= (d - today).days <= 7:
-                soon.append({"client": _name(c), "date": d.isoformat(), "days": (d - today).days,
+                soon.append({"client": _name(c), "date": d.isoformat(), "time": court_settings.court_time(c),
+                             "days": (d - today).days,
                              "county": c.get("county", ""), "court": c.get("court", "")})
         except ToolError:
             pass
@@ -1130,7 +1131,7 @@ def _run_message(attorney, inp):
     return f"Message sent to {_name(c)} in the client portal."
 
 
-CASE_FIELDS = {"next_court_date": "next court date", "next_meeting": "next meeting",
+CASE_FIELDS = {"next_court_date": "next court date", "next_court_time": "court time", "next_meeting": "next meeting",
                "county": "county", "court": "court", "case_no": "case number",
                "charges": "charges / claims", "phone": "phone", "email": "email"}
 
@@ -1143,10 +1144,21 @@ def _prep_case_update(attorney, inp):
         raise ToolError("No supported fields to change. Allowed: " + ", ".join(CASE_FIELDS) + ".")
     if changes.get("next_court_date"):
         _parse_date(changes["next_court_date"], "next_court_date")
+    if changes.get("next_court_time"):
+        at = court_settings.parse_time(changes["next_court_time"])
+        if not at:
+            raise ToolError("next_court_time must be a time like 9:00 AM or 13:30.")
+        if not changes.get("next_court_date", c.get("next_court_date")):
+            raise ToolError("There is no court date on file to add a time to. Give next_court_date too.")
+        changes["next_court_time"] = court_settings.time_label(at)
     for k, v in changes.items():
         if len(v) > 300:
             raise ToolError(f"{k} is too long.")
-    lines = [f"- {CASE_FIELDS[k]}: {c.get(k) or '(blank)'} → {v or '(blank)'}" for k, v in changes.items()]
+    now = {**c, "next_court_time": court_settings.court_time(c)}
+    lines = [f"- {CASE_FIELDS[k]}: {now.get(k) or '(blank)'} → {v or '(blank)'}" for k, v in changes.items()]
+    if changes.get("next_court_date", c.get("next_court_date")) != c.get("next_court_date") \
+            and now["next_court_time"] and "next_court_time" not in changes:
+        lines.append(f"- court time: {now['next_court_time']} → (blank: it was for the old date)")
     return c, changes, f"Update {_name(c)}'s case info:\n" + "\n".join(lines)
 
 
@@ -1154,14 +1166,21 @@ def _run_case_update(attorney, inp):
     c, changes, _ = _prep_case_update(attorney, inp)
 
     def mutate(cl):
-        cl.update(changes)
+        cl.update({k: v for k, v in changes.items() if k != "next_court_time"})
+        at = changes.get("next_court_time")
+        court_settings.set_details(cl, None if at is None else court_settings.parse_time(at) or "", by=attorney)
         _log_access(cl, "edit_record", "Case info updated by assistant: " + ", ".join(changes))
 
     storage.update_client_atomic(c["username"], mutate)
     storage._log_activity(c["username"], "info_updated",
                           "Case info updated: " + ", ".join(CASE_FIELDS[k] for k in changes) + ".")
-    note = (" Google Calendar was not updated; change the court date on the client page to sync it."
-            if "next_court_date" in changes else "")
+    note = ""
+    if {"next_court_date", "next_court_time"} & set(changes):
+        note = {"ok": " Google Calendar was updated too.",
+                "error": " Google Calendar couldn't be updated; add or move the court date there by hand.",
+                "not_connected": " Google Calendar isn't connected, so it was not updated.",
+                "": " Any earlier court date is still on Google Calendar; remove it there."
+                }[court_settings.sync_calendar(c["username"])]
     return f"Updated {_name(c)}: " + ", ".join(CASE_FIELDS[k] for k in changes) + "." + note
 
 
@@ -1470,7 +1489,9 @@ ACTION_TOOLS = {
                             "Send a message to a client through their client portal.",
                             _schema({"client": _CLIENT, "text": {"type": "string"}}, ["client", "text"])),
     "update_case_info": (_prep_case_update, _run_case_update, "Update case info",
-                         "Change case fields on a client's file: " + ", ".join(CASE_FIELDS) + ".",
+                         "Change case fields on a client's file: " + ", ".join(CASE_FIELDS) + ". Dates are "
+                         "YYYY-MM-DD; next_court_time is like 9:00 AM and belongs to the next court date, so "
+                         "give it again if the date moves.",
                          _schema({"client": _CLIENT,
                                   "changes": {"type": "object", "description": "field -> new value",
                                               "additionalProperties": {"type": "string"}}},

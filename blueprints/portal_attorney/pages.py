@@ -2,6 +2,7 @@
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
+from services import court_settings
 from services.court_settings import SETTING_TYPES as COURT_SETTING_TYPES
 from .clients import _admin_items
 from .scheduling import _case_date_entries
@@ -84,7 +85,7 @@ def portal_attorney_dashboard():
                     calendar_events.append({
                         "date": court_raw,
                         "date_display": cd.strftime("%b %d, %Y"),
-                        "time": "",
+                        "time": court_settings.court_time(c),
                         "client_name": cname,
                         "username": uname,
                         "type": "Court Date",
@@ -182,6 +183,7 @@ def portal_attorney_dashboard():
                     "username":    c.get("username", ""),
                     "charges":     c.get("charges") or c.get("case_type") or "—",
                     "court_date":  cd.strftime("%b %d, %Y"),
+                    "court_time":  court_settings.court_time(c),
                     "days_until":  days,
                 })
         for c in my_clients:

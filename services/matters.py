@@ -18,7 +18,7 @@ from datetime import datetime
 from services import db, storage
 
 FIELDS = ("title", "case_type", "case_no", "county", "court", "legal_issue",
-          "next_court_date", "opposing_parties", "charges", "charge_level")
+          "next_court_date", "next_court_setting", "opposing_parties", "charges", "charge_level")
 
 
 def _now() -> str:

@@ -209,3 +209,108 @@ def test_court_event_moves_or_recreates(monkeypatch):
     assert gcal.gcal_court_event("ev9", "S", "D", "2026-12-03", "09:00") == ("ok", "ev9")
     assert gcal.gcal_court_event("gone", "S", "D", "2026-12-03", None) == ("ok", "new1")
     assert gcal.gcal_court_event(None, "S", "D", "2026-12-03", None) == ("ok", "new1")
+
+
+# ── A court time typed by hand ───────────────────────────────────────────────
+
+@pytest.fixture
+def gcal_log(monkeypatch):
+    log = []
+
+    def event(event_id, summary, desc, date, time=None):
+        log.append((event_id, summary, date, time))
+        return "ok", event_id or "ev1"
+    monkeypatch.setattr(gcal, "gcal_court_event", event)
+    return log
+
+
+def _update(session, **fields):
+    return session.post("/portal/attorney/update-client", json={"username": "cw", **fields})
+
+
+@pytest.mark.parametrize("typed, stored", [
+    ("9am", "09:00"), ("9:00 AM", "09:00"), ("1:30 p.m.", "13:30"), ("13:30", "13:30"), ("12 pm", "12:00"),
+    ("noonish", None), ("25:00", None), ("", None)])
+def test_times_as_people_write_them(typed, stored):
+    assert cs.parse_time(typed) == stored
+
+
+def test_time_labels():
+    assert [cs.time_label(t) for t in ("09:00", "13:30", "00:15", "", None)] == ["9:00 AM", "1:30 PM", "12:15 AM", "", ""]
+
+
+def test_a_typed_time_is_saved_and_reaches_the_calendar(attorney_session, notice, gcal_log):
+    d = _update(attorney_session, next_court_date="2026-12-28", next_court_time="09:00",
+                next_court_type="Motion Hearing").get_json()
+    c = storage.load_client("cw")
+    assert (c["next_court_setting"]["time"], c["next_court_setting"]["date"]) == ("09:00", "2026-12-28")
+    assert d["next_court_setting"] == c["next_court_setting"] and c["court_date_gcal_event_id"] == "ev1"
+    _update(attorney_session, next_court_date="2026-12-28", next_court_time="13:30")          # only the time moves
+    assert gcal_log == [(None, "Court: Motion Hearing — Marcus D. Whitaker", "2026-12-28", "09:00"),
+                        ("ev1", "Court: Motion Hearing — Marcus D. Whitaker", "2026-12-28", "13:30")]
+
+
+def test_saves_that_say_nothing_about_the_time_keep_it(attorney_session, notice, gcal_log):
+    _update(attorney_session, next_court_date="2026-12-28", next_court_time="09:00")
+    before = storage.load_client("cw")["next_court_setting"]
+    _update(attorney_session, next_court_date="2026-12-28", phone="615-555-0100")
+    _update(attorney_session, next_court_date="2026-12-28", next_court_time="09:00")
+    assert storage.load_client("cw")["next_court_setting"] == before and len(gcal_log) == 1
+
+
+def test_a_new_date_drops_the_old_time_and_a_blank_clears_it(attorney_session, notice, gcal_log):
+    _update(attorney_session, next_court_date="2026-12-28", next_court_time="09:00")
+    _update(attorney_session, next_court_date="2027-01-05")
+    assert "next_court_setting" not in storage.load_client("cw") and gcal_log[-1][2:] == ("2027-01-05", None)
+    _update(attorney_session, next_court_time="10:00")
+    _update(attorney_session, next_court_time="")
+    assert "next_court_setting" not in storage.load_client("cw")
+
+
+def test_changing_the_time_keeps_what_the_notice_said(attorney_session, notice, cal, gcal_log):
+    attorney_session.post("/portal/attorney/court-setting/confirm", json={
+        "username": "cw", "category": "Court Orders", "filename": "cjis.png", "date": "2026-12-03",
+        "time": "09:00", "setting_type": "Arraignment", "courtroom": "1A"})
+    _update(attorney_session, next_court_date="2026-12-03", next_court_time="10:00")
+    s = storage.load_client("cw")["next_court_setting"]
+    assert (s["time"], s["setting_type"], s["courtroom"], s["source"]) == ("10:00", "Arraignment", "1A", "cjis.png")
+
+
+def test_a_bad_time_or_a_time_without_a_date_is_refused(attorney_session, notice, gcal_log):
+    assert _update(attorney_session, next_court_date="2026-12-28", next_court_time="soon").status_code == 400
+    assert _update(attorney_session, next_court_time="09:00").status_code == 400
+    assert not storage.load_client("cw").get("next_court_date") and gcal_log == []
+
+
+def test_a_calendar_problem_is_reported(attorney_session, notice, monkeypatch):
+    monkeypatch.setattr(gcal, "gcal_court_event", lambda *a: ("error", None))
+    d = _update(attorney_session, next_court_date="2026-12-28", next_court_time="09:00").get_json()
+    assert d["success"] and "couldn't be updated" in d["warnings"][0]
+
+
+def test_the_assistant_sets_reads_and_syncs_the_time(notice, gcal_log):
+    from services import assistant_tools as tools
+    inp = {"client": "cw", "changes": {"next_court_date": "2026-12-28", "next_court_time": "9am"}}
+    assert "court time: (blank) → 9:00 AM" in tools.prepare_action("Endocide", "update_case_info", inp)["summary"]
+    assert "Google Calendar was updated" in tools.run_action("Endocide", "update_case_info", inp)
+    event = json.loads(tools.get_schedule("Endocide", "2026-12-28", "2026-12-28"))["events"][0]
+    assert event["time"] == "9:00 AM" and gcal_log[0][2:] == ("2026-12-28", "09:00")
+    assert "next_court_time" not in storage.load_client("cw")
+    moved = tools.prepare_action("Endocide", "update_case_info", {"client": "cw", "changes": {"next_court_date": "2027-01-05"}})
+    assert "for the old date" in moved["summary"]
+    with pytest.raises(tools.ToolError):
+        tools.prepare_action("Endocide", "update_case_info", {"client": "cw", "changes": {"next_court_time": "soon"}})
+
+
+def test_the_client_sees_the_time(client_session, make_client):
+    with client_session.session_transaction() as s:
+        username = s["username"]
+    make_client(username, next_court_date="2026-12-28",
+                next_court_setting={"date": "2026-12-28", "time": "13:30"})
+    assert client_session.get("/portal/client/summary").get_json()["next_court_time"] == "1:30 PM"
+    assert "2026-12-28 at 1:30 PM" in client_session.get("/client-portal").get_data(as_text=True)
+
+
+def test_each_matter_keeps_its_own_time():
+    from services import matters
+    assert "next_court_setting" in matters.FIELDS

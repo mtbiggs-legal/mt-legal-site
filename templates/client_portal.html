@@ -62,7 +62,7 @@
         <div class="portal-stat">
           <div class="portal-stat-label">Next Court Date</div>
           <div class="portal-stat-value" id="cp-court" style="font-size:1rem;color:{% if client.next_court_date %}var(--red){% else %}var(--navy){% endif %}">
-            {{ client.next_court_date or 'TBD' }}
+            {{ client.next_court_date or 'TBD' }}{% if court_time %} at {{ court_time }}{% endif %}
           </div>
         </div>
       </div>
@@ -1012,7 +1012,8 @@ function cpLiveRefresh() {
         ? "$" + Number(s.flat_fee.remaining).toFixed(2) : (s.billed_hours || 0);
       document.getElementById("cp-lastcomm").textContent  = s.last_communication || "—";
       var court = document.getElementById("cp-court");
-      court.textContent = s.next_court_date || "TBD";
+      court.textContent = s.next_court_date
+        ? s.next_court_date + (s.next_court_time ? " at " + s.next_court_time : "") : "TBD";
       court.style.color = s.next_court_date ? "var(--red)" : "var(--navy)";
       document.getElementById("cp-legal-issue").textContent = s.legal_issue ||
         "Your attorney has not yet entered a case summary. Please check back after your initial consultation.";

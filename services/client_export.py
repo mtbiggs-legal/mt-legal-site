@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 import shared
-from services import client_files, db, export_crypto, storage
+from services import client_files, court_settings, db, export_crypto, storage
 
 MAX_SKEW = 300             # seconds a request's timestamp may differ from ours
 NONCE_TTL = 600            # seconds a nonce is remembered (covers the skew both ways)
@@ -205,7 +205,7 @@ def case_info_txt(client: dict) -> str:
     setting = client.get("next_court_setting") or {}
     out += line("Next court date", client.get("next_court_date"))
     if isinstance(setting, dict) and setting:
-        out += line("  Time", setting.get("time"))
+        out += line("  Time", court_settings.time_label(setting.get("time")))
         out += line("  Setting", setting.get("setting_type"))
         out += line("  Courtroom", setting.get("courtroom"))
         out += line("  Confirmed", " ".join(filter(None, [_text(setting.get("confirmed_at")),

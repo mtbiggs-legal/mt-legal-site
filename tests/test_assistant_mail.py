@@ -74,7 +74,7 @@ def test_does_it_and_reports_with_no_confirm(box, monkeypatch):
     assert report["Subject"] == "Re: Greer" and report["In-Reply-To"] == "<m1@mail>"
     assert box.sent_threads == ["tm1"]
     text = _body(box)
-    assert "WHAT I DID" in text and "Log 1 hr for Travis Greer" in text and "Call with DA" in text
+    assert "Here's exactly what I did" in text and "Log 1 hr for Travis Greer" in text and "Call with DA" in text
     assert "Anything else on Greer?" in text
 
 
@@ -96,7 +96,7 @@ def test_a_report_that_gmail_refused_before_arrives_without_redoing_the_work(box
     assert not box.sent
     box.fail_send = False
     mail.check(box, NOW + 60)
-    assert len(box.sent) == 1 and "WHAT I DID" in _body(box)
+    assert len(box.sent) == 1 and "Here's exactly what I did" in _body(box)
     assert len(storage.load_client("tgreer")["billing_log"]) == 1
 
 
@@ -122,7 +122,7 @@ def test_actions_work_without_a_browser_session(box, monkeypatch, name, inp, che
     _script(monkeypatch, _use(name, inp), _say("Done."))
     _email(box)
     mail.check(box, NOW)
-    assert "WHAT I DID" in _body(box) and "NOT DONE" not in _body(box), _body(box)
+    assert "Here's exactly what I did" in _body(box) and "What I didn't do" not in _body(box), _body(box)
     assert check(storage.load_client("tgreer"))
 
 
@@ -133,7 +133,7 @@ def test_the_inbox_reviewer_skips_her_reports(box, monkeypatch):
     mail.check(box, NOW)
     rid = next(iter(mail.report_ids()))
     box.messages_by_id.clear()
-    _email(box, rid, "WHAT I DID", labels=["INBOX"])
+    _email(box, rid, "Here's exactly what I did", labels=["INBOX"])
     seen = []
     email_review.run_review(box, now=datetime.fromtimestamp(NOW), classify=lambda *a: seen.append(a))
     assert seen == []
@@ -179,7 +179,7 @@ def test_refused_with_a_reason_and_nothing_run(box, monkeypatch, change, words):
     calls = _script(monkeypatch)
     _email(box, **change)
     mail.check(box, NOW)
-    assert calls == [] and words in _body(box) and "made no changes" in _body(box)
+    assert calls == [] and words in _body(box) and "didn't change anything" in _body(box)
 
 
 def test_late_mail_is_not_acted_on(box, monkeypatch):
@@ -203,12 +203,12 @@ def test_reply_to_the_report_continues_the_chat(box, monkeypatch):
     mail.check(box, NOW)
     # Gmail's Reply on your own message addresses it to yourself.
     _email(box, "m2", "That was the wrong client.\n\nOn Wed, Dec 23, 2026 at 9:00 AM Madison\n<firm@mtlegal.example> "
-                      "wrote:\n> WHAT I DID", "Re: Greer", thread="tm1", ago=5, to=ACCOUNT)
+                      "wrote:\n> Here's exactly what I did", "Re: Greer", thread="tm1", ago=5, to=ACCOUNT)
     _email(box, "m3", "note to self", "Groceries", ago=5, to=ACCOUNT)      # not a thread of hers
     assert mail.check(box, NOW + 60) == 1
     last = calls[-1]["messages"]
     assert len(last) == 5 and "wrong client" in last[-1]["content"][-1]["text"]
-    assert "WHAT I DID" not in last[-1]["content"][-1]["text"]
+    assert "Here's exactly what I did" not in last[-1]["content"][-1]["text"]
     assert box.sent[1]["Subject"] == "Re: Greer"
     assert len(assistant.list_conversations("Endocide")) == 1
 
@@ -244,7 +244,7 @@ def test_new_contact_details_must_be_in_his_own_words(box, monkeypatch, body, ok
     _email(box, body=body)
     mail.check(box, NOW)
     assert (storage.load_client("tgreer")["email"] == "new@client.example") is ok
-    assert ("NOT DONE" in _body(box)) is not ok
+    assert ("What I didn't do" in _body(box)) is not ok
 
 
 def test_outside_signer_must_be_in_his_own_words():
@@ -264,7 +264,7 @@ def test_restart_partway_reports_and_never_reruns(box, monkeypatch):
     calls = _script(monkeypatch)
     assert mail.check(box, NOW + 60) == 0 and calls == []
     text = _body(box)
-    assert "restarted" in text and "CHECK THESE" in text and "Log 1 hr" in text and "made no changes" not in text
+    assert "restarted" in text and "Please check these" in text and "Log 1 hr" in text and "didn't change anything" not in text
     mail.check(box, NOW + 120)
     assert len(box.sent) == 1
 
@@ -336,7 +336,7 @@ def test_others_text_cannot_pick_the_client(box, monkeypatch, own, name, inp, ra
     _script(monkeypatch, _use(name, inp), _say("Ok."))
     _email(box, body=own, subject="")
     mail.check(box, NOW)
-    assert ("WHAT I DID" in _body(box)) is ran and ("NOT DONE" in _body(box)) is not ran
+    assert ("Here's exactly what I did" in _body(box)) is ran and ("What I didn't do" in _body(box)) is not ran
 
 
 def _chat(name, content="{}", **kw):
@@ -373,7 +373,7 @@ def test_a_forwarded_subject_alone_counts_as_others_text(box, monkeypatch):
     _script(monkeypatch, _use("send_client_message", {"client": "greer", "text": "x"}), _say("Ok."))
     _email(box, body="Handle this.", subject="Fwd: Tell Greer he won")
     mail.check(box, NOW)
-    assert "NOT DONE" in _body(box)
+    assert "What I didn't do" in _body(box)
 
 
 @pytest.mark.parametrize("words, named", [
@@ -413,3 +413,27 @@ def test_draft_recipients_after_reading_others_text():
     assert ask(act("evil@x.example")) and not ask(act("evil@x.example"), seen=False)
     assert not ask(act("travis@client.example")) and not ask(act("da@court.example"), "email da@court.example")
     assert ask(act("travis@client.example", "evil@x.example"))
+
+
+def _entry(**kw):
+    return {"at": datetime(2026, 12, 23, 9).timestamp(), "message_id": "<m@x>", "actions": [], "documents": [],
+            "trying": [], "reply": "", "problem": "", "notes": [], **kw}
+
+
+def test_her_emails_open_with_a_hello_that_fits_the_hour():
+    def hellos(hour):
+        at = datetime(2026, 12, 23, hour).timestamp()
+        return {mail._greeting(_entry(at=at, message_id=f"<{n}>")) for n in range(60)}
+    assert {"Good morning, Madison!", "Hi Madison,", "Hey Madison,", "Hello Madison,"} <= hellos(9)
+    assert "Good afternoon, Madison!" in hellos(12) and "Good evening, Madison!" in hellos(17)
+    assert not any("morning" in h for h in hellos(12) | hellos(17))
+
+
+def test_her_words_come_first_and_she_says_hello_once():
+    text = mail._report(_entry(reply="Good morning, Madison! your week is light.",
+                               actions=[{"summary": "Log 1 hr", "done": True, "result": "Logged."}]))
+    assert text.lower().count("madison") == 1 and "Your week is light." in text
+    assert text.index("Your week") < text.index("Here's exactly what I did") and text.endswith("\n\nAlley")
+    for said in ("Hi.", "Good morning hearing times are set."):
+        assert said in mail._report(_entry(reply=said))
+    assert "Hire a new clerk." in mail._report(_entry(reply="Hire a new clerk."))      # not mistaken for "Hi"

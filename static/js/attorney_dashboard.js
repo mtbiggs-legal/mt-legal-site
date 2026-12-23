@@ -527,7 +527,7 @@ function renderDashDeadlines(alerts) {
     var uAttr = escHtml(a.username || "").replace(/'/g, "&#39;");
     return '<tr class="dash-row-link ' + rowCls + '" data-on-click=\'[["selectClientAndTab",["' + uAttr + '","overview"]]]\'>'
       + '<td>' + escHtml(a.client_name) + '</td><td>' + escHtml(a.charges) + '</td>'
-      + '<td>' + escHtml(a.court_date) + '</td>'
+      + '<td>' + escHtml(a.court_date + (a.court_time ? " · " + a.court_time : "")) + '</td>'
       + '<td><span class="dash-days-badge ' + badgeCls + '">' + a.days_until + 'd</span></td>'
       + '</tr>';
   }).join("");
@@ -606,7 +606,7 @@ function selectClientAndTab(username, tabName) {
 
 function openAddEventModal() {
   document.getElementById("dae-date").value = new Date().toISOString().split("T")[0];
-  document.getElementById("dae-time").value = "09:00";
+  document.getElementById("dae-time").value = "";
   document.getElementById("dae-note").value = "";
   document.getElementById("dae-result").innerHTML = "";
   document.getElementById("dash-add-event-modal").style.display = "flex";
@@ -626,6 +626,10 @@ function saveDashEvent() {
     res.innerHTML = '<p style="color:var(--red);font-family:Arial,sans-serif;font-size:.88rem">Client and date are required.</p>';
     return;
   }
+  if (type === "Meeting" && !time) {
+    res.innerHTML = '<p style="color:var(--red);font-family:Arial,sans-serif;font-size:.88rem">Enter the meeting time.</p>';
+    return;
+  }
   res.innerHTML = '<p style="color:var(--gray-3);font-family:Arial,sans-serif;font-size:.88rem">Saving…</p>';
   fetch("/portal/attorney/client/" + encodeURIComponent(username))
     .then(r => r.json())
@@ -638,9 +642,11 @@ function saveDashEvent() {
       };
       if (type === "Court Date") {
         payload.next_court_date = date;
+        payload.next_court_time = time;
+        payload.next_court_type = note;
         payload.next_meeting    = client.next_meeting || "";
       } else {
-        const dt      = new Date(date + "T" + (time||"09:00"));
+        const dt      = new Date(date + "T" + time);
         const dateStr = dt.toLocaleDateString("en-US", {year:"numeric",month:"long",day:"numeric"});
         const timeStr = dt.toLocaleTimeString("en-US", {hour:"numeric",minute:"2-digit"});
         payload.next_meeting    = dateStr + " at " + timeStr + (note ? " — " + note : "");

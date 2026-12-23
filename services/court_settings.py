@@ -12,6 +12,7 @@ and the model reports a setting only when the document matches them.
 
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -125,6 +126,75 @@ def clean_time(value):
         return datetime.strptime(s, "%H:%M").strftime("%H:%M") if s else None
     except ValueError:
         return None
+
+
+def parse_time(value):
+    """A time as a person writes it ("9am", "1:30 p.m.", "13:30") -> "HH:MM"; anything else -> None.
+    A bare "9" or "2:00" with no am/pm is read as the 24-hour clock only from "H:MM"."""
+    s = re.sub(r"[.\s]", "", str(value or "")).upper()
+    for fmt in ("%I:%M%p", "%I%p", "%H:%M"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%H:%M")
+        except ValueError:
+            pass
+    return None
+
+
+def time_label(value) -> str:
+    """"13:30" -> "1:30 PM"; anything that isn't HH:MM comes back as it is."""
+    t = clean_time(value)
+    return datetime.strptime(t, "%H:%M").strftime("%I:%M %p").lstrip("0") if t else str(value or "")
+
+
+def setting_for(client: dict) -> dict:
+    """The details saved for the client's next court date, or {} (never an earlier date's)."""
+    s = client.get("next_court_setting")
+    day = client.get("next_court_date")
+    return s if isinstance(s, dict) and day and s.get("date") == day else {}
+
+
+def court_time(client: dict) -> str:
+    return time_label(setting_for(client).get("time"))
+
+
+def set_details(client: dict, time=None, setting_type=None, by: str = "") -> None:
+    """Call after changing next_court_date. Drops an earlier date's details, then saves
+    the time ("HH:MM", "" to clear) and what it is for; None leaves that one alone."""
+    setting = dict(setting_for(client))
+    if time is not None or setting_type is not None:
+        setting = {"setting_type": "", "courtroom": "", "source": "", "time": "", **setting}
+        if time is not None:
+            setting["time"] = time
+        if setting_type is not None:
+            setting["setting_type"] = _text(setting_type)[:80]
+        setting.update(date=client.get("next_court_date") or "", confirmed_by=by,
+                       confirmed_at=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"))
+    if client.get("next_court_date") and any(setting.get(k) for k in ("time", "setting_type", "courtroom", "source")):
+        client["next_court_setting"] = setting
+    else:
+        client.pop("next_court_setting", None)
+
+
+def sync_calendar(username: str) -> str:
+    """Put the client's next court date on Google Calendar, or move it there.
+    Returns "ok", "not_connected", "error", or "" when there is no date."""
+    from services import gcal, storage
+    client = storage.load_client(username) or {}
+    day, setting = client.get("next_court_date") or "", setting_for(client)
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return ""
+    name, what, room = client.get("client_name") or username, setting.get("setting_type"), setting.get("courtroom")
+    summary = (f"Court: {what} — {name}" if what else f"Court Date: {name}") + (f" ({room})" if room else "")
+    where = ", ".join(x for x in (client.get("court"), room) if x)
+    description = (f"{what or 'Court date'} for {name}" + (f", case {client['case_no']}" if client.get("case_no") else "")
+                   + (f". {where}" if where else "") + ". MT Legal")
+    old_id = client.get("court_date_gcal_event_id")
+    outcome, event_id = gcal.gcal_court_event(old_id, summary, description, day, setting.get("time") or None)
+    if event_id and event_id != old_id:
+        storage.update_client_field_atomic(username, "court_date_gcal_event_id", event_id)
+    return outcome
 
 
 def _setting_type(value) -> str:

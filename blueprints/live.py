@@ -9,7 +9,7 @@ doesn't keep the session alive.
 
 from flask import Blueprint, jsonify, request, session
 
-from services import billing, live, storage
+from services import billing, court_settings, live, storage
 from shared import require_attorney, require_client
 
 live_bp = Blueprint("live", __name__)
@@ -47,6 +47,7 @@ def client_summary():
         "flat_fee":           view["flat_fee"],
         "last_communication": client.get("last_communication", ""),
         "next_court_date":    client.get("next_court_date", ""),
+        "next_court_time":    court_settings.court_time(client),
         "legal_issue":        client.get("legal_issue", ""),
         "next_meeting":       client.get("next_meeting", ""),
         "has_new_statement":  view["has_new_statement"],

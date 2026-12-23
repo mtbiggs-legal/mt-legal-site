@@ -211,7 +211,7 @@ label {
   text-transform: uppercase;
   letter-spacing: .12em;
 }
-input[type="text"], input[type="email"], input[type="tel"], input[type="date"],
+input[type="text"], input[type="email"], input[type="tel"], input[type="date"], input[type="time"],
 input[type="password"], input[type="number"], select, textarea {
   border: 1px solid var(--rule);
   border-radius: var(--radius);

@@ -11,7 +11,7 @@ from werkzeug.utils import secure_filename
 # Payment settings and the hourly rate are read through `shared.` at call time
 # rather than imported by value, so a changed setting takes effect without a
 # reimport (and so tests can patch one place).
-from services import billing, client_files
+from services import billing, client_files, court_settings
 import shared
 from services import storage
 from shared import portal_public, csrf_exempt
@@ -49,7 +49,7 @@ def client_portal():
         "client_portal.html", client=client,
         billed_hours=billing.billed_hours(ledger),
         has_new_statement=view["has_new_statement"],
-        flat_fee=view["flat_fee"],
+        flat_fee=view["flat_fee"], court_time=court_settings.court_time(client),
     )
 
 

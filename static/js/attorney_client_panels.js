@@ -32,10 +32,9 @@ function renderOverviewStats(c) {
   document.getElementById("ov-name").textContent      = c.client_name || c.username;
   document.getElementById("ov-case-type").textContent = c.case_type   || "";
   document.getElementById("ov-hours").textContent     = c.hours_billed || 0;
-  const cs = c.next_court_setting || {};
+  const cs = courtSetting(c);
   document.getElementById("ov-court").textContent     = !c.next_court_date ? "TBD"
-    : c.next_court_date + (cs.date === c.next_court_date
-        ? [cs.time, cs.setting_type, cs.courtroom].filter(Boolean).map(x => " · " + x).join("") : "");
+    : [c.next_court_date, courtTimeLabel(cs.time), cs.setting_type, cs.courtroom].filter(Boolean).join(" · ");
   document.getElementById("ov-lastcomm").textContent  = c.last_communication || "—";
   document.getElementById("ov-meeting").textContent   = c.next_meeting       || "None scheduled";
   document.getElementById("ov-legal-issue").textContent = c.legal_issue_summary || c.legal_issue || "No summary entered yet.";
@@ -71,9 +70,7 @@ function renderClientHeader(c) {
   var metaEl = document.getElementById("cph-meta");
   metaEl.textContent = meta || "No case details yet";
   if (c.archived) metaEl.appendChild(_el("span", {className: "cph-tag"}, "Archived"));
-  var cs = c.next_court_setting || {};
-  var court = c.next_court_date
-    ? c.next_court_date + (cs.date === c.next_court_date && cs.time ? " · " + cs.time : "") : "Not set";
+  var court = [c.next_court_date, courtTimeLabel(courtSetting(c).time)].filter(Boolean).join(" · ") || "Not set";
   var facts = [["Next court date", court], ["Case no.", c.case_no || "—"]];
   _show(document.getElementById("cph-facts"), facts.map(function (f) {
     return _el("div", {className: "cph-fact"},
@@ -91,49 +88,58 @@ function goToTab(name) {
   showAttyTab(name, targetBtn);
 }
 
-// ── Court date picker ─────────────────────────────────────────────────────────
-function openCourtDatePicker() {
-  if (!_currentClient) return;
-  var inp = document.getElementById("ov-court-date-picker");
-  inp.value = _currentClient.next_court_date || "";
-  try { inp.showPicker(); } catch(e) { inp.click(); }
+// ── Court date and time ───────────────────────────────────────────────────────
+// The details saved for the next court date (never an earlier date's).
+function courtSetting(c) {
+  var s = c.next_court_setting;
+  return (s && c.next_court_date && s.date === c.next_court_date) ? s : {};
 }
 
-function saveCourtDateFromPicker(val) {
-  if (!_currentClient || !val) return;
-  var username = _currentClient.username;
-  fetch("/portal/attorney/update-client", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({
-      username:        username,
-      next_court_date: val,
-      client_name:     _currentClient.client_name     || "",
-      case_type:       _currentClient.case_type       || "",
-      phone:           _currentClient.phone           || "",
-      email:           _currentClient.email           || "",
-      next_meeting:    _currentClient.next_meeting    || "",
-      legal_issue:     _currentClient.legal_issue     || "",
-      google_drive_url:_currentClient.google_drive_url|| "",
-    }),
-  })
-  .then(r => r.json())
-  .then(d => {
-    if (d.success) {
-      _currentClient.next_court_date = val;
-      document.getElementById("ov-court").textContent = val;
-      // also sync the client-info form date field
-      var ci = document.getElementById("ci-court-date");
-      if (ci) ci.value = val;
-      var hint = document.querySelector("#ov-court-card .ov-stat-hint");
-      if (hint) {
-        hint.textContent = "✓ Saved";
-        hint.style.color = "var(--green)";
-        setTimeout(() => { hint.textContent = "📅 click to change"; hint.style.color = ""; }, 2500);
+// "13:30" -> "1:30 PM"
+function courtTimeLabel(t) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(t || "");
+  return m ? (m[1] % 12 || 12) + ":" + m[2] + (m[1] < 12 ? " AM" : " PM") : (t || "");
+}
+
+function openCourtDateModal() {
+  if (!_currentClient) return;
+  var s = courtSetting(_currentClient);
+  document.getElementById("ctd-date").value = _currentClient.next_court_date || "";
+  document.getElementById("ctd-time").value = s.time || "";
+  document.getElementById("ctd-type").value = s.setting_type || "";
+  document.getElementById("ctd-result").textContent = "";
+  document.getElementById("court-date-modal").style.display = "flex";
+}
+
+function closeCourtDateModal(e) {
+  if (e && e.target !== document.getElementById("court-date-modal")) return;
+  document.getElementById("court-date-modal").style.display = "none";
+}
+
+function saveCourtDate() {
+  if (!_currentClient) return;
+  var client = _currentClient, res = document.getElementById("ctd-result");
+  var body = {username: client.username, next_court_date: document.getElementById("ctd-date").value,
+              next_court_time: document.getElementById("ctd-time").value,
+              next_court_type: document.getElementById("ctd-type").value.trim()};
+  if (!body.next_court_date) return _show(res, _note("Enter the court date.", true));
+  _show(res, _note("Saving…"));
+  _postJSON("/portal/attorney/update-client", body)
+    .then(d => {
+      if (!d.success) return _show(res, _note(d.error || "Save failed.", true));
+      client.next_court_date = body.next_court_date;
+      client.next_court_setting = d.next_court_setting;
+      if (_currentClient && _currentClient.username === client.username) {
+        _currentClient.next_court_date = body.next_court_date;
+        _currentClient.next_court_setting = d.next_court_setting;
+        renderOverviewStats(_currentClient);
+        document.getElementById("ci-court-date").value = body.next_court_date;
+        document.getElementById("ci-court-time").value = body.next_court_time;
       }
-    }
-  })
-  .catch(() => {});
+      if ((d.warnings || []).length) return _show(res, _note("Saved."), d.warnings.map(w => _note(w, true)));
+      closeCourtDateModal();
+    })
+    .catch(() => _show(res, _note("Request failed. Reload the page and try again.", true)));
 }
 
 // ── Meeting scheduler ────────────────────────────────────────────────────────
@@ -236,6 +242,7 @@ function populateClientInfo(c) {
   document.getElementById("ci-phone").value        = c.phone            || "";
   document.getElementById("ci-email").value        = c.email            || "";
   document.getElementById("ci-court-date").value   = c.next_court_date  || "";
+  document.getElementById("ci-court-time").value   = courtSetting(c).time || "";
   document.getElementById("ci-next-meeting").value = c.next_meeting     || "";
   document.getElementById("ci-legal-issue").value  = c.legal_issue      || "";
   document.getElementById("ci-drive-url").value    = c.google_drive_url || "";
@@ -666,6 +673,7 @@ function saveClientInfo() {
     phone:           document.getElementById("ci-phone").value,
     email:           document.getElementById("ci-email").value,
     next_court_date: document.getElementById("ci-court-date").value,
+    next_court_time: document.getElementById("ci-court-time").value,
     next_meeting:    document.getElementById("ci-next-meeting").value,
     legal_issue:     document.getElementById("ci-legal-issue").value,
     google_drive_url:document.getElementById("ci-drive-url").value,
@@ -675,13 +683,13 @@ function saveClientInfo() {
   }).then(r => r.json()).then(d => {
     const res = document.getElementById("ci-result");
     if (d.success) {
-      Object.assign(_currentClient, payload);
+      Object.assign(_currentClient, payload, {next_court_setting: d.next_court_setting});
       populateOverview(_currentClient);
       populateDocuments(_currentClient);
       // refresh sidebar label
       const btn = document.getElementById("cli-" + _currentClient.username);
       if (btn) btn.textContent = payload.client_name || _currentClient.username;
-      let saveMsg = "Saved.";
+      let saveMsg = ["Saved."].concat(d.warnings || []).join(" ");
       if (d.intake_pdf) saveMsg += ' Intake PDF \u201c' + d.intake_pdf + '\u201d saved to Documents.';
       res.innerHTML = '<p style="color:var(--green);font-family:Arial,sans-serif;font-size:.88rem">' + saveMsg + '</p>';
       setTimeout(() => { res.innerHTML = ""; }, 5000);

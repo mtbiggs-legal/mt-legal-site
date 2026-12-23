@@ -25,6 +25,8 @@ import logging
 import re
 import threading
 import time
+import zlib
+from datetime import datetime
 from email.utils import getaddresses
 
 import shared
@@ -318,29 +320,46 @@ def _process(service, state: dict, msg: dict, account: str, now: float) -> None:
 
 # ── The report ───────────────────────────────────────────────────────────────
 
+# A hello she wrote anyway (the portal adds one), when more follows it.
+_GREETED = re.compile(r"\A\s*(?:hi|hello|hey|good (?:morning|afternoon|evening))\b,?[ \t]*(?:there|"
+                      + re.escape(shared.MANAGING_PARTNER["name"].split()[0]) + r")?[ \t]*[,.!]\s*(?=\S)", re.I)
+
+
+def _greeting(entry: dict) -> str:
+    """A hello that suits the hour (the server runs on Central time) and varies from email to email."""
+    hour = datetime.fromtimestamp(entry["at"]).hour
+    day = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
+    name = shared.MANAGING_PARTNER["name"].split()[0]
+    hellos = (f"{day}, {name}!", f"Hi {name},", f"{day}, {name},", f"Hey {name},", f"Hello {name},")
+    return hellos[zlib.crc32(entry["message_id"].encode()) % len(hellos)]
+
+
 def _report(entry: dict) -> str:
+    """Her email: hello, her own words, then the exact record of what the code ran."""
     # A tool can finish by saying it changed nothing ("Not recorded: ...").
     done = [a for a in entry["actions"] if a["done"] and not a["result"].startswith("Not ")]
     not_done = [a for a in entry["actions"] if a not in done]
-    parts = []
+    parts = [_greeting(entry)]
     if entry["problem"]:
         parts.append(entry["problem"])
+    said = _GREETED.sub("", entry["reply"])
+    if said:
+        parts.append(said[0].upper() + said[1:])
     if done:
-        parts.append("WHAT I DID\n\n" + "\n\n".join(
+        parts.append("Here's exactly what I did:\n\n" + "\n\n".join(
             f"{i}. {a['summary']}\n   Result: {a['result']}" for i, a in enumerate(done, 1)))
     if entry["documents"]:
-        parts.append("SAVED TO THE CLIENT'S FILE\n\n" + "\n".join(f"- {d}" for d in entry["documents"]))
+        parts.append("Saved to the client's file:\n\n" + "\n".join(f"- {d}" for d in entry["documents"]))
     if not_done:
-        parts.append("NOT DONE\n\n" + "\n\n".join(f"- {a['summary']}\n   Why: {a['result']}" for a in not_done))
+        parts.append("What I didn't do:\n\n" + "\n\n".join(f"- {a['summary']}\n   Why: {a['result']}" for a in not_done))
     if entry["trying"]:
-        parts.append("CHECK THESE: I was interrupted, so they may or may not have been done\n\n"
+        parts.append("Please check these. I was interrupted, so they may or may not have been done:\n\n"
                      + "\n\n".join(f"- {s}" for s in entry["trying"]))
-    if not (entry["actions"] or entry["documents"] or entry["trying"] or UNSURE in entry["problem"]):
-        parts.append("I made no changes to any client's record.")
-    if entry["reply"]:
-        parts.append(entry["reply"])
     parts += entry["notes"]
-    parts.append("To correct something or keep going, reply to this email.")
+    if not (entry["actions"] or entry["documents"] or entry["trying"] or UNSURE in entry["problem"]):
+        parts.append("I didn't change anything in your client files.")
+    parts.append("If anything's off or you need more, just reply here.")
+    parts.append(shared.ASSISTANT_NAME.split()[0])
     return "\n\n".join(parts)
 
 

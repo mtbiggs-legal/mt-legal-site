@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 
 import shared
-from services import billing, caseload, doc_index, storage
+from services import billing, caseload, court_settings, doc_index, storage
 from services.scheduling_orders import CASE_DATE_LABELS
 
 NOTICE_DAYS = 30        # look this far ahead for court dates with no notice
@@ -98,7 +98,7 @@ def timeline(client: dict, start: date, end: date, limit: int = 150) -> dict:
     setting = client.get("next_court_setting") if isinstance(client.get("next_court_setting"), dict) else {}
     for case in caseload.cases_for(client, include_closed=True):
         same = setting.get("date") == case["next_court_date"]
-        what = [setting.get("setting_type") if same else "", setting.get("time") if same else "",
+        what = [setting.get("setting_type") if same else "", court_settings.time_label(setting.get("time")) if same else "",
                 case["court"], case["case_no"] and f"No. {case['case_no']}"]
         add(case["next_court_date"], "Court date", ", ".join(x for x in what if x))
     dates = client.get("case_dates") if isinstance(client.get("case_dates"), dict) else {}

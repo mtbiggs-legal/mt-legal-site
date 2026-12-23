@@ -2,6 +2,7 @@
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
+from services import court_settings
 
 
 @portal_attorney_bp.route("/portal/attorney/clients")
@@ -318,16 +319,27 @@ def portal_update_client():
     client   = load_client_for_attorney(username)
     if not client:
         return jsonify({"error": "Client not found."}), 404
-    _prev_court_date = client.get("next_court_date", "")
+    court_time = None                    # None: this save doesn't touch the time
+    if "next_court_time" in data:
+        raw_time = str(data["next_court_time"] or "").strip()
+        court_time = court_settings.parse_time(raw_time) or ""
+        if raw_time and not court_time:
+            return jsonify({"error": "Enter the court time like 9:00 AM."}), 400
+        if court_time and not str(data.get("next_court_date", client.get("next_court_date")) or "").strip():
+            return jsonify({"error": "Enter the court date along with the time."}), 400
+    _prev_court = (client.get("next_court_date", ""), dict(court_settings.setting_for(client)))
     _prev_name = client.get("client_name", "")
     for field in ("client_name", "case_type", "legal_issue", "next_court_date",
                   "phone", "email", "google_drive_url", "next_meeting",
                   "case_no", "charges", "charge_level", "county", "court"):
         if field in data:
             client[field] = data[field]
-    setting = client.get("next_court_setting")
-    if isinstance(setting, dict) and setting.get("date") != client.get("next_court_date"):
-        client.pop("next_court_setting", None)
+    before = court_settings.setting_for(client)
+    court_type = data.get("next_court_type")
+    if (court_time in (None, before.get("time") or "") and court_type in (None, before.get("setting_type") or "")
+            and before):
+        court_time = court_type = None   # nothing changed: keep who confirmed it, and when
+    court_settings.set_details(client, court_time, court_type, by=session["username"])
     prev_opp = set(client.get("opposing_parties") or [])
     prev_rel = {r.get("name") for r in client.get("related_parties") or []}
     if "opposing_parties" in data:
@@ -374,32 +386,13 @@ def portal_update_client():
     except Exception:
         log.warning("Ignored error in portal_attorney", exc_info=True)
 
-    new_date = data.get("next_court_date", "").strip()
-    if new_date and new_date != _prev_court_date and GOOGLE_LIBS and shared.TOKEN_FILE.exists():
-        existing_id = client.get("court_date_gcal_event_id")
-        if existing_id:
-            try:
-                service = get_calendar_service()
-                upd = {
-                    "summary":     f"Court Date: {client.get('client_name', username)}",
-                    "description": f"Court date for client {client.get('client_name', username)} — MT Legal",
-                    "start":       {"date": new_date},
-                    "end":         {"date": (datetime.strptime(new_date, "%Y-%m-%d").date()
-                                             + timedelta(days=1)).isoformat()},
-                }
-                service.events().update(
-                    calendarId="primary", eventId=existing_id, body=upd
-                ).execute()
-                save_client(client)
-            except Exception:
-                log.warning("Ignored error in portal_attorney", exc_info=True)
-        else:
-            gcal_id = _push_court_date_to_gcal(client.get("client_name", username), new_date)
-            if gcal_id:
-                client["court_date_gcal_event_id"] = gcal_id
-                save_client(client)
+    court_now = (client.get("next_court_date", ""), dict(court_settings.setting_for(client)))
+    warnings = []
+    if court_now != _prev_court and court_now[0] and court_settings.sync_calendar(username) == "error":
+        warnings.append("Google Calendar couldn't be updated. Add or move the court date there by hand.")
 
-    return jsonify({"success": True, "intake_pdf": intake_filename, "conflict_hits": conflict_hits})
+    return jsonify({"success": True, "intake_pdf": intake_filename, "conflict_hits": conflict_hits,
+                    "next_court_setting": court_now[1], "warnings": warnings})
 
 
 @portal_attorney_bp.route("/portal/attorney/generate-summary", methods=["POST"])

@@ -103,6 +103,7 @@ function _liveRefreshClient(username) {
        ["ci-legal-issue", "legal_issue"], ["ci-drive-url", "google_drive_url"]].forEach(function (p) {
         _liveField(p[0], old[p[1]], c[p[1]]);
       });
+      _liveField("ci-court-time", courtSetting(old).time, courtSetting(c).time);
 
       var oldLog = old.billing_log || [], newLog = c.billing_log || [];
       // Compare the entries, not just their count: approving an automatic
