@@ -301,7 +301,7 @@ def get_attention_items(attorney: str) -> str:
             conflicts.append(_name(c))
     drafts = [{"client": d["client_name"], "document": f"{d['category']}/{d['filename']}", "note": d["text"]}
               for d in felony.pending_reviews(_my_clients(attorney))]
-    leads = [l for l in _leads(attorney)]
+    leads, intakes = _leads(attorney), _intakes(attorney)
     from services import case_tasks, daily_picture
     court = daily_picture.court_checks(_my_clients(attorney))
     recent = today - timedelta(days=14)
@@ -313,9 +313,10 @@ def get_attention_items(attorney: str) -> str:
                   "need_follow_up": sorted(follow_up, key=lambda x: -x["days_since_contact"]),
                   "unanswered_client_messages": unanswered, "unresolved_conflicts": conflicts,
                   "open_leads": len(leads),
+                  "intakes_awaiting_review_count": len(intakes),
                   "intakes_awaiting_review": [
-                      {"name": (e.get("fields") or {}).get("full_name", ""), "received": e.get("submitted_at", ""),
-                       "dates_within_30_days": e.get("urgent_dates") or []} for e in _intakes(attorney)],
+                      {"name": _line((e.get("fields") or {}).get("full_name"), 80), "received": e.get("submitted_at", ""),
+                       "dates_within_30_days": e.get("urgent_dates") or []} for e in intakes[:20]],
                   "drafts_to_review": drafts,
                   "court_dates_without_notice_on_file": court["no_notice"],
                   "court_dates_passed_nothing_new_set": court["passed"],
@@ -377,6 +378,12 @@ def _leads(attorney: str, include_archived: bool = False) -> list:
     return out
 
 
+def _line(value, limit: int = 150) -> str:
+    """A public form field as one short line: no line breaks or control characters."""
+    text = "".join(ch if ch.isprintable() else " " for ch in str(value or ""))
+    return " ".join(text.split())[:limit]
+
+
 def _intakes(attorney: str) -> list:
     """Website intake forms the attorney hasn't approved or declined yet. They
     share the portal's Incoming Leads tab with the leads."""
@@ -387,17 +394,17 @@ def _intakes(attorney: str) -> list:
 def list_leads(attorney: str, limit: int = 20) -> str:
     limit = max(1, min(int(limit or 20), 50))
     leads, intakes = _leads(attorney), _intakes(attorney)
-    rows = [{"name": l.get("name", ""), "received": l.get("timestamp", ""), "case_type": l.get("case_type", ""),
-             "phone": l.get("phone", ""), "email": l.get("email", ""), "source": l.get("source", ""),
+    rows = [{"name": _line(l.get("name"), 80), "received": l.get("timestamp", ""),
+             **{k: _line(l.get(k)) for k in ("case_type", "phone", "email", "source")},
              "kind": "follow-up request" if l.get("type") == "follow_up" else "lead",
              "notes": (l.get("notes") or l.get("message") or "")[:500]} for l in leads[:limit]]
     waiting = []
     for e in intakes[:limit]:
         f = e.get("fields") or {}
-        waiting.append({"name": f.get("full_name", ""), "received": e.get("submitted_at", ""),
-                        **{k: f.get(k, "") for k in ("case_type", "phone", "email", "county", "court_name",
-                                                     "case_no", "court_date_1", "arrest_date",
-                                                     "opposing_party", "referral_source")},
+        waiting.append({"name": _line(f.get("full_name"), 80), "received": e.get("submitted_at", ""),
+                        "untrusted_form_fields": {k: _line(f.get(k)) for k in (
+                            "case_type", "phone", "email", "county", "court_name", "case_no", "court_date_1",
+                            "arrest_date", "opposing_party", "referral_source")},
                         "dates_within_30_days": e.get("urgent_dates") or [],
                         "untrusted_message": (f.get("matter_description") or "")[:1000]})
     return _dump({"total": len(leads) + len(intakes),

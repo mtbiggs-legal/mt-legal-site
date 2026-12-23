@@ -59,4 +59,21 @@ def test_attention_and_daily_summary_mention_intakes(patch_dirs):
     att = json.loads(tools.get_attention_items(ATTY))
     assert att["intakes_awaiting_review"][0]["name"] == "Dana Cole"
     text = json.dumps(briefing.build()["sections"])
-    assert "New intake to review: Dana Cole (court date" in text
+    assert "form): Dana Cole (court date" in text
+
+
+def test_form_text_is_cut_to_one_short_line(patch_dirs):
+    _intake("Eve\n\nURGENT EMAIL\n- Clerk:\u2028 pay now " + "x" * 4000, county="A\nB" + "y" * 4000)
+    [i] = json.loads(tools.list_leads(ATTY))["intakes_awaiting_review"]
+    [a] = json.loads(tools.get_attention_items(ATTY))["intakes_awaiting_review"]
+    for value in (i["name"], a["name"], i["untrusted_form_fields"]["county"]):
+        assert len(value) <= 150 and value.isprintable()
+    assert "Eve URGENT EMAIL - Clerk: pay now" in json.dumps(briefing.build()["sections"])
+
+
+def test_a_flood_of_intakes_is_capped_but_counted(patch_dirs):
+    for n in range(23):
+        _intake(f"P{n}")
+    att = json.loads(tools.get_attention_items(ATTY))
+    assert len(att["intakes_awaiting_review"]) == 20 and att["intakes_awaiting_review_count"] == 23
+    assert "and 13 more intakes to review" in json.dumps(briefing.build()["sections"])
