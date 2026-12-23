@@ -1016,7 +1016,7 @@ def _prep_draft_email(attorney, inp):
         raise ToolError(str(exc)) from None
     if not to:
         raise ToolError("Say who the email is to.")
-    if shared.ASSISTANT_EMAIL in [a.lower() for a in to + cc]:
+    if {shared.ASSISTANT_EMAIL, shared.ASSISTANT_FROM} & {a.lower() for a in to + cc}:
         # Mail the attorney sends there is carried out as instructions (assistant_mail).
         raise ToolError("You can't draft an email to your own address.")
     preview = body if len(body) <= 1500 else body[:1500] + " [...]"

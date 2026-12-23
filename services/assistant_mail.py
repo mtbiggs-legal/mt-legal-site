@@ -161,7 +161,7 @@ STANDING = frozenset({"save_preference", "forget_preference"})
 # any other tool returns may hold text other people wrote, so a new tool counts as that.
 OWN_TEXT_TOOLS = frozenset({
     "find_clients", "get_billing_status", "get_billing_report", "practice_trends", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
-    "save_draft_document", "build_pdf_packet"})
+    "save_draft_document"})
 
 
 def _read_others_text(conv: dict) -> bool:
@@ -176,6 +176,8 @@ def _read_others_text(conv: dict) -> bool:
                 name, text = uses.get(b.get("tool_use_id"), ""), str(b.get("content"))
                 if "untrusted_" in text:          # marked, whatever the tool
                     return True
+                if b.get("is_error") and not text.startswith("Error: not done. "):
+                    return True                   # may list document names a client chose
                 if name in ALLOWED or name in OWN_TEXT_TOOLS:
                     continue
                 # The schedule is the attorney's own, except events from Google (invitations).
@@ -359,10 +361,12 @@ def _finish(service, state: dict, msg_id: str) -> None:
     subject = " ".join(entry["subject"].split()) or "Your instructions"
     if not re.match(r"(?i)re\s*:", subject):
         subject = "Re: " + subject
-    entry["report_id"] = gmail.deliver_report(
+    entry["report_id"], placed_in = gmail.deliver_report(
         service, subject, entry["report"],
         '<div style="white-space:pre-wrap;font-family:sans-serif">' + html.escape(entry["report"]) + "</div>",
         thread_id=entry["thread"], in_reply_to=entry["message_id"])
+    if placed_in and entry["thread"] in state["threads"]:       # so a reply there continues the chat
+        state["threads"].setdefault(placed_in, state["threads"][entry["thread"]])
     entry.pop("report")
     entry["status"] = "reported"
     _save(state)

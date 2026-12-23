@@ -140,6 +140,9 @@ puts a report of exactly what was done in the Inbox, from "Alley Assistant". Rep
 - A new client email or phone number, or an outside signer's address, must be typed in your own words.
   After she reads documents, client messages or forwarded text, messages, payments, fees and record
   changes also need the client named in your own words.
+- Her reports show the sender `alley-assistant@midtennlegal.com`, which only labels them (nothing is sent from
+  it); replies go to `ASSISTANT_EMAIL`. Don't add it under Gmail's "Send mail as", or Gmail will call her "me".
+- `assistant@` is a Google Group, so Gmail may also show you your own message in the Inbox. Her report joins it.
 - Each email runs once. After a restart partway through, the report says what to check; nothing is retried.
 - `ASSISTANT_EMAIL_AUTO=0` turns it off. It never runs on a local copy of the app.
 

@@ -430,14 +430,15 @@ def send_to_self(service, subject: str, text_body: str, html_body: str) -> str:
 
 
 def deliver_report(service, subject: str, text_body: str, html_body: str, *,
-                   thread_id: str, in_reply_to: str) -> str:
+                   thread_id: str, in_reply_to: str) -> tuple:
     """Put the assistant's report in this mailbox's Inbox, in the same thread as the
-    instructions, from her name and address. Gmail's import call places a message in
-    this mailbox only and sends nothing, so it can't reach anyone else, and Gmail
-    doesn't show it as mail from "me"."""
+    instructions, from her name. Gmail's insert and import calls place a message in
+    this mailbox only and send nothing, so it can't reach anyone else.
+    Returns its (message id, thread id)."""
     msg = EmailMessage()
     msg["To"] = account_email(service)
-    msg["From"] = formataddr((shared.ASSISTANT_NAME, shared.ASSISTANT_EMAIL))
+    msg["From"] = formataddr((shared.ASSISTANT_NAME, shared.ASSISTANT_FROM))
+    msg["Reply-To"] = shared.ASSISTANT_EMAIL
     msg["Date"] = formatdate()
     msg["Message-ID"] = make_msgid(domain=shared.ASSISTANT_EMAIL.rsplit("@", 1)[-1])
     msg["Subject"] = subject
@@ -449,6 +450,16 @@ def deliver_report(service, subject: str, text_body: str, html_body: str, *,
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
-    body = {"raw": raw, "labelIds": ["INBOX", "UNREAD"], **({"threadId": thread_id} if thread_id else {})}
-    return service.users().messages().import_(
-        userId="me", body=body, internalDateSource="receivedTime", neverMarkSpam=True).execute().get("id", "")
+    body = {"raw": raw, "labelIds": ["INBOX", "UNREAD"]}
+    placed = service.users().messages()
+    try:
+        done = placed.insert(userId="me", internalDateSource="receivedTime",
+                             body={**body, "threadId": thread_id} if thread_id else body).execute()
+    except Exception as exc:
+        if str(getattr(getattr(exc, "resp", None), "status", "")) not in ("400", "404"):
+            raise
+        # Refused, so nothing was placed (the thread may have been deleted). Let Gmail
+        # choose the thread; import refuses any request that names one.
+        done = placed.import_(userId="me", body=body, internalDateSource="receivedTime",
+                              neverMarkSpam=True).execute()
+    return done.get("id", ""), done.get("threadId", "")

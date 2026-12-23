@@ -58,6 +58,14 @@ class _Call:
         return self._fn()
 
 
+class Refused(Exception):
+    """Like googleapiclient's HttpError: the status is on .resp."""
+
+    def __init__(self, text, status):
+        super().__init__(text)
+        self.resp = type("Resp", (), {"status": status})()
+
+
 class FakeGmail:
     """users() returns self, so service.users().messages()... works."""
 
@@ -69,6 +77,7 @@ class FakeGmail:
         self.sent = []             # parsed email.message.Message objects
         self.sent_threads = []     # the threadId each was sent with
         self.fail_send = False
+        self.refuse_thread = False
         self.calls = []            # (method, details)
         self.archived = set()      # msg ids no longer in the Inbox
         self.page_size = None      # set to force paging
@@ -136,13 +145,25 @@ class _Messages:
                 raise RuntimeError("send failed")
             self.f.sent.append(email.message_from_bytes(raw, policy=policy.default))
             self.f.sent_threads.append(body.get("threadId"))
-            return {"id": f"sent{len(self.f.sent)}"}
+            return {"id": f"sent{len(self.f.sent)}", "threadId": body.get("threadId") or f"new{len(self.f.sent)}"}
+        return _Call(run)
+
+    def insert(self, userId, body, internalDateSource):
+        def run():
+            if self.f.refuse_thread and body.get("threadId"):
+                raise Refused("thread not found", 404)
+            self.f.calls.append(("messages.insert", {"labelIds": body.get("labelIds")}))
+            return self._keep(body).execute()
         return _Call(run)
 
 
     def import_(self, userId, body, internalDateSource, neverMarkSpam):
-        self.f.calls.append(("messages.import", {"labelIds": body.get("labelIds")}))
-        return self._keep(body)
+        def run():
+            if "threadId" in body:                # what the real Gmail answers
+                raise Refused("threadId not allowed", 400)
+            self.f.calls.append(("messages.import", {"labelIds": body.get("labelIds")}))
+            return self._keep(body).execute()
+        return _Call(run)
 
 
 class _Labels:

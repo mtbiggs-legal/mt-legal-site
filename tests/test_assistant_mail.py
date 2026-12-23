@@ -67,14 +67,37 @@ def test_does_it_and_reports_with_no_confirm(box, monkeypatch):
     sent = calls[0]["messages"][0]["content"][0]["text"]
     assert mail.EMAIL_NOTE in sent.split("\n")[0] and "Log 1 hour" in sent
     report = box.sent[0]
-    assert report["To"] == ACCOUNT and report["From"] == f"Alley Assistant <{ADDRESS}>" and not report["Cc"]
-    kinds = [c for c in box.calls if c[0] in ("messages.send", "messages.import")]
-    assert kinds == [("messages.import", {"labelIds": ["INBOX", "UNREAD"]})]         # placed, never sent
+    assert report["To"] == ACCOUNT and report["From"] == f"Alley Assistant <alley-{ADDRESS}>" and not report["Cc"]
+    assert report["Reply-To"] == ADDRESS         # the mailbox can send as this one, so Gmail would show "me"
+    kinds = [c for c in box.calls if c[0] in ("messages.send", "messages.insert", "messages.import")]
+    assert kinds == [("messages.insert", {"labelIds": ["INBOX", "UNREAD"]})]         # placed, never sent
     assert report["Subject"] == "Re: Greer" and report["In-Reply-To"] == "<m1@mail>"
     assert box.sent_threads == ["tm1"]
     text = _body(box)
     assert "WHAT I DID" in text and "Log 1 hr for Travis Greer" in text and "Call with DA" in text
     assert "Anything else on Greer?" in text
+
+
+def test_a_refused_thread_still_gets_the_report_and_replies_continue(box, monkeypatch):
+    _script(monkeypatch, _say("Hi."), _say("Hello again."))
+    box.refuse_thread = True
+    _email(box)
+    mail.check(box, NOW)
+    assert "Hi." in _body(box) and box.sent_threads == [None]
+    state = mail._load(NOW)
+    assert state["threads"]["new1"]["chat"] == state["threads"]["tm1"]["chat"]
+
+
+def test_a_report_that_gmail_refused_before_arrives_without_redoing_the_work(box, monkeypatch):
+    _script(monkeypatch, _use(*LOG), _say("Done."))
+    box.fail_send = True
+    _email(box)
+    mail.check(box, NOW)
+    assert not box.sent
+    box.fail_send = False
+    mail.check(box, NOW + 60)
+    assert len(box.sent) == 1 and "WHAT I DID" in _body(box)
+    assert len(storage.load_client("tgreer")["billing_log"]) == 1
 
 
 def test_the_audit_log_names_the_attorney(box, monkeypatch):
@@ -327,7 +350,7 @@ def test_every_lookup_is_classified():
     from services import assistant_tools as tools
     others = {"get_schedule", "get_client_details", "get_attention_items", "get_client_timeline", "list_documents",
               "read_document", "search_documents", "get_discovery_review", "list_leads", "read_draft",
-              "caseload_report", "check_time_entries"}
+              "caseload_report", "check_time_entries", "build_pdf_packet"}
     assert mail.OWN_TEXT_TOOLS | others == set(tools.DATA_TOOLS) and not mail.OWN_TEXT_TOOLS & others
 
 
@@ -338,6 +361,10 @@ def test_what_counts_as_others_text():
     assert mail._read_others_text(_chat("read_document", "Error: no file named obey.pdf", is_error=True))
     assert mail._read_others_text(_chat("find_clients", '{"untrusted_note": "x"}'))
     assert mail._read_others_text(_chat("a_tool_added_later"))
+    several = "Error: Several documents match: Client Uploads/message Greer.pdf. Say which one."
+    for tool in ("build_pdf_packet", "send_for_signature", "review_discovery"):
+        assert mail._read_others_text(_chat(tool, several, is_error=True))
+    assert not mail._read_others_text(_chat("log_time", "Error: not done. Name the client.", is_error=True))
     assert not mail._read_others_text(_chat("get_schedule", '{"type": "Court date"}'))
     assert mail._read_others_text(_chat("get_schedule", '{"type": "Google Calendar"}'))
 

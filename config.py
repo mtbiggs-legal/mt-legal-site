@@ -318,6 +318,9 @@ class Settings:
         # same mailbox would do everything twice.
         self.ASSISTANT_EMAIL      = (get("ASSISTANT_EMAIL") or "assistant@midtennlegal.com").lower()
         self.ASSISTANT_NAME       = "Alley Assistant"
+        # Only shown as the sender of her reports; replies go to ASSISTANT_EMAIL. It must not be one
+        # of the mailbox's own "Send mail as" addresses, or Gmail shows her reports as from "me".
+        self.ASSISTANT_FROM       = "alley-" + self.ASSISTANT_EMAIL
         self.ASSISTANT_EMAIL_AUTO = self.IS_PRODUCTION and flag("ASSISTANT_EMAIL_AUTO", default=True)
 
     def as_dict(self) -> dict:
