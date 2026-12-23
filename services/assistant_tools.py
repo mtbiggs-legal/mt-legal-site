@@ -106,17 +106,19 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
         raise ToolError("Ask for at most one year at a time.")
     events = []
 
-    def add(d, kind, c, what, time=""):
+    def add(d, kind, c, what, time="", hearing=""):
         if d and start <= d <= end:
             events.append({"date": d.isoformat(), "weekday": d.strftime("%A"), "time": time,
                            "type": kind, "client": _name(c), "username": c.get("username", ""),
-                           "matter": what, "county": c.get("county", ""), "court": c.get("court", "")})
+                           "matter": what, "county": c.get("county", ""), "court": c.get("court", ""),
+                           **({"hearing": hearing} if hearing else {})})
 
     for c in _my_clients(attorney):
         matter = c.get("charges") or c.get("case_type") or ""
         if c.get("next_court_date"):
             try:
-                add(_parse_date(c["next_court_date"]), "Court date", c, matter, court_settings.court_time(c))
+                add(_parse_date(c["next_court_date"]), "Court date", c, matter, court_settings.court_time(c),
+                    court_settings.setting_for(c).get("setting_type", ""))
             except ToolError:
                 pass
         case_dates = c.get("case_dates") if isinstance(c.get("case_dates"), dict) else {}
@@ -1131,7 +1133,8 @@ def _run_message(attorney, inp):
     return f"Message sent to {_name(c)} in the client portal."
 
 
-CASE_FIELDS = {"next_court_date": "next court date", "next_court_time": "court time", "next_meeting": "next meeting",
+CASE_FIELDS = {"next_court_date": "next court date", "next_court_time": "court time",
+               "next_court_type": "what the court date is for", "next_meeting": "next meeting",
                "county": "county", "court": "court", "case_no": "case number",
                "charges": "charges / claims", "phone": "phone", "email": "email"}
 
@@ -1151,14 +1154,21 @@ def _prep_case_update(attorney, inp):
         if not changes.get("next_court_date", c.get("next_court_date")):
             raise ToolError("There is no court date on file to add a time to. Give next_court_date too.")
         changes["next_court_time"] = court_settings.time_label(at)
+    if changes.get("next_court_type"):
+        if not changes.get("next_court_date", c.get("next_court_date")):
+            raise ToolError("There is no court date on file to describe. Give next_court_date too.")
+        changes["next_court_type"] = " ".join(changes["next_court_type"].split())
+        if len(changes["next_court_type"]) > 80:
+            raise ToolError("next_court_type must be under 80 characters, like Motion Hearing.")
     for k, v in changes.items():
         if len(v) > 300:
             raise ToolError(f"{k} is too long.")
-    now = {**c, "next_court_time": court_settings.court_time(c)}
+    now = {**c, "next_court_time": court_settings.court_time(c),
+           "next_court_type": court_settings.setting_for(c).get("setting_type", "")}
     lines = [f"- {CASE_FIELDS[k]}: {now.get(k) or '(blank)'} → {v or '(blank)'}" for k, v in changes.items()]
-    if changes.get("next_court_date", c.get("next_court_date")) != c.get("next_court_date") \
-            and now["next_court_time"] and "next_court_time" not in changes:
-        lines.append(f"- court time: {now['next_court_time']} → (blank: it was for the old date)")
+    if changes.get("next_court_date", c.get("next_court_date")) != c.get("next_court_date"):
+        lines += [f"- {CASE_FIELDS[k]}: {now[k]} → (blank: it was for the old date)"
+                  for k in ("next_court_time", "next_court_type") if now[k] and k not in changes]
     return c, changes, f"Update {_name(c)}'s case info:\n" + "\n".join(lines)
 
 
@@ -1166,16 +1176,17 @@ def _run_case_update(attorney, inp):
     c, changes, _ = _prep_case_update(attorney, inp)
 
     def mutate(cl):
-        cl.update({k: v for k, v in changes.items() if k != "next_court_time"})
+        cl.update({k: v for k, v in changes.items() if k not in ("next_court_time", "next_court_type")})
         at = changes.get("next_court_time")
-        court_settings.set_details(cl, None if at is None else court_settings.parse_time(at) or "", by=attorney)
+        court_settings.set_details(cl, None if at is None else court_settings.parse_time(at) or "",
+                                   changes.get("next_court_type"), by=attorney)
         _log_access(cl, "edit_record", "Case info updated by assistant: " + ", ".join(changes))
 
     storage.update_client_atomic(c["username"], mutate)
     storage._log_activity(c["username"], "info_updated",
                           "Case info updated: " + ", ".join(CASE_FIELDS[k] for k in changes) + ".")
     note = ""
-    if {"next_court_date", "next_court_time"} & set(changes):
+    if {"next_court_date", "next_court_time", "next_court_type"} & set(changes):
         note = {"ok": " Google Calendar was updated too.",
                 "error": " Google Calendar couldn't be updated; add or move the court date there by hand.",
                 "not_connected": " Google Calendar isn't connected, so it was not updated.",
@@ -1490,8 +1501,9 @@ ACTION_TOOLS = {
                             _schema({"client": _CLIENT, "text": {"type": "string"}}, ["client", "text"])),
     "update_case_info": (_prep_case_update, _run_case_update, "Update case info",
                          "Change case fields on a client's file: " + ", ".join(CASE_FIELDS) + ". Dates are "
-                         "YYYY-MM-DD; next_court_time is like 9:00 AM and belongs to the next court date, so "
-                         "give it again if the date moves.",
+                         "YYYY-MM-DD; next_court_time is like 9:00 AM; next_court_type is what the date is "
+                         "for, in a few words (Motion Hearing, Arraignment, Trial). Both belong to the next "
+                         "court date, so give them again if the date moves and they still apply.",
                          _schema({"client": _CLIENT,
                                   "changes": {"type": "object", "description": "field -> new value",
                                               "additionalProperties": {"type": "string"}}},

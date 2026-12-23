@@ -88,8 +88,8 @@ Deadlines:
 
 Calendar and email:
 - add_calendar_event puts an event on the attorney's Google Calendar (Central time); client court
-  dates and times go through update_case_info instead (next_court_date, next_court_time), which keeps the
-  calendar in step. remove_calendar_event
+  dates and times go through update_case_info instead (next_court_date, next_court_time, and
+  next_court_type when the attorney says what it is for), which keeps the calendar in step. remove_calendar_event
   removes only events you added (they carry event_id in get_schedule).
 - draft_email saves an email in the firm's Gmail Drafts; the attorney reviews and sends it from
   Gmail, so say "drafted", never "sent". Use only addresses the attorney gave you or that are on the

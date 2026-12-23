@@ -302,6 +302,24 @@ def test_the_assistant_sets_reads_and_syncs_the_time(notice, gcal_log):
         tools.prepare_action("Endocide", "update_case_info", {"client": "cw", "changes": {"next_court_time": "soon"}})
 
 
+def test_the_assistant_says_what_the_hearing_is_for(notice, gcal_log):
+    from services import assistant_tools as tools
+
+    def ask(**changes):
+        return "Endocide", "update_case_info", {"client": "cw", "changes": changes}
+    with pytest.raises(tools.ToolError):
+        tools.prepare_action(*ask(next_court_type="Trial"))                     # no date to describe
+    tools.run_action(*ask(next_court_date="2026-12-28", next_court_time="9am", next_court_type="motion  hearing"))
+    tools.run_action(*ask(next_court_type="Plea"))                              # the time stays
+    s = storage.load_client("cw")["next_court_setting"]
+    assert (s["time"], s["setting_type"]) == ("09:00", "Plea") and "next_court_type" not in storage.load_client("cw")
+    assert [g[1] for g in gcal_log] == ["Court: motion hearing — Marcus D. Whitaker", "Court: Plea — Marcus D. Whitaker"]
+    assert json.loads(tools.get_schedule("Endocide", "2026-12-28", "2026-12-28"))["events"][0]["hearing"] == "Plea"
+    assert "what the court date is for: Plea → (blank" in tools.prepare_action(*ask(next_court_date="2027-01-05"))["summary"]
+    with pytest.raises(tools.ToolError):
+        tools.prepare_action(*ask(next_court_type="x" * 81))
+
+
 def test_the_client_sees_the_time(client_session, make_client):
     with client_session.session_transaction() as s:
         username = s["username"]
