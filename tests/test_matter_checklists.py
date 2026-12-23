@@ -5,7 +5,7 @@ import json
 import pytest
 
 import shared
-from services import matter_checklists as mc, matters, storage
+from services import assistant_tools as tools, matter_checklists as mc, matters, storage
 
 URL = "/portal/attorney/matter-checklist"
 
@@ -133,3 +133,84 @@ def test_page_has_the_card_and_case_types(attorney_session):
     page = attorney_session.get("/attorney-portal").get_data(as_text=True)
     assert 'id="mc-card"' in page and "attorney_checklist.js" in page
     assert page.count('<option value="Crypto Trust Planning">Crypto') == 2
+
+
+# ── Alley ────────────────────────────────────────────────────────────────────
+
+def _read(client=""):
+    return json.loads(tools.get_matter_checklist("Endocide", client))
+
+
+def _update(**inp):
+    summary = tools._prep_matter_steps("Endocide", {"client": "testclient", **inp})[-1]
+    return summary, tools._run_matter_steps("Endocide", {"client": "testclient", **inp})
+
+
+def test_alley_reads_and_updates(make_client):
+    make_client(case_type="Criminal Defense")
+    summary, result = _update(steps=["open", "deadlines"], status="done")
+    assert "Test Client" in summary and "Check off: Conflict check" in summary
+    assert result.startswith("Saved. 2 of 10 done.") and "Still open: Private client contact made" in result
+    _update(steps=["offers"], status="doesnt_apply")
+    got = _read("testclient")
+    assert got["progress"] == "2 of 9 done" and got["checklist"] == "criminal"
+    assert [s["step"] for s in got["steps"] if s["status"] == "done"] == ["open", "deadlines"]
+    _update(steps=["open"], status="not_done")
+    assert _read("testclient")["progress"] == "1 of 9 done"
+
+
+def test_alley_adds_to_a_note_and_never_replaces_it(make_client):
+    make_client(case_type="Criminal Defense")
+    m = mc.view("testclient")["matter"]
+    mc.set_step("testclient", m, "criminal", "contact", "Endocide", note="My own note")
+    _update(steps=["contact"], note="Left a voicemail")
+    item = next(s for s in _read("testclient")["steps"] if s["step"] == "contact")
+    assert item["note"] == "My own note\nLeft a voicemail" and item["status"] == "not_done"
+    with pytest.raises(tools.ToolError):
+        _update(steps=["contact"], note="x" * 995)
+
+
+def test_alley_picks_a_list(make_client):
+    make_client(case_type="DeFi / Crypto Law")
+    assert _read("testclient")["checklist"] == "none chosen"
+    with pytest.raises(tools.ToolError):
+        _update(steps=["holdings"], status="done")
+    summary, result = _update(checklist="crypto_trust", steps=["holdings"], status="done", note="Two wallets")
+    assert "Use the crypto trust checklist" in summary and result.startswith("Saved. 1 of 10 done.")
+    _update(checklist="estate")
+    assert _read("testclient")["checklist"] == "estate"
+
+
+@pytest.mark.parametrize("inp", [
+    {}, {"steps": []}, {"steps": ["open"]}, {"steps": ["holdings"], "status": "done"}, {"status": "done"},
+    {"steps": ["open"], "status": "finished"}, {"steps": ["open", "contact"], "note": "both"},
+    {"checklist": "divorce", "steps": ["open"], "status": "done"}, {"checklist": "criminal"},
+])
+def test_alley_is_told_what_is_wrong(make_client, inp):
+    make_client(case_type="Criminal Defense")
+    with pytest.raises(tools.ToolError):
+        _update(**inp)
+
+
+def test_alley_looks_across_clients_without_writing(make_client):
+    make_client(case_type="Criminal Defense")
+    make_client("two", client_name="Second Person", case_type="Family Law — Divorce")
+    _update(steps=["open"], status="done")
+    before = storage.client_revs()
+    got = _read()
+    assert storage.client_revs() == before
+    (row,) = got["clients"]
+    assert row["client"] == "Test Client" and row["progress"] == "1 of 10 done" and "open" not in row["not_done"]
+    assert got["no_checklist_chosen"] == ["Second Person"] and got["step_labels"]["criminal"]["preserve"]
+
+
+def test_alley_changes_wait_for_confirmation_and_reach_open_pages(make_client):
+    from services import audit, live
+    make_client(case_type="Criminal Defense")
+    assert tools.is_action("update_matter_checklist") and not tools.is_action("get_matter_checklist")
+    mc.view("testclient")
+    attorney, client = live.client_rev("testclient"), live.client_rev("testclient", client_view=True)
+    _update(steps=["open"], status="done")
+    assert live.client_rev("testclient") != attorney
+    assert live.client_rev("testclient", client_view=True) == client        # nothing for the client to notice
+    assert any(e["action"] == "matter_checklist" for e in audit.for_client("testclient"))

@@ -177,6 +177,20 @@ def view(username: str) -> dict:
     return _view(m, _load(username).get(m["id"]) or {})
 
 
+def preview(username: str, matter_id: str, track: str) -> dict:
+    """The matter's checklist as it would look on another list."""
+    return _view(_matter(username, matter_id), {**(_load(username).get(matter_id) or {}), "track": track})
+
+
+def summary(client: dict) -> dict:
+    """The current matter's checklist for a client record already loaded, writing nothing
+    (for looking across every client)."""
+    mid = client.get("current_matter") or ""
+    state = _load(client["username"]).get(mid) or {}
+    return _view({"id": mid, "title": client.get("matter_title") or client.get("case_type"),
+                  "status": "", "case_type": client.get("case_type")}, state)
+
+
 def _change(username: str, matter_id: str, change) -> dict:
     if not matter_id:
         raise ChecklistError("Matter not found.")
@@ -201,7 +215,13 @@ def choose(username: str, matter_id: str, track: str) -> dict:
 def set_step(username: str, matter_id: str, track: str, key: str, by: str, status: str = None,
              note: str = None) -> dict:
     """Record a step's status, its note, or both. `track` is the list the page was showing."""
-    if key not in _KEYS.get(track, ()):
+    return set_steps(username, matter_id, track, [key], by, status, note)
+
+
+def set_steps(username: str, matter_id: str, track: str, keys: list, by: str, status: str = None,
+              note: str = None) -> dict:
+    """set_step for several steps at once: all of them are saved, or none."""
+    if not keys or any(key not in _KEYS.get(track, ()) for key in keys):
         raise ChecklistError("Unknown checklist step.")
     if status is not None and status not in STATUSES:
         raise ChecklistError("Unknown status.")
@@ -214,10 +234,11 @@ def set_step(username: str, matter_id: str, track: str, key: str, by: str, statu
         if track != showing:
             raise ChecklistError("This matter's checklist was changed. Reopen the client to see it.")
         state["track"] = track               # work has started: a new case type no longer swaps the list
-        item = state.setdefault("items", {}).setdefault(track, {}).setdefault(key, {})
-        if status is not None:
-            item.update(status=status, by=by if status else "",
-                        at=datetime.now().strftime("%Y-%m-%dT%H:%M:%S") if status else "")
-        if note is not None:
-            item["note"] = note
+        for key in keys:
+            item = state.setdefault("items", {}).setdefault(track, {}).setdefault(key, {})
+            if status is not None:
+                item.update(status=status, by=by if status else "",
+                            at=datetime.now().strftime("%Y-%m-%dT%H:%M:%S") if status else "")
+            if note is not None:
+                item["note"] = note
     return _change(username, matter_id, change)

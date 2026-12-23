@@ -15,7 +15,7 @@ import hashlib
 import threading
 
 import shared
-from services import billing, storage
+from services import billing, matter_checklists, storage
 from services.accounts import can_access_client
 
 _cache_lock = threading.Lock()
@@ -53,7 +53,7 @@ def _docs_sig(username: str, client_view: bool = False) -> str:
 
 def client_rev(username: str, client_view: bool = False, revs: dict = None) -> str:
     """Revision of everything shown about one client (in the client portal,
-    when client_view, which ignores attorney-only folders). The record's part
+    when client_view, which ignores attorney-only folders and the matter checklist). The record's part
     is its database revision, bumped on every write."""
     if not username or storage.safe_username(username) != username:
         return ""
@@ -62,6 +62,7 @@ def client_rev(username: str, client_view: bool = False, revs: dict = None) -> s
         str(rec_rev) if rec_rev is not None else "-",
         _stat_sig(shared.CLIENT_BILLING_DIR / f"{username}.json"),
         _docs_sig(username, client_view),
+        *(() if client_view else (_stat_sig(matter_checklists._path(username)),)),
     ))
 
 

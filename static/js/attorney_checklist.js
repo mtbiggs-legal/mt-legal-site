@@ -19,10 +19,31 @@ function populateChecklist(c) {
     .catch(() => { if (load === _mcLoad && !_stale(c.username)) mcFailed("Couldn't load the checklist. Reopen the client to try again."); });
 }
 
-// Another matter was made current elsewhere. (A redraw closes open details and drops a
-// half-typed note, so only when the matter on screen really is another one.)
-function checklistOutdated(c) {
-  return !!(_mcView && _mcView.username === c.username && c.current_matter && c.current_matter !== _mcView.matter);
+// Something about the client changed (the assistant may have checked a step). Redraw only if
+// the checklist really differs, keep open details open, and never drop a half-typed note.
+function refreshChecklist(c) {
+  const load = ++_mcLoad;
+  const print = v => JSON.stringify([v.matter, v.title, v.matter_status, v.track,
+    v.items.map(i => [i.key, i.status, i.at, i.note])]);
+  _liveOriginalFetch("/portal/attorney/matter-checklist/" + encodeURIComponent(c.username))
+    .then(r => r.json())
+    .then(d => {
+      if (load !== _mcLoad || _stale(c.username) || d.error) return;
+      const same = _mcView && _mcView.username === c.username;
+      if (same && print(_mcView) === print(d.checklist)) return;
+      if (same && _mcView.matter === d.checklist.matter && mcTyping()) return;
+      const open = same ? [...document.querySelectorAll("#mc-list .mc-more:not([hidden])")].map(m => m.id) : [];
+      mcRender(c.username, d.checklist);
+      open.forEach(id => { const b = document.querySelector('[aria-controls="' + id + '"]'); if (b) b.click(); });
+    })
+    .catch(() => {});
+}
+
+function mcTyping() {
+  return _mcView.items.some(i => {
+    const box = document.getElementById("mc-" + i.key + "-note");
+    return box && (box === document.activeElement || box.value.trim() !== i.note);
+  });
 }
 
 function mcFailed(text) {

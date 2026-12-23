@@ -152,7 +152,7 @@ def _digits(value) -> str:
 # Actions reviewed for running from an email. A new action tool is refused until it is added here.
 ALLOWED = frozenset({
     "log_time", "send_client_message", "update_case_info", "send_for_signature", "record_payment",
-    "update_felony_checklist", "complete_firm_admin_item", "draft_engagement_letter", "review_discovery",
+    "update_felony_checklist", "update_matter_checklist", "complete_firm_admin_item", "draft_engagement_letter", "review_discovery",
     "add_task", "complete_task", "remember_fact", "forget_fact", "save_preference", "forget_preference",
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
@@ -164,7 +164,7 @@ STANDING = frozenset({"save_preference", "forget_preference"})
 # action that email showed as not done.
 OUTWARD = frozenset({"send_client_message", "send_for_signature", "record_payment", "set_flat_fee"})
 # Looking these up again doesn't stop a follow-up from carrying on.
-LOOKUPS = frozenset({"get_schedule", "get_client_details"})
+LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_matter_checklist"})
 
 
 # Lookups that return only dates, figures, or the attorney's and the portal's own words. What

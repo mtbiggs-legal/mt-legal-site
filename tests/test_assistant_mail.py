@@ -115,6 +115,7 @@ def test_the_audit_log_names_the_attorney(box, monkeypatch):
     ("record_payment", {"client": "greer", "amount": 50}, lambda c: len(c["payments"]) == 1),
     ("set_flat_fee", {"client": "greer", "amount": 900}, lambda c: c["flat_fee"]["amount"] == 900),
     ("add_task", {"client": "greer", "task": "Call DA"}, lambda c: True),
+    ("update_matter_checklist", {"client": "greer", "checklist": "criminal", "steps": ["contact"], "status": "done"}, lambda c: True),
     ("remember_fact", {"client": "greer", "fact": "Prefers texts"}, lambda c: True),
     ("draft_engagement_letter", {"client": "greer", "kind": "hourly"}, lambda c: bool(c["engagement_letter"])),
 ])
@@ -350,7 +351,7 @@ def test_every_lookup_is_classified():
     from services import assistant_tools as tools
     others = {"get_schedule", "get_client_details", "get_attention_items", "get_client_timeline", "list_documents",
               "read_document", "search_documents", "get_discovery_review", "list_leads", "read_draft",
-              "caseload_report", "check_time_entries", "build_pdf_packet"}
+              "caseload_report", "check_time_entries", "build_pdf_packet", "get_matter_checklist"}
     assert mail.OWN_TEXT_TOOLS | others == set(tools.DATA_TOOLS) and not mail.OWN_TEXT_TOOLS & others
 
 
@@ -682,3 +683,17 @@ def test_a_yes_must_answer_the_email_that_showed_it(box, monkeypatch, court, thr
     _email(box, "m2", "yes", "Re: Next week" if thread else "", thread=thread, ago=ago)
     mail.check(box, NOW + 90)
     assert not storage.load_client("tgreer").get("messages")
+
+
+def test_a_follow_up_can_check_a_step_off(box, monkeypatch):
+    """"What's left on Greer?" then "mark contact done" means Greer."""
+    from services import matter_checklists as mc
+    mark = ("update_matter_checklist", {"client": "greer", "checklist": "criminal", "steps": ["contact"], "status": "done"})
+    _script(monkeypatch, _use("get_matter_checklist", {"client": "greer"}), _say("Greer still needs a private client contact."),
+            _use(*mark, "tu_2"), _say("Done for Greer."))
+    _email(box, body="What's left on Greer?", subject="", thread="tq", ago=120)
+    mail.check(box, NOW - 90)
+    _email(box, "m2", body="mark contact done", subject="", thread="tq", ago=30)
+    mail.check(box, NOW)
+    assert "What I didn't do" not in _body(box), _body(box)
+    assert next(i for i in mc.view("tgreer")["items"] if i["key"] == "contact")["status"] == "done"

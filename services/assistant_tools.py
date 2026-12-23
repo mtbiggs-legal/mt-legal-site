@@ -1319,6 +1319,107 @@ def _run_checklist(attorney, inp):
     return f"{'Checked' if done else 'Unchecked'} \"{felony.CHECKLIST_LABELS[key]}\" for {_name(c)}." + extra
 
 
+# ── Matter checklist ─────────────────────────────────────────────────────────
+
+_STEP_STATUS = {"done": "done", "doesnt_apply": "na", "not_done": ""}
+
+
+def _progress(view: dict) -> str:
+    done = sum(i["status"] == "done" for i in view["items"])
+    return f"{done} of {sum(i['status'] != 'na' for i in view['items'])} done"
+
+
+def get_matter_checklist(attorney: str, client: str = "") -> str:
+    from services import matter_checklists as mc
+    if client:
+        c = resolve_client(attorney, client)
+        try:
+            v = mc.view(c["username"])
+        except mc.ChecklistError as exc:
+            raise ToolError(str(exc)) from None
+        names = {v: k for k, v in _STEP_STATUS.items()}
+        return _dump({"client": _name(c), "matter": v["title"], "matter_status": v["matter_status"],
+                      "checklist": v["track"] or "none chosen", "progress": _progress(v),
+                      "steps": [{"step": i["key"], "label": i["label"], "status": names[i["status"]],
+                                 "date": i["at"][:10], "note": i["note"], "guidance": i["guide"]}
+                                for i in v["items"]]})
+    rows, none, unread = [], [], []
+    for c in _my_clients(attorney):
+        try:
+            v = mc.summary(c)
+        except mc.ChecklistError:
+            unread.append(_name(c))
+            continue
+        if v["track"]:
+            rows.append({"client": _name(c), "checklist": v["track"], "progress": _progress(v),
+                         "not_done": [i["key"] for i in v["items"] if not i["status"]]})
+        else:
+            none.append(_name(c))
+    return _dump({"clients": rows, "no_checklist_chosen": none, "could_not_read": unread,
+                  "step_labels": {t: {s[0]: s[1] for s in steps} for t, (_, steps) in mc.TRACKS.items()}})
+
+
+def _prep_matter_steps(attorney, inp):
+    """What would change: (client, matter id, list, steps, status, note, whether the list changes, summary)."""
+    from services import matter_checklists as mc
+    c = resolve_client(attorney, inp.get("client"))
+    try:
+        v = mc.view(c["username"])
+    except mc.ChecklistError as exc:
+        raise ToolError(str(exc)) from None
+    track = inp.get("checklist") or v["track"]
+    if track not in mc.TRACKS:
+        raise ToolError(f"No checklist fits {_name(c)}'s case type. Set checklist to one of: {', '.join(mc.TRACKS)}.")
+    switch = track != v["track"]
+    labels = {key: label for key, label, _ in mc.TRACKS[track][1]}
+    steps = list(dict.fromkeys(inp.get("steps") or []))
+    if any(s not in labels for s in steps):
+        raise ToolError(f"steps for the {track} checklist must be among: " + ", ".join(labels) + ".")
+    status, note = inp.get("status"), " ".join(str(inp.get("note") or "").split())
+    if status is not None and status not in _STEP_STATUS:
+        raise ToolError("status must be one of: " + ", ".join(_STEP_STATUS) + ".")
+    if steps and status is None and not note:
+        raise ToolError("Give a status or a note.")
+    if not steps and (status is not None or note or not switch):
+        raise ToolError("Name the steps to change.")
+    if note and len(steps) != 1:
+        raise ToolError("Add a note to one step at a time.")
+    full = note
+    if note:                                    # added after what's there: the attorney's own note is never replaced
+        now = v if not switch else mc.preview(c["username"], v["matter"], track)
+        old = next(i["note"] for i in now["items"] if i["key"] == steps[0])
+        full = f"{old}\n{note}" if old else note
+        if len(full) > mc.MAX_NOTE:
+            raise ToolError(f"That step's note is full ({mc.MAX_NOTE:,} characters). Shorten it in the portal.")
+    bits = [f"Use the {mc.TRACKS[track][0].lower()} checklist"] if switch else []
+    quoted = "; ".join(labels[s] for s in steps)
+    if status is not None:
+        bits.append({"done": "Check off", "doesnt_apply": "Mark as not applying",
+                     "not_done": "Uncheck"}[status] + f": {quoted}")
+    if note:
+        bits.append((f"Add a note to \"{quoted}\": " if status is None else "Add the note: ") + note)
+    return c, v["matter"], track, steps, status, full, switch, (
+        f"Matter checklist for {_name(c)} ({v['title']}). " + ". ".join(bits) + ".")
+
+
+def _run_matter_steps(attorney, inp):
+    from services import audit, matter_checklists as mc
+    c, matter, track, steps, status, note, switch, _ = _prep_matter_steps(attorney, inp)
+    try:
+        if switch:
+            v = mc.choose(c["username"], matter, track)
+        if steps:
+            v = mc.set_steps(c["username"], matter, track, steps, attorney,
+                             None if status is None else _STEP_STATUS[status], note or None)
+    except mc.ChecklistError as exc:
+        return f"Not changed: {exc}"
+    audit.record("matter_checklist", client=c["username"], actor=attorney, role="attorney",
+                 detail=f"{track}: {', '.join(steps) or 'list chosen'}"
+                        + (f" {status}" if status else "") + (" note added" if note else ""))
+    left = [i["label"] for i in v["items"] if not i["status"]]
+    return f"Saved. {_progress(v)}." + (" Still open: " + "; ".join(left) + "." if left else " Nothing left open.")
+
+
 def _find_admin_item(inp):
     want = str(inp.get("item") or "").strip().lower()
     items = firm_admin.overview()["obligations"]
@@ -1356,6 +1457,12 @@ def _run_admin_done(attorney, inp):
 
 
 # ── Registry ─────────────────────────────────────────────────────────────────
+
+def _matter_steps() -> str:
+    from services import matter_checklists as mc
+    return " ".join(f"{track}: " + ", ".join(f"{s[0]} ({s[1]})" for s in steps) + "."
+                    for track, (_, steps) in mc.TRACKS.items())
+
 
 def _deadline_rules() -> dict:
     from services import deadlines
@@ -1446,6 +1553,10 @@ DATA_TOOLS = {
     "get_discovery_review": (get_discovery_review, "Whether a client's discovery review is running or done, "
                              "its counts, and the report's name in Drafts (read it with read_draft).",
                              _schema({"client": _CLIENT}, ["client"])),
+    "get_matter_checklist": (get_matter_checklist, "The must-do checklist for a client's current matter: each "
+                             "step, whether it is done, its date, the attorney's note and the firm's guidance. "
+                             "Without client: progress and the steps not done for every client.",
+                             _schema({"client": _CLIENT}, [])),
     "list_tasks": (list_tasks, "The attorney's private open tasks, for one client or all clients.",
                    _schema({"client": _CLIENT, "include_done": {"type": "boolean"}}, [])),
     "calculate_deadline": (calculate_deadline, "Compute a Tennessee court deadline by the rules "
@@ -1536,6 +1647,17 @@ ACTION_TOOLS = {
                                          "item": {"type": "string", "enum": [k for k, _ in felony.CHECKLIST]},
                                          "done": {"type": "boolean"}},
                                         ["client", "item"])),
+    "update_matter_checklist": (_prep_matter_steps, _run_matter_steps, "Update matter checklist",
+                                "Change the must-do checklist on a client's current matter: mark one or more "
+                                "steps done, doesnt_apply or not_done, and/or add a note to one step (added "
+                                "after any note already there). checklist picks a different list; leave it out "
+                                "otherwise. Steps by list. " + _matter_steps(),
+                                _schema({"client": _CLIENT,
+                                         "steps": {"type": "array", "items": {"type": "string"}},
+                                         "status": {"type": "string", "enum": list(_STEP_STATUS)},
+                                         "note": {"type": "string"},
+                                         "checklist": {"type": "string", "enum": ["criminal", "estate", "crypto_trust"]}},
+                                        ["client"])),
     "complete_firm_admin_item": (_prep_admin_done, _run_admin_done, "Mark firm admin item done",
                                  "Record that a firm admin item (from get_firm_admin) was filed or paid "
                                  "for its next due date, with optional amount, confirmation number, note "
