@@ -231,13 +231,53 @@ def _lines(page) -> list:
     return sorted(((x, y, t.strip()) for x, y, t in rows), key=lambda r: -r[1])
 
 
+_LOGO = 640_000                 # pixels: room for a letterhead logo, not a page of words
+_DRAWN = "At least one page is a scan or has a large picture, so I can't check what it says."
+
+
+def _picture_pixels(holder, depth=0) -> int:
+    """How many pixels of pictures a page holds in all, in nested drawings too. Refuses kinds it can't
+    measure. It can't catch every trick (letters drawn as lines), so the attorney still looks."""
+    def real(v):
+        return v.get_object() if hasattr(v, "get_object") else v
+    if depth > 8:
+        raise SignatureError(_DRAWN)
+    resources = real(holder.get("/Resources")) or {}
+    if real(resources.get("/Pattern")):
+        raise SignatureError(_DRAWN)
+    total, items = 0, real(resources.get("/XObject")) or {}
+    for key in items:
+        item = real(items[key])
+        kind = real(item.get("/Subtype"))
+        if kind == "/Image":
+            total += max(1, int(real(item.get("/Width", 0))) * int(real(item.get("/Height", 0))))
+        elif kind == "/Form" and not re.search(rb"\sID\s", item.get_data()):
+            total += _picture_pixels(item, depth + 1)
+        else:
+            raise SignatureError(_DRAWN)
+    return total
+
+
+def _page_text(page) -> str:
+    """The page's text. Refuses a page with something on it that can't be checked: a scan, a
+    picture big enough to hold a page of words (a logo is fine), or notes and form fields."""
+    text, pixels, drawing = page.extract_text() or "", _picture_pixels(page), page.get_contents()
+    if len(text.strip()) < (40 if pixels else 1) or pixels > _LOGO \
+            or (drawing is not None and re.search(rb"\bBI\s.*?\sID\s", drawing.get_data(), re.S)):
+        raise SignatureError(_DRAWN)
+    notes = [note.get_object() for note in page.get("/Annots") or []]
+    if any(n.get("/Subtype") != "/Link" or "/AP" in n or "/Contents" in n for n in notes):
+        raise SignatureError("It has notes or form fields on it that I can't check. Print it to a new PDF first.")
+    return text
+
+
 def _sign_pdf(raw: bytes) -> tuple:
     from fpdf import FPDF
     from pypdf import PdfReader, PdfWriter
     reader = PdfReader(io.BytesIO(raw))
     if reader.is_encrypted:
         raise SignatureError("It is password-protected.")
-    check_text("\n".join(p.extract_text() or "" for p in reader.pages))
+    check_text("\n".join(_page_text(p) for p in reader.pages))
     writer, places, already = PdfWriter(clone_from=reader), 0, False
     for page in writer.pages:
         spots, rows = [], _lines(page)

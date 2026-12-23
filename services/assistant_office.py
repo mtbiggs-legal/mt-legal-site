@@ -319,7 +319,7 @@ def _prep_filing(attorney, inp):
     return c, category, filename, data, (
         f"Prepare a filing package for {_name(c)} from {category}/{filename}, {signed}. {clean['court']}, "
         f"{clean['county']} County, No. {clean['case_no']}, for the {clean['client_role']}. Certificate of service dated "
-        f"today, listing:\n{serve}\nNothing is filed or served; you do both.")
+        f"today, listing:\n{serve}\nThe client can see the package in their portal. Nothing is filed or served; you do both.")
 
 
 def _run_filing(attorney, inp):

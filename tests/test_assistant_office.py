@@ -147,6 +147,53 @@ def test_refuses_scans_already_signed_and_no_line():
             sig.signed_copy(_put(name, data))
 
 
+def test_a_pdf_with_one_unreadable_page_or_a_warning_in_a_note_is_refused():
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.annotations import FreeText
+    letter = _pdf(["Sincerely,", LINE, "Madison T. Biggs"])
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(letter)))
+    w.add_page(PdfReader(io.BytesIO(_pdf([]))).pages[0])
+    out = io.BytesIO(); w.write(out)
+    with pytest.raises(sig.SignatureError, match="At least one page"):
+        sig.signed_copy(_put("scan2.pdf", out.getvalue()))
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(letter)))
+    w.add_annotation(0, FreeText(text="Notary Public", rect=(50, 50, 200, 80)))
+    out = io.BytesIO(); w.write(out)
+    with pytest.raises(sig.SignatureError, match="notes or form fields"):
+        sig.signed_copy(_put("note.pdf", out.getvalue()))
+
+
+@pytest.mark.parametrize("size, ok", [(200, True), (1100, False)])
+def test_a_logo_is_fine_but_a_page_sized_picture_is_not(size, ok):
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, NumberObject, StreamObject
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(_pdf(["This letter confirms our fee agreement and its terms.",
+                                                        "Sincerely,", LINE, "Madison T. Biggs"]))))
+    image, form = StreamObject(), StreamObject()
+    image.update({NameObject("/Subtype"): NameObject("/Image"), NameObject("/Width"): NumberObject(size),
+                  NameObject("/Height"): NumberObject(size)})
+    form.update({NameObject("/Subtype"): NameObject("/Form"), NameObject("/Resources"): DictionaryObject(
+        {NameObject("/XObject"): DictionaryObject({NameObject("/I"): w._add_object(image)})})})
+    res = w.pages[0]["/Resources"].get_object()
+    res[NameObject("/XObject")] = DictionaryObject({NameObject("/F"): w._add_object(form)})
+    if ok:
+        assert sig._page_text(w.pages[0])
+    else:
+        with pytest.raises(sig.SignatureError, match="large picture"):
+            sig._page_text(w.pages[0])
+
+
+def test_an_inline_picture_is_refused():
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject, StreamObject
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(_pdf(["This letter confirms our fee agreement and its terms."]))))
+    page, stream = w.pages[0], StreamObject()
+    stream.set_data(page.get_contents().get_data() + b"\nBI /W 1 /H 1 /BPC 8 /CS /G ID x EI\n")
+    page[NameObject("/Contents")] = w._add_object(stream)
+    with pytest.raises(sig.SignatureError, match="large picture"):
+        sig._page_text(page)
+
+
 def test_the_firms_engagement_letters_are_already_signed():
     _run("draft_engagement_letter", {"client": "greer", "kind": "hourly"})
     path = next((shared.CLIENT_FILES_DIR / "tgreer" / "documents" / "Drafts").glob("*.docx"))
@@ -160,6 +207,15 @@ def test_the_firms_engagement_letters_are_already_signed():
     ("Sign that paper for Greer.", False),                     # which one?
     ("Sign the fee agreement.", False),                        # whose?
     ("Don't sign Greer's fee agreement yet.", False),
+    ("Can you please sign Greer's fee agreement?", True),
+    ("Hi Alley, sign Greer's fee agreement.", True),
+    ("Tomorrow Greer will\nsign the fee agreement.", False),        # a wrapped line
+    ("Greer's file is ready.\n\nPlease sign Greer's fee\nagreement", True),
+    ("Greer wants to sign the fee agreement.", False),
+    ("Greer, sign the fee agreement.", False),
+    ("Greer signed the fee agreement.", False),
+    ("Did Greer sign the fee agreement?", False),
+    ("Have Greer review and sign the fee agreement.", False),
     ("Sign Greer's agreement.", False),                        # only part of its name
 ])
 def test_by_email_only_a_document_he_names_is_signed(box, monkeypatch, body, signed):
@@ -532,14 +588,33 @@ def test_filing_package_says_what_is_missing():
 
 @pytest.mark.parametrize("own, inp, ok", [
     ("Prepare Greer's motion, serve da@court.example", {}, True),
+    ("Prepare the motion, serve da@court.example", {}, False),                          # whose?
     ("Prepare Greer's motion", {}, False),                                              # address from nowhere
     ("Prepare Greer's motion, serve da@court.example", {"approve_signature": True}, False),
     ("I read the final motion for Greer. Sign it, serve da@court.example.", {"approve_signature": True}, False),       # always a reply of yes
 ])
 def test_filing_limits_by_email(own, inp, ok):
+    _put("Motion.pdf", _pdf(["MOTION"]), "Motions")
+    private = _filing(document=_put("Strategy_Memo.pdf", _pdf(["x"])).name)
+    why = mail._blocked(ATTY, {"name": "prepare_filing", "input": private}, own)
+    assert ("client can see" if "Greer" in own else "name this client") in why
     why = mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(**inp)}, own)
     assert (why == "") is ok, why
-    assert not mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(**inp)}, "yes", agreed=True)
+    assert not mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(**inp)}, "yes", agreed=True,
+                             carried_on=lambda *a: True)
+
+
+def test_a_yes_prepares_the_filing_she_described(box, monkeypatch):
+    _put("Motion.pdf", _pdf(["MOTION"]), "Motions")
+    use = _use("prepare_filing", _filing(approve_signature=True))
+    _script(monkeypatch, use, _say("Have you read it?"), use, _say("Done."))
+    _email(box, body="Prepare the motion, serve da@court.example", subject="", thread="t1", ago=120)
+    mail.check(box, NOW - 90)
+    assert not storage.load_client("tgreer").get("filings")
+    assert "you've read the final version. If you have, reply yes" in " ".join(_body(box).split())
+    _email(box, id="m2", body="yes", subject="Re: hi", thread="t1", ago=5)
+    mail.check(box, NOW)
+    assert storage.load_client("tgreer")["filings"][0]["signature_approved"] is True
 
 
 def test_the_statement_and_filing_need_the_client_named_after_others_text():

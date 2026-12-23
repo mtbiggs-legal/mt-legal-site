@@ -160,8 +160,8 @@ ALLOWED = frozenset({
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
 NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
                           "add_calendar_event", "remove_calendar_event", "draft_email", "approve_intake"}
-# This needs the client named every time, whatever she has read (approve_intake: _intake_blocked).
-ALWAYS_NAMED = frozenset({"sign_document"})
+# These need the client named every time, whatever she has read (approve_intake: _intake_blocked).
+ALWAYS_NAMED = frozenset({"sign_document", "prepare_filing"})
 STANDING = frozenset({"save_preference", "forget_preference"})
 # These reach the client or move money, so a follow-up may leave the client unnamed only when her
 # last email was about one client and she had read no one else's text, or to say yes to the exact
@@ -284,6 +284,31 @@ def _stem(filename: str, client: dict) -> set:
     return words - _PLAIN - set(re.findall(r"[a-z]+", str(client.get("client_name") or "").lower()))
 
 
+# He asks her to sign: "sign ..." starting a sentence, "please sign", "can you sign", "put my signature on".
+# Any other wording gets the reply-yes question.
+_ASKS_TO_SIGN = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|alley|also|please|can you|could you|would you|will you)[\s,:]+)*"
+                           r"(?:sign|put my signature)\b(?! (?:up|in|off)\b)")
+# Someone else signing, or a question about it, isn't that.
+_OTHERS_SIGN = re.compile(r"\b(?:did|has|have|had|get|ask|asked|told|tell|remind|need|needs|when|if|whether|once|after|"
+                          r"he|she|they|him|her|them|client)\b")
+
+
+def _asks_to_sign(now: str) -> bool:
+    # A single line break may only be the phone wrapping a long line, so it doesn't start a sentence.
+    parts = [" ".join(s.split()) for s in re.split(r"[.!?;]+|\n\s*\n", now.replace("\r", ""))]
+    return any(_ASKS_TO_SIGN.search(s) and not _OTHERS_SIGN.search(s) for s in parts)
+
+
+def _names_document(attorney: str, inp: dict, now: str) -> tuple:
+    """(whether this email clearly names the document, folder/file). Every word of the file name has
+    to be in it, and no other document of the client may fit as well."""
+    client = tools.resolve_client(attorney, inp.get("client"))
+    category, filename, _ = tools._doc(client, inp.get("document"))
+    said, stem = set(re.findall(r"[a-z]{3,}", now)), _stem(filename, client)
+    rivals = [n for c, n, _ in tools._doc_files(client) if (c, n) != (category, filename) and stem & said <= _stem(n, client)]
+    return bool(stem) and stem <= said and not rivals, f"{category}/{filename}"
+
+
 def _signing_blocked(attorney: str, action: dict, now: str) -> str:
     """A signature goes on only the document this very email asks to have signed. File names can be
     a client's own, so all of its words must be the attorney's and no other document may fit as well."""
@@ -291,16 +316,10 @@ def _signing_blocked(attorney: str, action: dict, now: str) -> str:
     if action["name"] == "prepare_filing":
         return ("Before your signature goes on a filing, I need to hear that you've read the final version. If you have, "
                 "reply yes. Or I can prepare it with the line left blank.") if inp.get("approve_signature") else ""
-    if not re.search(r"\b(?:sign|signed|signature)\b", now) or _NOT_YET.search(now):
+    if not _asks_to_sign(now) or _NOT_YET.search(now):
         return "I only sign when your email plainly asks me to. If you want this one signed, reply yes."
-    client = tools.resolve_client(attorney, inp.get("client"))
-    category, filename, _ = tools._doc(client, inp.get("document"))
-    said = set(re.findall(r"[a-z]{3,}", now))
-    stem = _stem(filename, client)
-    rivals = [n for c, n, _ in tools._doc_files(client) if (c, n) != (category, filename) and stem & said <= _stem(n, client)]
-    if not stem or not stem <= said or rivals:
-        return f"I only sign a document you clearly name. If you mean {category}/{filename}, reply yes."
-    return ""
+    named, document = _names_document(attorney, inp, now)
+    return "" if named else f"I only sign a document you clearly name. If you mean {document}, reply yes."
 
 
 def _intake_blocked(attorney: str, action: dict, now: str) -> str:
@@ -364,6 +383,10 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
         return "This can't be done by email. Use the portal chat."
     if others_text and name in STANDING:
         return "I had read text written by other people, so a standing preference has to be changed in the portal chat."
+    this_email = (own if now is None else now).lower()
+    # First, so that a yes to anything else asked below never stands in for having read the final version.
+    if not agreed and name == "prepare_filing" and (why := _signing_blocked(attorney, action, this_email)):
+        return why
     client = _client_of(attorney, action) if name in NAMED_CLIENT else None
     if others_text and name == "set_court_reminders" and not client:
         return "I had read text written by other people, so this has to be changed in the portal chat."
@@ -373,12 +396,14 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
                     + " email doesn't clearly name this client. "
                     + ("If this is right, reply yes. " if name in OUTWARD else "")
                     + "Or reply with the client's full name.")
-    this_email = (own if now is None else now).lower()
     if not agreed and name == "approve_intake" and (why := _intake_blocked(attorney, action, this_email)):
         return why
-    if not agreed and name in ("sign_document", "prepare_filing") \
-            and (why := _signing_blocked(attorney, action, this_email)):
+    if not agreed and name == "sign_document" and (why := _signing_blocked(attorney, action, this_email)):
         return why
+    if name == "prepare_filing" and not agreed:
+        named, document = _names_document(attorney, inp, this_email)
+        if not named:               # the package goes where the client can see it
+            return f"The client can see a filing package, so I need the document named. If you mean {document}, reply yes."
     if name == "prepare_filing" and not agreed and (new := _new_service_address(attorney, inp, words)):
         return f"The service address {new[:120]} isn't on the client's file, so it has to be written in your own email."
     listed = set(re.findall(r"[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}", words))
