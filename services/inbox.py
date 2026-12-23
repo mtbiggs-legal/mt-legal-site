@@ -42,6 +42,7 @@ def unanswered(client: dict) -> dict | None:
         return None
     last = msgs[waiting[0]]
     return {"text": str(last.get("text") or ""), "date": str(last.get("date") or ""), "count": len(waiting),
+            "upto": waiting[0] + 1,
             "handled": int(client.get("messages_handled") or 0) > waiting[0]}
 
 
@@ -64,7 +65,7 @@ def items(attorney: str) -> list:
     for c in clients:
         w = unanswered(c)
         if w:
-            out.append({"id": PORTAL + c["username"], "kind": "portal", "client": _name(c),
+            out.append({"id": f"{PORTAL}{w['upto']}:{c['username']}", "kind": "portal", "client": _name(c),
                         "username": c["username"], "when": _portal_time(w["date"]), "subject": "",
                         "text": w["text"][:600], "count": w["count"], "urgent": False,
                         "handled": w["handled"]})
@@ -92,12 +93,13 @@ def items(attorney: str) -> list:
 def set_handled(attorney: str, item_id: str, handled: bool) -> bool:
     if not item_id.startswith(PORTAL):
         return email_review.set_handled(item_id, handled)
-    username = item_id[len(PORTAL):]
-    if username not in {c["username"] for c in _clients(attorney)}:
+    # The id says how many messages were on screen, so one that arrived since stays open.
+    upto, _, username = item_id[len(PORTAL):].partition(":")
+    if not upto.isdecimal() or username not in {c["username"] for c in _clients(attorney)}:
         return False
 
     def mark(c):
-        c["messages_handled"] = len(c.get("messages") or []) if handled else 0
+        c["messages_handled"] = min(int(upto), len(c.get("messages") or [])) if handled else 0
     return bool(storage.update_client_atomic(username, mark))
 
 

@@ -38,7 +38,8 @@ def _fmt_day(iso: str) -> str:
 def _since(now: datetime) -> str:
     """When the last summary went out: 24 hours ago if unknown, a week at most."""
     from services import jobs
-    last = str((jobs.load_state().get("daily_summary") or {}).get("last_finished") or "")
+    state = jobs.load_state().get("daily_summary") or {}
+    last = str((state.get("last_result") or {}).get("mail_read_at") or state.get("last_finished") or "")
     if not last:
         return (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
     return max(last, (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S"))
@@ -68,13 +69,19 @@ def _mail_sections(attorney: str, since: str) -> list:
     found = inbox.other_mail(attorney, since)
 
     def line(r):
-        out = f"{r.get('from_name') or r.get('from_email', '')}: {r.get('subject', '')}. {r.get('summary', '')}"
+        name, addr = r.get("from_name", ""), r.get("from_email", "")
+        out = f"{f'{name} <{addr}>' if name else addr}: {r.get('subject', '')}. {r.get('summary', '')}"
+        if r.get("sender_verified") is False:       # unknown (not False) on mail reviewed before this was kept
+            out += " [sender not authenticated; may be forged]"
         if r.get("urgency_reason"):
             out += f"\n    - why urgent: {r['urgency_reason']}"
         for d in r.get("deadlines") or []:
             out += f"\n    - {d['date'] or 'date unclear'}: {d['description']}"
         return out
-    sections = [(head, [line(r) for r in found[key]][:15]) for key, head in (
+    def capped(rows):
+        more = len(rows) - 15
+        return [line(r) for r in rows[:15]] + ([f"and {more} more in the mailbox"] if more > 0 else [])
+    sections = [(head, capped(found[key])) for key, head in (
         ("urgent", "Urgent email"), ("court", "Courts and counsel"), ("new_client", "New client inquiries"),
         ("voice", "Texts and calls from numbers not on a client file")) if found[key]]
     if found["rest"]:
@@ -214,6 +221,10 @@ def send(now: datetime | None = None) -> dict:
             email_review.run_review(service)      # up to the minute, and nothing already cleared
         except Exception as exc:
             log.warning("Mail not checked before the summary: %s", type(exc).__name__)
+    # Mail reviewed while this one is being sent belongs to the next summary. Without
+    # Gmail nothing was listed, so the next one still starts where the last left off.
+    read_at = (_since(now or datetime.now()) if service is None
+               else datetime.now().strftime("%Y-%m-%dT%H:%M:%S"))
     b = build(now, mail=service is not None)
     if service is None and shared.GMAIL_TOKEN_FILE.exists():
         b["sections"].append(("Gmail", ["The Gmail sign-in has expired, so email and texts aren't in this "
@@ -231,4 +242,4 @@ def send(now: datetime | None = None) -> dict:
                                    subject, body, text):
             raise RuntimeError("SendGrid didn't accept the summary.")
         via = "sendgrid"
-    return {"sent": True, "via": via, **b["counts"]}
+    return {"sent": True, "via": via, "mail_read_at": read_at, **b["counts"]}

@@ -172,14 +172,24 @@ def test_the_automatic_reply_is_not_an_answer(greer):
 
 def test_done_on_a_portal_message_until_the_next_one(attorney_session, greer):
     _say("client"); _say("ai")
-    ok = attorney_session.post("/email-review/handled", json={"id": "portal:tgreer", "handled": True})
+    ok = attorney_session.post("/email-review/handled", json={"id": inbox.items(ATTY)[0]["id"], "handled": True})
     assert ok.get_json() == {"success": True}
     assert inbox.items(ATTY)[0]["handled"] is True
     assert json.loads(assistant_tools.get_attention_items(ATTY))["unanswered_client_messages"] == []
     _say("client", "one more thing")
     assert inbox.items(ATTY)[0]["handled"] is False
-    missing = attorney_session.post("/email-review/handled", json={"id": "portal:nobody", "handled": True})
+    missing = attorney_session.post("/email-review/handled", json={"id": "portal:1:nobody", "handled": True})
     assert missing.status_code == 404
+
+
+def test_done_never_covers_a_message_that_arrived_meanwhile(greer):
+    _say("client", "first")
+    on_screen = inbox.items(ATTY)[0]["id"]
+    _say("client", "second")
+    assert inbox.set_handled(ATTY, on_screen, True)
+    [i] = inbox.items(ATTY)
+    assert i["text"] == "second" and i["handled"] is False
+    assert not inbox.set_handled(ATTY, "portal:x:tgreer", True)
 
 
 # ── The one summary email ────────────────────────────────────────────────────
@@ -200,7 +210,7 @@ def test_one_email_covers_the_mailbox_and_the_cases(connected, greer):
     text = mail.get_body(("plain",)).get_content()
     assert mail["To"] == ACCOUNT and mail["Subject"].startswith("Daily summary")
     assert "CLIENTS WAITING FOR A REPLY" in text and "Travis Greer (text" in text
-    assert "URGENT EMAIL" in text and "Clerk: Notice of hearing" in text
+    assert "URGENT EMAIL" in text and "Clerk <clerk@court.example>: Notice of hearing" in text
     assert "NUMBERS NOT ON A CLIENT FILE" in text and "931" in text
     assert "1 more in the mailbox" in text
 
@@ -219,6 +229,19 @@ def test_other_mail_is_mentioned_once_and_not_after_its_cleared(connected, greer
     jobs._update("daily_summary", last_finished=later)
     sections = json.dumps(briefing.build()["sections"])
     assert "Clerk" not in sections and "Travis Greer (text" in sections   # clients stay until answered
+
+
+def test_long_lists_say_how_many_were_left_out(greer):
+    _run(FakeGmail([{**COURT, "id": f"c{n}"} for n in range(18)]))
+    urgent = dict(briefing.build()["sections"])["Urgent email"]
+    assert len(urgent) == 16 and urgent[-1] == "and 3 more in the mailbox"
+
+
+def test_mail_reviewed_while_sending_is_in_the_next_summary(connected, greer):
+    result = briefing.send()
+    later = (datetime.now() + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S")
+    jobs._update("daily_summary", last_finished=later, last_result=result)
+    assert briefing._since(datetime.now()) == result["mail_read_at"] < later
 
 
 def test_expired_gmail_still_gets_a_summary_without_mail(connected, greer, monkeypatch):
@@ -243,8 +266,20 @@ def test_the_summary_says_why_a_client_item_is_urgent(greer):
 
 def test_voice_prompt_says_what_it_is():
     msg = {"from": "x", "subject": "New text", "body": "hi", "voice": {"kind": "text"}}
-    turn = email_review._user_turn(msg, True, NOW.date())
+    turn = email_review._user_turn({**msg, "sender_verified": True}, True, NOW.date())
     assert "Google Voice notification of a text message" in turn and "existing client record" in turn
+    assert "forged" not in turn
+    forged = email_review._user_turn({**msg, "client_address_unverified": True}, False, NOW.date())
+    assert "may be forged" in forged and "existing client record" not in forged
+
+
+def test_the_summary_marks_unauthenticated_senders(greer):
+    fake_voice = {**TEXT_STRANGER, "id": "t3", "auth_results": ""}
+    _run(FakeGmail([COURT, TEXT_STRANGER, fake_voice]))
+    sections = dict(briefing.build()["sections"])
+    assert "may be forged" in sections["Urgent email"][0]
+    voice = sections["Texts and calls from numbers not on a client file"]
+    assert sorted("may be forged" in v for v in voice) == [False, True]
 
 
 def test_the_page(attorney_session):

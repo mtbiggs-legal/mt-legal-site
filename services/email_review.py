@@ -180,6 +180,9 @@ def _user_turn(msg: dict, matched_client: bool, received: date) -> str:
         lines.append(f"This is a Google Voice notification of {what}. Sort and summarize the message "
                      "itself, as if the person had emailed it."
                      + (" The number or contact name is on an existing client record." if matched_client else ""))
+        if not msg.get("sender_verified"):
+            lines.append("Warning: Gmail could not authenticate that this came from Google Voice, so the "
+                         "whole notification, including the number or name, may be forged.")
     elif matched_client:
         lines.append("Note: the sender's address matches an existing client record "
                      "and Gmail authenticated the sender's domain (DMARC). That proves the "
