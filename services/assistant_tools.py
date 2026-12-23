@@ -111,7 +111,9 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
             events.append({"date": d.isoformat(), "weekday": d.strftime("%A"), "time": time,
                            "type": kind, "client": _name(c), "username": c.get("username", ""),
                            "matter": what, "county": c.get("county", ""), "court": c.get("court", ""),
-                           **({"hearing": hearing} if hearing else {})})
+                           **({"hearing": hearing} if hearing else {}),
+                           "calendar_link": "cal:" + (kind == "Court date" and c.get("court_date_gcal_event_id")
+                                                      or d.isoformat())})
 
     for c in _my_clients(attorney):
         matter = c.get("charges") or c.get("case_type") or ""
@@ -146,7 +148,8 @@ def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
                 ev = {"date": d.isoformat(), "weekday": d.strftime("%A"),
                       "time": (g.get("start_datetime") or "")[11:16], "type": "Google Calendar",
                       "client": "", "username": "", "matter": g.get("summary", ""),
-                      "county": "", "court": "", "location": g.get("location", "")}
+                      "county": "", "court": "", "location": g.get("location", ""),
+                      "calendar_link": "cal:" + (g.get("gcal_id") or d.isoformat())}
                 if g.get("added_by_assistant"):
                     ev["event_id"] = g.get("gcal_id", "")      # removable with remove_calendar_event
                 events.append(ev)

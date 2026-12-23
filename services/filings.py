@@ -319,6 +319,8 @@ def mark_filed(username: str, filing_id: str, upload, category: str, hearing_dat
             cur = c.get("next_court_date") or ""
             if not cur or cur < date.today().isoformat() or hearing_date < cur:
                 c["next_court_date"] = hearing_date
+                if gcal_id:                      # the event a later change should move
+                    c["court_date_gcal_event_id"] = gcal_id
 
     saved = storage.update_client_atomic(username, mutate)
     storage._log_activity(username, "filing_filed",

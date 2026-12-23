@@ -356,6 +356,7 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
             if a.get("blocked"):                 # now in the report, so a yes to it counts
                 ctx["shown"].append({k: a[k] for k in ("name", "input", "summary")})
             entry["actions"].append({"summary": a["summary"], "done": bool(a.get("completed")),
+                                     "event": _event_ref(attorney, a),
                                      "result": a.get("blocked") or a.get("receipt", "Unverified; check it.")})
         take(out)
         save()
@@ -427,6 +428,62 @@ def _greeting(entry: dict) -> str:
     return hellos[zlib.crc32(entry["message_id"].encode()) % len(hellos)]
 
 
+_LINK = re.compile(r"\[([^\[\]\n]{1,160})\]\(([^()\s]{1,2000})\)")
+OPEN_EVENT = "Open in Google Calendar"
+
+
+def _calendar_url(ref: str) -> str:
+    """The Google Calendar address for a cal: reference, or ""."""
+    from services import gcal
+    what = ref[4:] if ref.startswith("cal:") else ""
+    if not what or not shared.TOKEN_FILE.exists():
+        return ""
+    return gcal.day_link(what) or gcal.event_link(what)
+
+
+def _calendar_links(text: str) -> str:
+    """Turn her cal: references into real links. The address always comes from here or from Google:
+    one she wrote herself could have come from someone else's document, so it is dropped."""
+    found = {}
+
+    def swap(m):
+        if m.group(2) not in found:
+            found[m.group(2)] = _calendar_url(m.group(2)) if len(found) < 30 else ""
+        url = found[m.group(2)]
+        return f"[{m.group(1)}]({url})" if url else m.group(1)
+    return _LINK.sub(swap, text)
+
+
+def _event_ref(attorney: str, action: dict) -> str:
+    """The cal: reference for a calendar event this action just added or moved, or ""."""
+    result = str(action.get("receipt") or "")
+    if not action.get("completed"):
+        return ""
+    if action["name"] == "update_case_info" and "Google Calendar was updated" in result:
+        client = tools.resolve_client(attorney, action["input"].get("client"))
+        return "cal:" + (client.get("court_date_gcal_event_id") or client.get("next_court_date") or "")
+    if action["name"] == "add_calendar_event":
+        try:
+            return "cal:" + (json.loads(result).get("event_id") or "")
+        except (ValueError, AttributeError):
+            pass
+    return ""
+
+
+def _result(action: dict) -> str:
+    """What the action returned, in words, with a link to the event it added or moved."""
+    text = action["result"]
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = {}
+        text = ("Added to Google Calendar." if data.get("added") else
+                data.get("note") or text if data.get("drafted") else text)
+    url = _calendar_url(action.get("event") or "")
+    return text + (f"\n   [{OPEN_EVENT}]({url})" if url else "")
+
+
 def _report(entry: dict) -> str:
     """Her email: hello, her own words, then the exact record of what the code ran."""
     # A tool can finish by saying it changed nothing ("Not recorded: ...").
@@ -435,12 +492,12 @@ def _report(entry: dict) -> str:
     parts = [_greeting(entry)]
     if entry["problem"]:
         parts.append(entry["problem"])
-    said = _GREETED.sub("", entry["reply"])
+    said = _calendar_links(_GREETED.sub("", entry["reply"]))
     if said:
         parts.append(said[0].upper() + said[1:])
     if done:
         parts.append("Here's exactly what I did:\n\n" + "\n\n".join(
-            f"{i}. {a['summary']}\n   Result: {a['result']}" for i, a in enumerate(done, 1)))
+            f"{i}. {a['summary']}\n   Result: {_result(a)}" for i, a in enumerate(done, 1)))
     if entry["documents"]:
         parts.append("Saved to the client's file:\n\n" + "\n".join(f"- {d}" for d in entry["documents"]))
     if not_done:
@@ -489,7 +546,19 @@ def _html(text: str) -> str:
                 lines.append(line)
         flush()
     return ('<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">'
-            + "".join(out) + "</div>")
+            + _LINK.sub(_anchor, "".join(out)) + "</div>")
+
+
+def _anchor(m) -> str:
+    from services import gcal
+    if not gcal.EVENT_LINK.fullmatch(html.unescape(m.group(2))):
+        return m.group()
+    return f'<a href="{m.group(2)}" style="color:#1a56b0">{m.group(1)}</a>'
+
+
+def _text(report: str) -> str:
+    """The plain-text copy: links written out."""
+    return _LINK.sub(r"\1: \2", report)
 
 
 def report_ids() -> set:
@@ -510,7 +579,7 @@ def _finish(service, state: dict, msg_id: str, clock=time.time) -> None:
     if not re.match(r"(?i)re\s*:", subject):
         subject = "Re: " + subject
     entry["report_id"], placed_in = gmail.deliver_report(
-        service, subject, entry["report"],
+        service, subject, _text(entry["report"]),
         _html(entry["report"]),
         thread_id=entry["thread"], in_reply_to=entry["message_id"])
     if entry["thread"] in state["threads"]:

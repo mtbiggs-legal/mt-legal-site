@@ -13,7 +13,7 @@ and the model reports a setting only when the document matches them.
 import json
 import os
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import anthropic
@@ -195,6 +195,40 @@ def sync_calendar(username: str) -> str:
     if event_id and event_id != old_id:
         storage.update_client_field_atomic(username, "court_date_gcal_event_id", event_id)
     return outcome
+
+
+_COURT_WORDS = re.compile(r"court|hearing|trial|plea|arraign|motion|docket|sentenc|prelim|setting|status|review", re.I)
+
+
+def catch_up_calendar() -> dict:
+    """Add upcoming court dates that never reached Google Calendar (set while it was
+    disconnected, or before the assistant could). Only adds: an event the portal already made,
+    or one the attorney typed there for that client's court date, is left alone."""
+    from services import gcal, storage
+    if not gcal.gcal_connected():
+        return {"skipped": "not connected"}
+    today = date.today()
+    waiting = [c for c in storage.all_clients() if not c.get("archived") and not c.get("court_date_gcal_event_id")
+               and today.isoformat() <= str(c.get("next_court_date") or "") <= (today + timedelta(days=730)).isoformat()]
+    if not waiting:
+        return {"added": 0}
+    events = gcal._fetch_gcal_events_strict(731)         # raises if Google doesn't answer: tried again later
+    seen_to = events[-1]["start_date"] if len(events) >= 250 else "9999"      # one page of events
+    added = already = failed = 0
+    for c in waiting:
+        day = c["next_court_date"]
+        last = (str(c.get("client_name") or "").split() or [""])[-1]
+        if last and any(e["start_date"] == day and _COURT_WORDS.search(e["summary"] or "")
+                        and re.search(rf"\b{re.escape(last)}\b", e["summary"], re.I) for e in events):
+            already += 1
+        elif day <= seen_to:
+            outcome = sync_calendar(c["username"])
+            added, failed = added + (outcome == "ok"), failed + (outcome == "error")
+    if failed:
+        raise RuntimeError(f"{failed} court date(s) didn't reach Google Calendar")
+    if added:
+        gcal.invalidate_events()
+    return {"added": added, "already_there": already}
 
 
 def _setting_type(value) -> str:

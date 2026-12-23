@@ -85,7 +85,7 @@ def test_hour_minus_one_turns_a_job_off(runner, monkeypatch):
 
 
 def test_the_real_jobs_are_registered():
-    assert {j.name for j in jobs.JOBS} == {"overnight_review", "daily_summary"}
+    assert {j.name for j in jobs.JOBS} == {"court_dates", "overnight_review", "daily_summary"}
 
 
 # ── Overnight document review ────────────────────────────────────────────────
@@ -273,7 +273,7 @@ def test_job_routes(attorney_session, monkeypatch):
     started = []
     monkeypatch.setattr(jobs, "run_job", lambda job, now=None: started.append(job.name))
     d = attorney_session.get("/portal/attorney/jobs/status").get_json()
-    assert {j["name"] for j in d["jobs"]} == {"overnight_review", "daily_summary"}
+    assert {j["name"] for j in d["jobs"]} == {"court_dates", "overnight_review", "daily_summary"}
     assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "nope"}).status_code == 400
     assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "daily_summary"}).get_json()["success"]
 

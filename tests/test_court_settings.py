@@ -250,6 +250,39 @@ def test_a_typed_time_is_saved_and_reaches_the_calendar(attorney_session, notice
                         ("ev1", "Court: Motion Hearing — Marcus D. Whitaker", "2026-12-28", "13:30")]
 
 
+def test_missed_court_dates_are_added_to_the_calendar_once(make_client, monkeypatch, gcal_log):
+    from datetime import date, timedelta
+    from services import court_settings, jobs
+    soon, past = (date.today() + timedelta(days=9)).isoformat(), (date.today() - timedelta(days=1)).isoformat()
+    for who, name, day, more in [
+            ("a1", "Ann Ames", soon, {}), ("b1", "Bo Byrd", soon, {}), ("c1", "Cy Cole", soon, {}),
+            ("d1", "Di Dunn", past, {}), ("e1", "Ed Epps", soon, {"archived": True}),
+            ("f1", "Flo Ford", soon, {"court_date_gcal_event_id": "mine"}), ("g1", "Gus Gray", "TBD", {})]:
+        make_client(who, client_name=name)
+        storage.update_client_atomic(who, lambda c: c.update(next_court_date=day, **more))
+    assert court_settings.catch_up_calendar() == {"skipped": "not connected"} and not gcal_log
+    monkeypatch.setattr(gcal, "gcal_connected", lambda: True)
+    monkeypatch.setattr(gcal, "invalidate_events", lambda: None)
+    monkeypatch.setattr(gcal, "_fetch_gcal_events_strict", lambda days: [
+        {"start_date": soon, "summary": "Byrd plea, Div 3"}, {"start_date": soon, "summary": "Call with Cole"}])
+    assert court_settings.catch_up_calendar() == {"added": 2, "already_there": 1}
+    assert sorted(g[1] for g in gcal_log) == ["Court Date: Ann Ames", "Court Date: Cy Cole"]
+    assert court_settings.catch_up_calendar() == {"added": 0, "already_there": 1} and len(gcal_log) == 2
+    assert "court_dates" in [j.name for j in jobs.JOBS]
+
+
+def test_a_failed_catch_up_is_tried_again(make_client, monkeypatch):
+    from datetime import date
+    from services import court_settings
+    make_client("a1", client_name="Ann Ames")
+    storage.update_client_atomic("a1", lambda c: c.update(next_court_date=date.today().isoformat()))
+    monkeypatch.setattr(gcal, "gcal_connected", lambda: True)
+    monkeypatch.setattr(gcal, "_fetch_gcal_events_strict", lambda days: [])
+    monkeypatch.setattr(gcal, "gcal_court_event", lambda *a: ("error", None))
+    with pytest.raises(RuntimeError):
+        court_settings.catch_up_calendar()
+
+
 def test_saves_that_say_nothing_about_the_time_keep_it(attorney_session, notice, gcal_log):
     _update(attorney_session, next_court_date="2026-12-28", next_court_time="09:00")
     before = storage.load_client("cw")["next_court_setting"]

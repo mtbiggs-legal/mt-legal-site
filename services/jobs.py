@@ -46,7 +46,13 @@ def _summary():
     return briefing.send()
 
 
+def _court_dates():
+    from services import court_settings
+    return court_settings.catch_up_calendar()
+
+
 JOBS = [
+    Job("court_dates", "Court dates to Google Calendar", lambda: 6, _court_dates),
     Job("overnight_review", "Overnight document review", lambda: shared.DOC_REVIEW_HOUR, _review),
     Job("daily_summary", "End-of-day summary email", lambda: shared.DAILY_SUMMARY_HOUR, _summary),
 ]

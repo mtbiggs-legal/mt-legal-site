@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import logging
+import re
 import threading
 import time
 import shared
@@ -293,10 +294,12 @@ def gcal_court_event(event_id, summary: str, description: str, date_str: str, ti
                 return "ok", event_id
             except Exception as exc:
                 if _gcal_status(exc) not in (404, 410):
+                    log.warning("Google Calendar refused a court date: %s", type(exc).__name__)
                     return "error", event_id
         created = events.insert(calendarId="primary", body=body).execute()
         return "ok", created.get("id")
-    except Exception:
+    except Exception as exc:
+        log.warning("Google Calendar refused a court date: %s", type(exc).__name__)
         return "error", event_id
 
 
@@ -340,6 +343,32 @@ def gcal_delete_event(event_id: str) -> str:
 # Tagged with a private property, so the assistant can remove only what it added.
 
 ASSISTANT_TAG = {"private": {"mtl_source": "assistant"}}
+
+
+EVENT_LINK = re.compile(r"https://(?:www|calendar)\.google\.com/calendar/[\w./?=&%~+-]+")
+
+
+def event_link(event_id: str) -> str:
+    """Google's own link that opens this event, or "" (gone, or Google didn't answer)."""
+    if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists() or not event_id:
+        return ""
+    link = next((e.get("html_link") for e in cached_events()[0] if e.get("gcal_id") == event_id), "")
+    if not link:                                 # just added, or further out than the copy
+        try:
+            ev = get_calendar_service().events().get(calendarId="primary", eventId=event_id).execute()
+        except Exception:
+            return ""
+        link = ev.get("htmlLink", "") if ev.get("status") != "cancelled" else ""
+    return link if EVENT_LINK.fullmatch(link or "") else ""
+
+
+def day_link(day: str) -> str:
+    """A link that opens Google Calendar on this date (YYYY-MM-DD), or ""."""
+    try:
+        d = datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return ""
+    return f"https://calendar.google.com/calendar/r/day/{d.year}/{d.month}/{d.day}"
 
 
 def assistant_event_body(summary: str, date_str: str, time_str: str = "", minutes: int = 60,
@@ -416,6 +445,7 @@ def _fetch_gcal_events_strict(days_ahead: int = 180) -> list:
             "start_date":     date_str or datetime_str[:10],
             "start_datetime": datetime_str,
             "gcal_id":        item.get("id", ""),
+            "html_link":      item.get("htmlLink", ""),
             "location":       item.get("location", ""),
             "added_by_assistant": ((item.get("extendedProperties") or {}).get("private") or {})
                                   .get("mtl_source") == "assistant",

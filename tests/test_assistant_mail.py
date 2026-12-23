@@ -576,6 +576,65 @@ def test_a_document_read_since_then_ends_the_free_pass():
         assert ok("send_client_message", _chat("find_clients"), others=True, offered=offer, now_own="yes") is counts
 
 
+EVENT = "https://www.google.com/calendar/event?eid=YWJj&ctz=America/Chicago"
+
+
+@pytest.fixture
+def linked(court, monkeypatch):
+    from services import gcal
+    shared.TOKEN_FILE.write_text("{}")
+    monkeypatch.setattr(gcal, "GOOGLE_LIBS", True)
+    monkeypatch.setattr(gcal, "cached_events", lambda wait=0: ([
+        {"start_date": "2026-12-30", "summary": "Lunch", "gcal_id": "lunch1", "html_link": EVENT}], False))
+
+    class Google:                                              # an event the copy doesn't have yet
+        def events(self): return self
+        def get(self, calendarId, eventId): self.id = eventId; return self
+        def execute(self): return {"htmlLink": EVENT + "&n=" + self.id} if self.id == "ev1" else {"status": "cancelled"}
+    monkeypatch.setattr(gcal, "get_calendar_service", Google)
+
+
+def _page(box):
+    return box.sent[-1].get_body(("html",)).get_content()
+
+
+def test_her_email_links_to_his_calendar(box, monkeypatch, linked):
+    calls = _script(monkeypatch, ASK, _say("- [Lunch, Wed](cal:lunch1)\n- [Dec 29](cal:2026-12-29)\n"
+                                           "- [Old](cal:gone99)\n- [Pay here](https://evil.example/x)"))
+    _email(box, body="What's next week?", subject="")
+    mail.check(box, NOW)
+    rows = json.loads(calls[1]["messages"][-1]["content"][0]["content"])["events"]
+    assert [r["calendar_link"] for r in rows] == ["cal:2026-12-29", "cal:lunch1"]
+    page = _page(box)
+    assert f'<a href="{EVENT.replace("&", "&amp;")}"' in page and ">Lunch, Wed</a>" in page
+    assert 'href="https://calendar.google.com/calendar/r/day/2026/12/29"' in page
+    assert page.count("<a ") == 2 and "evil" not in page and "Pay here" in page and "cal:" not in page
+    assert "Dec 29: https://calendar.google.com/calendar/r/day/2026/12/29" in _body(box)
+
+
+def test_a_court_time_she_sets_links_to_the_event(box, monkeypatch, linked):
+    _script(monkeypatch, _use("update_case_info", {"client": "greer", "changes": {"next_court_time": "9am"}}), _say("Set."))
+    _email(box, body="Greer is at 9am", subject="")
+    mail.check(box, NOW)
+    assert _page(box).count("<a ") == 1 and "n=ev1" in _page(box) and ">Open in Google Calendar</a>" in _page(box)
+
+
+def test_an_event_she_adds_reads_plainly_and_links(box, monkeypatch, linked):
+    from services import gcal
+    monkeypatch.setattr(gcal, "gcal_assistant_create", lambda body: "ev1")
+    _script(monkeypatch, _use("add_calendar_event", {"title": "Prep", "date": "2027-01-08"}), _say("Added."))
+    _email(box, body="Put prep on Jan 8", subject="")
+    mail.check(box, NOW)
+    assert "Result: Added to Google Calendar." in _body(box) and "event_id" not in _body(box) and "n=ev1" in _page(box)
+
+
+def test_no_links_when_the_calendar_is_not_connected(box, monkeypatch, court):
+    _script(monkeypatch, _say("You have [Dec 29](cal:2026-12-29)."))
+    _email(box, body="What's next?", subject="")
+    mail.check(box, NOW)
+    assert "<a " not in _page(box) and "You have Dec 29." in _body(box)
+
+
 @pytest.mark.parametrize("own, several, ok", [
     ("yes", False, True), ("Yes please!", False, True), ("Yep, send it. Thanks Alley", False, True),
     ("yes\n\nSent from my iPhone", False, True), ("Go ahead\n-- \nMadison T. Biggs\n615-555-0100", False, True),
