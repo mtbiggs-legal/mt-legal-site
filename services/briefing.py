@@ -146,6 +146,11 @@ def build(now: datetime | None = None, mail: bool = True) -> dict:
     extra = []
     if att.get("unresolved_conflicts"):
         extra.append("Unresolved conflict checks: " + ", ".join(att["unresolved_conflicts"]))
+    for e in att["intakes_awaiting_review"][:10]:
+        dates = "; ".join(f"{d['label'].lower()} {_fmt_day(d['date'])}" for d in e["dates_within_30_days"])
+        extra.append(f"New intake to review: {e['name']}" + (f" ({dates})" if dates else ""))
+    if len(att["intakes_awaiting_review"]) > 10:
+        extra.append(f"and {len(att['intakes_awaiting_review']) - 10} more intakes to review")
     if att.get("open_leads"):
         extra.append(f"Open leads: {att['open_leads']}")
     for d in att.get("drafts_to_review") or []:

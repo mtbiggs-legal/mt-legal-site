@@ -312,7 +312,11 @@ def get_attention_items(attorney: str) -> str:
     return _dump({"tasks_due_within_7_days": sorted(tasks_due, key=lambda t: t["days_left"]),"court_within_7_days": sorted(soon, key=lambda x: x["days"]),
                   "need_follow_up": sorted(follow_up, key=lambda x: -x["days_since_contact"]),
                   "unanswered_client_messages": unanswered, "unresolved_conflicts": conflicts,
-                  "open_leads": len(leads), "drafts_to_review": drafts,
+                  "open_leads": len(leads),
+                  "intakes_awaiting_review": [
+                      {"name": (e.get("fields") or {}).get("full_name", ""), "received": e.get("submitted_at", ""),
+                       "dates_within_30_days": e.get("urgent_dates") or []} for e in _intakes(attorney)],
+                  "drafts_to_review": drafts,
                   "court_dates_without_notice_on_file": court["no_notice"],
                   "court_dates_passed_nothing_new_set": court["passed"],
                   "possible_duplicate_time": doubled,
@@ -373,12 +377,32 @@ def _leads(attorney: str, include_archived: bool = False) -> list:
     return out
 
 
+def _intakes(attorney: str) -> list:
+    """Website intake forms the attorney hasn't approved or declined yet. They
+    share the portal's Incoming Leads tab with the leads."""
+    from services import intake_queue
+    return intake_queue.list_pending(attorney)
+
+
 def list_leads(attorney: str, limit: int = 20) -> str:
     limit = max(1, min(int(limit or 20), 50))
+    leads, intakes = _leads(attorney), _intakes(attorney)
     rows = [{"name": l.get("name", ""), "received": l.get("timestamp", ""), "case_type": l.get("case_type", ""),
              "phone": l.get("phone", ""), "email": l.get("email", ""), "source": l.get("source", ""),
-             "notes": (l.get("notes") or "")[:500]} for l in _leads(attorney)[:limit]]
-    return _dump({"count": len(rows), "leads": rows})
+             "kind": "follow-up request" if l.get("type") == "follow_up" else "lead",
+             "notes": (l.get("notes") or l.get("message") or "")[:500]} for l in leads[:limit]]
+    waiting = []
+    for e in intakes[:limit]:
+        f = e.get("fields") or {}
+        waiting.append({"name": f.get("full_name", ""), "received": e.get("submitted_at", ""),
+                        **{k: f.get(k, "") for k in ("case_type", "phone", "email", "county", "court_name",
+                                                     "case_no", "court_date_1", "arrest_date",
+                                                     "opposing_party", "referral_source")},
+                        "dates_within_30_days": e.get("urgent_dates") or [],
+                        "untrusted_message": (f.get("matter_description") or "")[:1000]})
+    return _dump({"total": len(leads) + len(intakes),
+                  "intakes_awaiting_review_count": len(intakes), "intakes_awaiting_review": waiting,
+                  "leads_count": len(leads), "leads": rows})
 
 
 def get_signature_status(attorney: str, client: str) -> str:
@@ -1334,7 +1358,7 @@ DATA_TOOLS = {
                            _schema({"month": {"type": "string", "description": "YYYY-MM"}}, ["month"])),
     "get_attention_items": (get_attention_items, "What needs the attorney now: court within 7 days, "
                             "clients not contacted in 30+ days, unanswered client messages, unresolved "
-                            "conflict checks, open leads, court dates in the next 30 days with no notice found "
+                            "conflict checks, open leads, website intakes awaiting review, court dates in the next 30 days with no notice found "
                             "on file, court dates that passed with nothing new set, and time logged in the "
                             "last 14 days that may be entered twice.", _schema({}, [])),
     "get_client_timeline": (get_client_timeline, "One client's history in date order from the portal's records: "
@@ -1395,7 +1419,10 @@ DATA_TOOLS = {
                                                     "description": "Extra closed days (clerk closures, "
                                                     "election days), YYYY-MM-DD"}},
                                    ["rule", "date"])),
-    "list_leads": (list_leads, "Open incoming leads (prospective clients), newest first.",
+    "list_leads": (list_leads, "Everything in the portal's Incoming Leads tab, newest first: "
+                   "intakes_awaiting_review (full website intake forms the attorney hasn't approved or declined) "
+                   "and leads (quick contact and follow-up requests). Always report both. The attorney approves "
+                   "or declines an intake in that tab; you can't.",
                    _schema({"limit": {"type": "integer"}}, [])),
     "get_signature_status": (get_signature_status, "E-signature requests for one client: who has "
                              "signed, who hasn't, and where the signed copy was saved.",
