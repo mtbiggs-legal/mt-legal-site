@@ -344,6 +344,7 @@ function selectClient(username) {
       populateResearch(c);
       populateSecurity(c);
       if (window.populateBilling) populateBilling(c);
+      if (window.populateChecklist) populateChecklist(c);
       if (window.populateFelony) populateFelony(c);
       if (window.populateEngagement) populateEngagement(c);
       if (window.populateCaseDates) populateCaseDates(c);

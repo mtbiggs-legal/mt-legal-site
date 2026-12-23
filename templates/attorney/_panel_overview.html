@@ -37,6 +37,23 @@
 
   </div>
 
+  <!-- Matter checklist: the must-do steps for the current matter (attorney only) -->
+  <div class="card mc-card" id="mc-card" style="display:none;margin-bottom:1.1rem">
+    <div class="mc-head">
+      <div>
+        <div class="portal-section-title" style="margin-bottom:0">Matter Checklist</div>
+        <span class="sec-note" id="mc-matter"></span>
+      </div>
+      <div class="mc-head-side">
+        <strong id="mc-progress" aria-live="polite"></strong>
+        <select id="mc-track" aria-label="Checklist for this matter"></select>
+      </div>
+    </div>
+    <div class="mc-bar" aria-hidden="true"><span id="mc-bar-fill"></span></div>
+    <ol class="mc-list" id="mc-list"></ol>
+    <div id="mc-result" role="status"></div>
+  </div>
+
   <div class="card" id="case-dates-card" style="margin-bottom:1.1rem">
     <div class="portal-section-title">Case dates</div>
     <div id="case-dates-list"></div>

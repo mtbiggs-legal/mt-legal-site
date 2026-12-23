@@ -238,7 +238,10 @@ function saveCaseDetails() {
 function populateClientInfo(c) {
   if (typeof loadMatters === "function") loadMatters(c.username);
   document.getElementById("ci-name").value         = c.client_name      || "";
-  document.getElementById("ci-case-type").value    = c.case_type        || "Criminal Defense";
+  const caseType = document.getElementById("ci-case-type");
+  // A type the menu doesn't list (from an intake, say) is added, so saving can't blank it.
+  if (c.case_type && ![...caseType.options].some(o => o.value === c.case_type)) caseType.add(new Option(c.case_type, c.case_type));
+  caseType.value = c.case_type || "Criminal Defense";
   document.getElementById("ci-phone").value        = c.phone            || "";
   document.getElementById("ci-email").value        = c.email            || "";
   document.getElementById("ci-court-date").value   = c.next_court_date  || "";
@@ -685,6 +688,7 @@ function saveClientInfo() {
     if (d.success) {
       Object.assign(_currentClient, payload, {next_court_setting: d.next_court_setting});
       populateOverview(_currentClient);
+      if (window.populateChecklist) populateChecklist(_currentClient);   // the case type picks the list
       populateDocuments(_currentClient);
       // refresh sidebar label
       const btn = document.getElementById("cli-" + _currentClient.username);

@@ -1,9 +1,9 @@
-"""blueprints/matters.py — list, open, switch, close and reopen a client's matters."""
+"""blueprints/matters.py — list, open, switch, close and reopen a client's matters; each matter's checklist."""
 
 from flask import Blueprint, jsonify, request, session
 
 from shared import require_attorney
-from services import audit, matters, storage
+from services import audit, matter_checklists, matters, storage
 from services.accounts import load_client_for_attorney
 from services.conflicts import clean_names, record_check, redact_hits, hit_message
 
@@ -48,6 +48,43 @@ def matters_open():
     hits = redact_hits(check["hits"], session["username"])
     return jsonify({"success": True, "matter": matter,
                     "conflict_warnings": [hit_message(h) for h in hits], "conflict_hits": hits})
+
+
+@matters_bp.route("/portal/attorney/matter-checklist/<username>")
+@require_attorney
+def matter_checklist(username):
+    client = load_client_for_attorney(username)
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    try:
+        return jsonify({"checklist": matter_checklists.view(client["username"])})
+    except matter_checklists.ChecklistError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@matters_bp.route("/portal/attorney/matter-checklist", methods=["POST"])
+@require_attorney
+def matter_checklist_save():
+    """Pick the matter's list ({track}) or record a step ({track, key, status and/or note})."""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    client = load_client_for_attorney(str(data.get("username") or ""))
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    username, matter = client["username"], str(data.get("matter") or "")
+    track, key = str(data.get("track") or ""), str(data.get("key") or "")
+    try:
+        if key:
+            view = matter_checklists.set_step(username, matter, track, key, session["username"],
+                                              data.get("status"), data.get("note"))
+            what = {"done": "done", "na": "doesn't apply", "": "not done"}.get(data.get("status"), "note changed")
+            audit.record("matter_checklist", client=username, detail=f"{track}/{key}: {what}")
+        else:
+            view = matter_checklists.choose(username, matter, track)
+            audit.record("matter_checklist", client=username, detail=f"list: {track}")
+    except matter_checklists.ChecklistError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"success": True, "checklist": view})
 
 
 @matters_bp.route("/portal/attorney/matters/<action>", methods=["POST"])

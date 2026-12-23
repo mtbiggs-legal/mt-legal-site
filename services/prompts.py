@@ -231,7 +231,7 @@ def _draft_prompt(case_type: str) -> str:
     case_type = prompt_case_type(case_type)
     if case_type == "Crypto LLC Formation":
         return DRAFT_PROMPTS.get("Crypto LLC", DRAFT_PROMPTS["Civil"])
-    if case_type == "Estate Planning":
+    if case_type in ("Estate Planning", "Crypto Trust Planning"):
         return DRAFT_PROMPTS.get("Estate", DRAFT_PROMPTS["Civil"])
     if case_type in DRAFT_PROMPTS:
         return DRAFT_PROMPTS[case_type]

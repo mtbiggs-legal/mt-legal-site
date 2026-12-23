@@ -82,6 +82,7 @@ function _liveRefreshClient(username) {
       _currentClient = c;
 
       renderOverviewStats(c);
+      if (old.case_type !== c.case_type || checklistOutdated(c)) populateChecklist(c);
       _liveField("ov-case-no", old.case_no, c.case_no);
       _liveField("ov-charges", old.charges, c.charges);
       _liveField("ov-charge-level", old.charge_level, c.charge_level);

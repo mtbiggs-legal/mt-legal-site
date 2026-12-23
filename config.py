@@ -103,7 +103,7 @@ class Settings:
             "Family Law — Divorce", "Family Law — Child Custody", "Family Law — Other",
             "Real Estate", "Employment Law", "DeFi / Crypto Law", "Crypto LLC Formation",
             "Real World Assets Tokenization", "AI / Technology Law", "Civil Rights",
-            "Stablecoins / Agentic Payments", "Estate Planning", "Other",
+            "Stablecoins / Agentic Payments", "Estate Planning", "Crypto Trust Planning", "Other",
             "Criminal Defense — DUI", "Criminal Defense — Drug Possession",
             "Criminal Defense — Probation Violation", "Criminal Defense — Domestic Violence",
             "Order of Protection",
