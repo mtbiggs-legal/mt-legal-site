@@ -1057,6 +1057,8 @@ def _prep_esign(attorney, inp):
     who = ", ".join(f"{s['name']} <{s['email']}>" for s in signers)
     mode = " (test mode, not legally binding)" if shared.DROPBOX_SIGN_TEST_MODE else ""
     summary = f"Send {category}/{filename} for e-signature{mode} to: {who}"
+    if (inp.get("subject") or "").strip():
+        summary += f"\n\nSubject: {inp['subject'].strip()}"
     if (inp.get("message") or "").strip():
         summary += f"\n\nMessage: {inp['message'].strip()}"
     return c, category, filename, signers, summary

@@ -490,8 +490,8 @@ def test_set_it_for_9_means_the_client_she_just_told_him_about(box, monkeypatch,
     _script(monkeypatch, ASK, _say("You have one court date, Dec 29 for Travis Greer, but no time is on file."),
             _use(*SET_9), _say("Done, Greer is set for 9."))
     _first(box)
-    _email(box, "m2", "can you set it for 9am", "Re: Next week", thread="tm1", ago=5)
-    mail.check(box, NOW)
+    _email(box, "m2", "can you set it for 9am", "Re: Next week", thread="tm1", ago=-60)
+    mail.check(box, NOW + 90)
     assert _court_time() == "09:00" and "Here's exactly what I did" in _body(box), _body(box)
 
 
@@ -499,8 +499,8 @@ def test_a_new_email_right_after_carries_on_too(box, monkeypatch, court):
     calls = _script(monkeypatch, ASK, _say("You have one court date, Dec 29 for Travis Greer, but no time is on file."),
                     _use(*SET_9), _say("Done, Greer is set for 9."))
     _first(box)
-    _email(box, "m2", "can you set it for 9am", "", ago=5)
-    mail.check(box, NOW)
+    _email(box, "m2", "can you set it for 9am", "", ago=-60)
+    mail.check(box, NOW + 90)
     sent = calls[2]["messages"][0]["content"][0]["text"]
     assert "What court dates do I have next week?" in sent and "Dec 29 for Travis Greer" in sent
     assert _court_time() == "09:00", _body(box)
@@ -514,8 +514,8 @@ def test_an_old_exchange_is_not_brought_up(box, monkeypatch, court):
     for t in state["threads"].values():
         t["at"] -= mail.CARRY_ON + 60
     mail._save(state)
-    _email(box, "m2", "can you set it for 9am", "", ago=5)
-    mail.check(box, NOW)
+    _email(box, "m2", "can you set it for 9am", "", ago=-60)
+    mail.check(box, NOW + 90)
     assert "Travis Greer" not in calls[2]["messages"][0]["content"][0]["text"]
 
 
@@ -528,8 +528,8 @@ def test_she_still_cannot_be_steered_to_another_client(box, monkeypatch, court, 
     _script(monkeypatch, ASK, _say("You have one court date, Dec 29 for Travis Greer, but no time is on file."),
             _use("update_case_info", {"client": client, "changes": {"next_court_time": "9:00 AM"}}), _say("Which client?"))
     _first(box)
-    _email(box, "m2", body, "Re: Next week", thread="tm1", ago=5)
-    mail.check(box, NOW)
+    _email(box, "m2", body, "Re: Next week", thread="tm1", ago=-60)
+    mail.check(box, NOW + 90)
     assert bool(_court_time(client)) is ran and "What I didn't do" in _body(box)
 
 
@@ -538,11 +538,11 @@ def test_sending_needs_one_clear_client_and_a_yes_is_enough(box, monkeypatch, co
     _script(monkeypatch, ASK, _say("You have two: Travis Greer on Dec 29 and Bella Stone on Dec 30."),
             _use(*message, "tu_a"), _say("Did you mean Greer?"), _use(*message, "tu_b"), _say("Sent."))
     _first(box, "You have two: Travis")
-    _email(box, "m2", "let him know it's at 9", "Re: Next week", thread="tm1", ago=10)
-    mail.check(box, NOW)
+    _email(box, "m2", "let him know it's at 9", "Re: Next week", thread="tm1", ago=-60)
+    mail.check(box, NOW + 90)
     assert not storage.load_client("tgreer").get("messages") and "What I didn't do" in _body(box)
-    _email(box, "m3", "yes", "Re: Next week", thread="tm1", ago=5)
-    mail.check(box, NOW)
+    _email(box, "m3", "yes", "Re: Next week", thread="tm1", ago=-120)
+    mail.check(box, NOW + 150)
     assert storage.load_client("tgreer")["messages"][-1]["text"] == "Court is at 9.", _body(box)
 
 
@@ -555,8 +555,8 @@ def test_only_a_yes_to_the_exact_message_sends_it(box, monkeypatch, court, reply
     _script(monkeypatch, ASK, ask("Court is at 9.", "tu_a"), _say("I need your OK first."), ask(text, "tu_b"), _say("Ok."))
     _first(box, "I need your OK")
     assert "Court is at 9." in _body(box) and "reply yes" in _body(box)
-    _email(box, "m2", reply, "Re: Next week", thread="tm1", ago=5)
-    mail.check(box, NOW)
+    _email(box, "m2", reply, "Re: Next week", thread="tm1", ago=-60)
+    mail.check(box, NOW + 90)
     assert bool(storage.load_client("tgreer").get("messages")) is sent, _body(box)
 
 
@@ -564,9 +564,34 @@ def test_a_document_read_since_then_ends_the_free_pass():
     ctx = {"told": "Travis Greer has court.", "others": False, "offered": [], "forwarded": False, "now_own": "do it", "start": 0}
     from services import assistant_tools as tools
     greer = tools.resolve_client("Endocide", "tgreer")
-    ok = lambda name, conv, **kw: mail._carried_on("Endocide", name, {"text": "Hi"}, greer, {**ctx, **kw}, conv)
+    ok = lambda name, conv, **kw: mail._carried_on("Endocide", {"name": name, "input": {}, "summary": "s"}, greer,
+                                                     {**ctx, **kw}, conv)
     assert ok("update_case_info", _chat("get_client_details")) and not ok("send_client_message", _chat("get_client_details"))
     assert ok("send_client_message", _chat("find_clients")) and not ok("update_case_info", _chat("read_document"))
     assert not ok("update_case_info", _chat("find_clients"), forwarded=True)
     assert not ok("send_client_message", _chat("find_clients"), now_own="thank greer")
     assert not ok("send_client_message", _chat("find_clients"), others=True)      # her email may have been steered
+    for shown, counts in (("s", True), ("the file has changed since", False)):
+        offer = [{"name": "send_client_message", "input": {}, "summary": shown}]
+        assert ok("send_client_message", _chat("find_clients"), others=True, offered=offer, now_own="yes") is counts
+
+
+@pytest.mark.parametrize("own, several, ok", [
+    ("yes", False, True), ("Yes please!", False, True), ("Yep, send it. Thanks Alley", False, True),
+    ("yes\n\nSent from my iPhone", False, True), ("Go ahead\n-- \nMadison T. Biggs\n615-555-0100", False, True),
+    ("yes, but wait until Monday", False, False), ("yes I saw it", False, False), ("ok thanks", False, False),
+    ("yes don't send it", False, False), ("", False, False),
+    ("yes", True, False), ("yes to both", True, True), ("yes, send them", True, True),
+])
+def test_what_counts_as_a_yes(own, several, ok):
+    assert mail._says_yes(own, several) is ok
+
+
+@pytest.mark.parametrize("thread, ago", [("tm1", 5), ("", -60)])       # before he saw it; a new email, not a reply
+def test_a_yes_must_answer_the_email_that_showed_it(box, monkeypatch, court, thread, ago):
+    ask = lambda i: _use("send_client_message", {"client": "tgreer", "text": "Court is at 9."}, i)
+    _script(monkeypatch, ASK, ask("tu_a"), _say("I need your OK first."), ask("tu_b"), _say("Ok."))
+    _first(box, "I need your OK")
+    _email(box, "m2", "yes", "Re: Next week" if thread else "", thread=thread, ago=ago)
+    mail.check(box, NOW + 90)
+    assert not storage.load_client("tgreer").get("messages")

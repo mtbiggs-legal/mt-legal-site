@@ -164,7 +164,7 @@ STANDING = frozenset({"save_preference", "forget_preference"})
 # action that email showed as not done.
 OUTWARD = frozenset({"send_client_message", "send_for_signature", "record_payment", "set_flat_fee"})
 # Looking these up again doesn't stop a follow-up from carrying on.
-LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_attention_items"})
+LOOKUPS = frozenset({"get_schedule", "get_client_details"})
 
 
 # Lookups that return only dates, figures, or the attorney's and the portal's own words. What
@@ -220,16 +220,37 @@ def _names_client(attorney: str, client: dict, words: str) -> bool:
     return any(len(w) > 2 for w in (mine & said) - others - _COMMON)
 
 
-_YES = re.compile(r"\s*(?:yes|yeah|yep|yup|go ahead|send it|send that|do it|approved|confirmed)\b", re.I)
+_YES = re.compile(r"(?:yes|yeah|yep|yup|go ahead|send (?:it|that|them)|do (?:it|that|them)|approved?|confirmed)\b")
+_YES_EXTRA = re.compile(r"(?:please|thanks|thank you|alley|ok|okay|sure|and|to|all|both|of (?:it|them)|"
+                        r"that's right|correct|looks good)\b")
+_SIGNATURE = re.compile(r"\n(?:--[ \t]*(?:\n|\Z)|Sent from ).*", re.S | re.I)
 
 
-def _carried_on(attorney: str, name: str, inp: dict, client: dict, ctx: dict, conv: dict) -> bool:
+def _says_yes(own: str, several: bool) -> bool:
+    """Whether the whole email is a yes. Anything more ("yes, but wait until Monday") is not,
+    and neither is a bare yes when she had shown several actions."""
+    left = re.sub(r"[\s,.!;-]+", " ", _SIGNATURE.sub("", own).replace("\u2019", "'").lower()).strip()
+    yes = every = False
+    while left:
+        m = _YES.match(left)
+        yes = yes or bool(m)
+        m = m or _YES_EXTRA.match(left)
+        if not m:
+            return False
+        every = every or m.group() in ("all", "both", "send them", "do them")
+        left = left[m.end():].strip()
+    return yes and (every or not several)
+
+
+def _carried_on(attorney: str, action: dict, client: dict, ctx: dict, conv: dict) -> bool:
     """Whether the client is one her last email told the attorney about, and this email carries
     on from it ("set it for 9"). Never when this email brought other people's text with it."""
+    name = action["name"]
     told, outward = ctx["told"].lower(), name in OUTWARD
     if ctx["forwarded"] or _read_others_text(conv, ctx["start"] + 1, frozenset() if outward else LOOKUPS):
         return False
-    if outward and _YES.match(ctx["now_own"]) and {"name": name, "input": inp} in ctx["offered"]:
+    asked = {k: action.get(k) for k in ("name", "input", "summary")}      # the summary is what was shown
+    if outward and asked in ctx["offered"] and _says_yes(ctx["now_own"], len(ctx["offered"]) > 1):
         return True
     if not told or not _names_client(attorney, client, told):
         return False
@@ -252,7 +273,7 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
         return "I had read text written by other people, so a standing preference has to be changed in the portal chat."
     if others_text and name in NAMED_CLIENT:
         client = tools.resolve_client(attorney, inp.get("client"))
-        if not _names_client(attorney, client, words) and not (carried_on and carried_on(name, inp, client)):
+        if not _names_client(attorney, client, words) and not (carried_on and carried_on(action, client)):
             return ("I had read text written by other people, and your email doesn't clearly name this client. "
                     + ("If this is right, reply yes. " if name in OUTWARD else "")
                     + "Or reply with the client's full name.")
@@ -304,8 +325,8 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
     """Run the instructions, recording each step in `entry` as it happens."""
     ctx["start"] = len(conv["messages"])
 
-    def carried_on(name, inp, client):
-        return _carried_on(attorney, name, inp, client, ctx, conv)
+    def carried_on(action, client):
+        return _carried_on(attorney, action, client, ctx, conv)
 
     def take(out):
         entry["reply"] = "\n\n".join(p for p in (entry.get("reply", ""), out["reply"]) if p)
@@ -324,7 +345,6 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
                    else f"One email can make at most {MAX_ACTIONS} changes.")
             if why:
                 a["blocked"] = why
-                ctx["shown"].append({"name": a["name"], "input": a["input"]})
             else:
                 decisions[a["id"]] = True
                 ran += 1
@@ -333,6 +353,8 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
         out = assistant.confirm(conv, decisions)
         entry["trying"] = []
         for a in actions:
+            if a.get("blocked"):                 # now in the report, so a yes to it counts
+                ctx["shown"].append({k: a[k] for k in ("name", "input", "summary")})
             entry["actions"].append({"summary": a["summary"], "done": bool(a.get("completed")),
                                      "result": a.get("blocked") or a.get("receipt", "Unverified; check it.")})
         take(out)
@@ -341,7 +363,7 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
         entry["problem"] = "I stopped before finishing because this took too many steps."
 
 
-def _process(service, state: dict, msg: dict, account: str, now: float) -> None:
+def _process(service, state: dict, msg: dict, account: str, now: float, clock=time.time) -> None:
     attorney = shared.MANAGING_PARTNER["username"]
     thread = state["threads"].get(msg["thread_id"]) or {}
     entry = {"at": now, "status": "started", "subject": msg["subject"][:200], "thread": msg["thread_id"],
@@ -360,8 +382,11 @@ def _process(service, state: dict, msg: dict, account: str, now: float) -> None:
     if not entry["problem"]:
         said = (thread.get("own", "") + "\n" + own)[-12000:]
         last = _last_exchange(state, thread, now)
-        ctx = {"told": last.get("told", ""), "others": last.get("others", True), "shown": [],
-               "offered": last.get("offered") or [], "forwarded": "untrusted_" in text, "now_own": own}
+        # Only what had reached the attorney before this email was written counts as seen.
+        def seen(t):
+            return t if 0 < t.get("sent_at", 0) < msg["received_ms"] / 1000 else {}
+        ctx = {"told": seen(last).get("told", ""), "others": last.get("others", True), "shown": [],
+               "offered": seen(thread).get("offered") or [], "forwarded": "untrusted_" in text, "now_own": own}
         conv = None
         try:
             conv = assistant.get_conversation(thread.get("chat", ""), attorney)
@@ -383,7 +408,7 @@ def _process(service, state: dict, msg: dict, account: str, now: float) -> None:
             state["threads"][msg["thread_id"]].update(
                 asked=own[:400], offered=ctx["shown"], others=_read_others_text(conv),
                 told="\n".join([entry["reply"], *(a["summary"] for a in entry["actions"] if a["done"])]).strip())
-    _finish(service, state, msg["id"])
+    _finish(service, state, msg["id"], clock)
 
 
 # ── The report ───────────────────────────────────────────────────────────────
@@ -473,7 +498,7 @@ def report_ids() -> set:
     return {e["report_id"] for e in (state.get("mail") or {}).values() if e.get("report_id")}
 
 
-def _finish(service, state: dict, msg_id: str) -> None:
+def _finish(service, state: dict, msg_id: str, clock=time.time) -> None:
     """Write the report, then send it. An unsent report is kept and tried again."""
     entry = state["mail"][msg_id]
     if entry["status"] == "started":
@@ -488,8 +513,10 @@ def _finish(service, state: dict, msg_id: str) -> None:
         service, subject, entry["report"],
         _html(entry["report"]),
         thread_id=entry["thread"], in_reply_to=entry["message_id"])
-    if placed_in and entry["thread"] in state["threads"]:       # so a reply there continues the chat
-        state["threads"].setdefault(placed_in, state["threads"][entry["thread"]])
+    if entry["thread"] in state["threads"]:
+        state["threads"][entry["thread"]]["sent_at"] = clock()
+        if placed_in:                            # so a reply there continues the chat
+            state["threads"][placed_in] = dict(state["threads"][entry["thread"]])
     entry.pop("report")
     entry["status"] = "reported"
     _save(state)
@@ -499,7 +526,10 @@ def _finish(service, state: dict, msg_id: str) -> None:
 
 def check(service, now: float | None = None) -> int:
     """Handle new emailed instructions. Returns how many were handled."""
-    now = now or time.time()
+    now, began = now or time.time(), time.monotonic()
+
+    def clock():
+        return now + time.monotonic() - began
     address = shared.ASSISTANT_EMAIL
     state = _load(now)
     _prune(state, now)
@@ -510,7 +540,7 @@ def check(service, now: float | None = None) -> int:
             entry["problem"] = "The portal restarted while I was working on this, so I may not have finished. " + UNSURE
         if entry["status"] in ("started", "finished"):
             try:
-                _finish(service, state, msg_id)
+                _finish(service, state, msg_id, clock)
             except Exception:
                 log.warning("An assistant report is still unsent", exc_info=True)
 
@@ -530,7 +560,7 @@ def check(service, now: float | None = None) -> int:
             state["mail"][msg["id"]] = {"at": now, "status": "ignored"}
             continue
         try:
-            _process(service, state, msg, account, now)
+            _process(service, state, msg, account, now, clock)
         except Exception:
             log.warning("An assistant report couldn't be sent; it will be retried", exc_info=True)
         handled += 1
