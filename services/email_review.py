@@ -464,6 +464,8 @@ def _run(service, now: datetime, classify) -> dict:
         save_state(state)
         return counts
 
+    from services import assistant_mail
+    own_reports = assistant_mail.report_ids()
     label_ids = gmail.ensure_labels(service, ALL_LABELS)
     clients = client_index()
     for msg_id in batch:
@@ -473,7 +475,7 @@ def _run(service, now: datetime, classify) -> dict:
             log.exception("Could not fetch Gmail message %s", msg_id)
             counts["failed"] += 1
             continue
-        if msg.get("sent_by_me"):        # the portal's own summary: remember it, don't review it
+        if msg.get("sent_by_me") or msg_id in own_reports:        # the portal's own summary: remember it, don't review it
             with _STORE_LOCK:
                 reviews = load_reviews()
                 reviews[msg_id] = {**_record(msg, {}, False, now), "own": True}

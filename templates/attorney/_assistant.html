@@ -1,13 +1,13 @@
 <!-- ── Portal assistant: launcher + chat drawer (static/js/attorney_assistant.js) ── -->
 <button id="asst-launcher" class="asst-launcher" data-on-click='[["openAssistant",[]]]' aria-controls="asst-drawer">
-  <span aria-hidden="true">✦</span> Ask Assistant
+  <span aria-hidden="true">✦</span> {{ assistant_name }}
 </button>
 
-<aside id="asst-drawer" class="asst-drawer" aria-label="Portal assistant" aria-hidden="true">
+<aside id="asst-drawer" class="asst-drawer" aria-label="{{ assistant_name }}" aria-hidden="true">
   <div class="asst-head">
     <span class="asst-head-ico" aria-hidden="true">✦</span>
     <div class="asst-head-text">
-      <div class="asst-title">Assistant</div>
+      <div class="asst-title">{{ assistant_name }}</div>
       <div class="asst-sub">Asks your portal data. Changes wait for your OK.</div>
     </div>
     <select id="asst-chats" class="asst-head-select" title="Reopen a recent chat" aria-label="Recent chats">

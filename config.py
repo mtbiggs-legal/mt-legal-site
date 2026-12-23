@@ -313,6 +313,12 @@ class Settings:
         self.EMAIL_REVIEW_MODEL = raw("EMAIL_REVIEW_MODEL", "claude-haiku-5-5")
         # Hourly background checks (local app only). Off with EMAIL_REVIEW_AUTO=0.
         self.EMAIL_REVIEW_AUTO  = flag("EMAIL_REVIEW_AUTO", default=True)
+        # Instructions the attorney emails to the assistant (services/assistant_mail.py).
+        # Only the live server acts on them: a second copy of the app reading the
+        # same mailbox would do everything twice.
+        self.ASSISTANT_EMAIL      = (get("ASSISTANT_EMAIL") or "assistant@midtennlegal.com").lower()
+        self.ASSISTANT_NAME       = "Alley Assistant"
+        self.ASSISTANT_EMAIL_AUTO = self.IS_PRODUCTION and flag("ASSISTANT_EMAIL_AUTO", default=True)
 
     def as_dict(self) -> dict:
         """Every setting by name (what shared.py publishes)."""

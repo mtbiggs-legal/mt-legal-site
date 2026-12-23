@@ -8,6 +8,8 @@ access_log list inside each client record, it isn't capped and doesn't
 depend on the client record being saved.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from flask import has_request_context, request, session
@@ -15,6 +17,24 @@ from flask import has_request_context, request, session
 from services import db, storage
 
 VIEW_DEDUP = timedelta(minutes=10)
+
+
+# Who a background job is working for (assistant_mail), when there is no request.
+_acting = ContextVar("audit_acting_as", default="")
+
+
+@contextmanager
+def acting_as(attorney: str):
+    """Entries written in this block, outside any request, are this attorney's."""
+    token = _acting.set(attorney)
+    try:
+        yield
+    finally:
+        _acting.reset(token)
+
+
+def current_user() -> str:
+    return session.get("username", "") if has_request_context() else _acting.get()
 
 
 def _now() -> str:
@@ -28,6 +48,9 @@ def record(action: str, client: str = "", detail: str = "", actor: str = None,
         actor = session.get("username", "") if actor is None else actor
         role  = session.get("role", "") if role is None else role
         ip    = (request.remote_addr or "") if ip is None else ip
+    elif _acting.get():
+        actor = _acting.get() if actor is None else actor
+        role  = "attorney" if role is None else role
     db.conn().execute(
         "INSERT INTO audit_log(ts, actor, actor_role, client, action, detail, ip) "
         "VALUES(?, ?, ?, ?, ?, ?, ?)",

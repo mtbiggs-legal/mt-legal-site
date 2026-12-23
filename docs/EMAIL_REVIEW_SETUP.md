@@ -127,6 +127,22 @@ that is set, encrypted with `DATA_ENCRYPTION_KEY`. Treat it like a password: nev
   acting on it.
 - **Cost:** token use is logged under Insights as "Email Review".
 
+## Emailing the assistant
+
+Write to `assistant@midtennlegal.com` (setting: `ASSISTANT_EMAIL`) from the firm mailbox. The live
+portal checks Sent mail about once a minute, carries out the instructions **without a confirm step**, and
+puts a report of exactly what was done in the Inbox, from "Alley Assistant". Reply to the report to correct or continue.
+
+- Only mail in the firm account's own Sent folder counts, so a forged sender can't give instructions.
+  Anyone who can sign in to that mailbox can: keep 2-Step Verification on.
+- Address it only to the assistant. Mail with anyone else on it is not acted on.
+- Forwarded and quoted text is read as information, never as instructions. Attachments aren't opened.
+- A new client email or phone number, or an outside signer's address, must be typed in your own words.
+  After she reads documents, client messages or forwarded text, messages, payments, fees and record
+  changes also need the client named in your own words.
+- Each email runs once. After a restart partway through, the report says what to check; nothing is retried.
+- `ASSISTANT_EMAIL_AUTO=0` turns it off. It never runs on a local copy of the app.
+
 ## 6. Try it without a mailbox
 
 This runs the reviewer on the fictional sample emails in

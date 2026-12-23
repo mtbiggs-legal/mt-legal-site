@@ -199,6 +199,7 @@ def create_app(kind: str = "all") -> Flask:
         """Firm and managing-partner names for every template (see shared.py)."""
         return {
             "firm_name":        shared.FIRM_NAME,
+            "assistant_name":   shared.ASSISTANT_NAME,
             "firm_tagline":     shared.FIRM_TAGLINE,
             "partner":          shared.MANAGING_PARTNER,
             "partner_photo":    shared.partner_photo_filename(),
@@ -426,6 +427,8 @@ def start_background_jobs(flask_app: Flask, include_local_only: bool) -> None:
         # hosted service once the portal is on (wsgi.py).
         email_review_scheduler.start_scheduler()
         firm_admin_scheduler.start_scheduler()
+        from services import assistant_mail
+        assistant_mail.start_scheduler()     # instructions the attorney emails to the assistant
 
 
 # The combined app: local runs, tests, and older start commands (gunicorn app:app).

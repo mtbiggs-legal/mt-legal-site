@@ -67,6 +67,8 @@ class FakeGmail:
         self.label_store = {}      # label name -> id
         self.added = {}            # msg id -> [label ids added]
         self.sent = []             # parsed email.message.Message objects
+        self.sent_threads = []     # the threadId each was sent with
+        self.fail_send = False
         self.calls = []            # (method, details)
         self.archived = set()      # msg ids no longer in the Inbox
         self.page_size = None      # set to force paging
@@ -93,10 +95,14 @@ class _Messages:
     def list(self, userId, q, maxResults, pageToken=None):
         self.f.calls.append(("messages.list", {"q": q, "maxResults": maxResults}))
         after = int(q.split("after:")[1].split()[0])
+        sent_to = q.split("to:")[1].split()[0] if q.startswith("in:sent") else None
+        def matches(m):
+            to = " ".join(h["value"] for h in m["payload"]["headers"] if h["name"] in ("To", "Cc", "Bcc"))
+            return sent_to is None or ("SENT" in m["labelIds"] and sent_to in to.lower())
         def run():
             msgs = sorted(self.f.messages_by_id.values(), key=lambda m: -int(m["internalDate"]))
-            hits = [{"id": m["id"]} for m in msgs
-                    if int(m["internalDate"]) // 1000 > after and m["id"] not in self.f.archived]
+            hits = [{"id": m["id"], "threadId": m["threadId"]} for m in msgs if matches(m)
+                    and int(m["internalDate"]) // 1000 > after and m["id"] not in self.f.archived]
             size, start = min(maxResults, self.f.page_size or maxResults), int(pageToken or 0)
             out = {"messages": hits[start:start + size]} if hits else {}
             if start + size < len(hits):
@@ -121,11 +127,22 @@ class _Messages:
 
     def send(self, userId, body):
         self.f.calls.append(("messages.send", {}))
+        return self._keep(body)
+
+    def _keep(self, body):
         def run():
             raw = base64.urlsafe_b64decode(body["raw"] + "=" * (-len(body["raw"]) % 4))
+            if self.f.fail_send:
+                raise RuntimeError("send failed")
             self.f.sent.append(email.message_from_bytes(raw, policy=policy.default))
+            self.f.sent_threads.append(body.get("threadId"))
             return {"id": f"sent{len(self.f.sent)}"}
         return _Call(run)
+
+
+    def import_(self, userId, body, internalDateSource, neverMarkSpam):
+        self.f.calls.append(("messages.import", {"labelIds": body.get("labelIds")}))
+        return self._keep(body)
 
 
 class _Labels:

@@ -336,7 +336,7 @@ def _log_access(client: dict, action: str, detail: str = "") -> bool:
     skipped. Returns True if an entry was written."""
     from services import audit
     username = (client or {}).get("username", "")
-    attorney = session.get("username", "")
+    attorney = audit.current_user()
     if action.startswith("view_") and audit.recently_viewed(attorney, username, action):
         return False
     audit.record(action, client=username, detail=detail)

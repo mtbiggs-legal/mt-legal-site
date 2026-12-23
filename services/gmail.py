@@ -3,7 +3,9 @@
 Only what the email reviewer needs, and deliberately nothing more:
 - read Inbox messages,
 - add labels (never remove them, so mail is never archived or marked read),
-- send one message to the signed-in account itself (the daily summary).
+- list mail this account sent (instructions to the assistant),
+- send to the signed-in account itself (the daily summary),
+- put the assistant's reports in this mailbox under her name (nothing is sent).
 
 There is no delete, trash, draft or send-to-anyone call here, and
 tests/test_email_review.py checks that it stays that way.
@@ -16,7 +18,7 @@ import os
 import re
 from email.message import EmailMessage
 from html.parser import HTMLParser
-from email.utils import parseaddr
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
 import shared
 
@@ -127,6 +129,13 @@ def list_inbox_ids(service, after_epoch: int, limit: int) -> list:
     return [m["id"] for m in resp.get("messages", [])]
 
 
+def list_sent(service, to_address: str, after_epoch: float, limit: int = 50) -> list:
+    """(message id, thread id) of mail this account sent to `to_address`, newest first."""
+    resp = service.users().messages().list(
+        userId="me", q=f"in:sent to:{to_address} after:{int(after_epoch)}", maxResults=limit).execute()
+    return [(m["id"], m.get("threadId", "")) for m in resp.get("messages", [])]
+
+
 def current_inbox_ids(service, after_epoch: int, max_pages: int = 10) -> set | None:
     """IDs of everything now in the Inbox since `after_epoch`, or None when there
     is too much to list (so a missing ID never wrongly reads as "cleared")."""
@@ -217,6 +226,9 @@ def parse_message(msg: dict) -> dict:
         "from_name":   name,
         "from_email":  addr.lower(),
         "to":          headers.get("to", ""),
+        "cc":          headers.get("cc", ""),
+        "bcc":         headers.get("bcc", ""),
+        "message_id":  headers.get("message-id", ""),
         "subject":     headers.get("subject", ""),
         "date":        headers.get("date", ""),
         "received_ms": int(msg.get("internalDate") or 0),
@@ -225,6 +237,10 @@ def parse_message(msg: dict) -> dict:
         "sender_verified": sender_verified(header_list, addr),
         # Gmail's own label: mail this account sent (the portal's summary to itself).
         "sent_by_me":  "SENT" in (msg.get("labelIds") or []),
+        "draft":       "DRAFT" in (msg.get("labelIds") or []),
+        # Gmail adds this header to mail that arrives, not to its copy of mail you send.
+        "came_in":     "authentication-results" in headers,
+        "automatic":   headers.get("auto-submitted", "no").strip().lower() != "no",
     }
 
 
@@ -380,3 +396,28 @@ def send_to_self(service, subject: str, text_body: str, html_body: str) -> str:
     msg.add_alternative(html_body, subtype="html")
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
     return service.users().messages().send(userId="me", body={"raw": raw}).execute().get("id", "")
+
+
+def deliver_report(service, subject: str, text_body: str, html_body: str, *,
+                   thread_id: str, in_reply_to: str) -> str:
+    """Put the assistant's report in this mailbox's Inbox, in the same thread as the
+    instructions, from her name and address. Gmail's import call places a message in
+    this mailbox only and sends nothing, so it can't reach anyone else, and Gmail
+    doesn't show it as mail from "me"."""
+    msg = EmailMessage()
+    msg["To"] = account_email(service)
+    msg["From"] = formataddr((shared.ASSISTANT_NAME, shared.ASSISTANT_EMAIL))
+    msg["Date"] = formatdate()
+    msg["Message-ID"] = make_msgid(domain=shared.ASSISTANT_EMAIL.rsplit("@", 1)[-1])
+    msg["Subject"] = subject
+    msg["Auto-Submitted"] = "auto-replied"      # never read back as an instruction
+    ref = " ".join((in_reply_to or "").split())
+    if ref:
+        msg["In-Reply-To"] = ref
+        msg["References"] = ref
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype="html")
+    raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+    body = {"raw": raw, "labelIds": ["INBOX", "UNREAD"], **({"threadId": thread_id} if thread_id else {})}
+    return service.users().messages().import_(
+        userId="me", body=body, internalDateSource="receivedTime", neverMarkSpam=True).execute().get("id", "")
