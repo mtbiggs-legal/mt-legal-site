@@ -160,8 +160,7 @@ STANDING = frozenset({"save_preference", "forget_preference"})
 # Lookups that return only dates, figures, or the attorney's and the portal's own words. What
 # any other tool returns may hold text other people wrote, so a new tool counts as that.
 OWN_TEXT_TOOLS = frozenset({
-    "find_clients", "caseload_report", "get_billing_status", "get_billing_report", "practice_trends",
-    "check_time_entries", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
+    "find_clients", "get_billing_status", "get_billing_report", "practice_trends", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
     "save_draft_document", "build_pdf_packet"})
 
 
@@ -175,7 +174,9 @@ def _read_others_text(conv: dict) -> bool:
                 uses[b.get("id")] = b.get("name", "")
             elif kind == "tool_result":
                 name, text = uses.get(b.get("tool_use_id"), ""), str(b.get("content"))
-                if name in ALLOWED or name in OWN_TEXT_TOOLS or b.get("is_error"):
+                if "untrusted_" in text:          # marked, whatever the tool
+                    return True
+                if name in ALLOWED or name in OWN_TEXT_TOOLS:
                     continue
                 # The schedule is the attorney's own, except events from Google (invitations).
                 if name != "get_schedule" or '"Google Calendar"' in text:

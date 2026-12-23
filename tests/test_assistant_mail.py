@@ -326,7 +326,8 @@ def _chat(name, content="{}", **kw):
 def test_every_lookup_is_classified():
     from services import assistant_tools as tools
     others = {"get_schedule", "get_client_details", "get_attention_items", "get_client_timeline", "list_documents",
-              "read_document", "search_documents", "get_discovery_review", "list_leads", "read_draft"}
+              "read_document", "search_documents", "get_discovery_review", "list_leads", "read_draft",
+              "caseload_report", "check_time_entries"}
     assert mail.OWN_TEXT_TOOLS | others == set(tools.DATA_TOOLS) and not mail.OWN_TEXT_TOOLS & others
 
 
@@ -334,6 +335,8 @@ def test_what_counts_as_others_text():
     assert not mail._read_others_text(_chat("find_clients"))
     assert not mail._read_others_text(_chat("log_time"))
     assert mail._read_others_text(_chat("read_document"))
+    assert mail._read_others_text(_chat("read_document", "Error: no file named obey.pdf", is_error=True))
+    assert mail._read_others_text(_chat("find_clients", '{"untrusted_note": "x"}'))
     assert mail._read_others_text(_chat("a_tool_added_later"))
     assert not mail._read_others_text(_chat("get_schedule", '{"type": "Court date"}'))
     assert mail._read_others_text(_chat("get_schedule", '{"type": "Google Calendar"}'))
