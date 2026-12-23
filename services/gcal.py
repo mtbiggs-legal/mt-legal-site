@@ -345,7 +345,8 @@ def gcal_delete_event(event_id: str) -> str:
 ASSISTANT_TAG = {"private": {"mtl_source": "assistant"}}
 
 
-EVENT_LINK = re.compile(r"https://(?:www|calendar)\.google\.com/calendar/[\w./?=&%~+-]+")
+EVENT_LINK = re.compile(r"https://(?:www|calendar)\.google\.com/calendar/(?:u/\d+/)?(?:r/day/\d{4}/\d{1,2}/\d{1,2}"
+                        r"|event\?eid=[\w=%-]+(?:&[\w=&%/.~+-]*)?)")
 
 
 def event_link(event_id: str) -> str:

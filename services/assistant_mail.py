@@ -329,7 +329,7 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
         return _carried_on(attorney, action, client, ctx, conv)
 
     def take(out):
-        entry["reply"] = "\n\n".join(p for p in (entry.get("reply", ""), out["reply"]) if p)
+        entry["reply"] = "\n\n".join(p for p in (entry.get("reply", ""), _unmarked(out["reply"])) if p)
         entry["documents"] += [f"{d['title']} ({d['username']}, {d['category']}/{d['filename']})" for d in out.get("documents") or []]
 
     out = assistant.send_message(conv, text, note=EMAIL_NOTE)
@@ -408,7 +408,7 @@ def _process(service, state: dict, msg: dict, account: str, now: float, clock=ti
         if conv and msg["thread_id"] in state["threads"]:      # what the attorney is about to read
             state["threads"][msg["thread_id"]].update(
                 asked=own[:400], offered=ctx["shown"], others=_read_others_text(conv),
-                told="\n".join([entry["reply"], *(a["summary"] for a in entry["actions"] if a["done"])]).strip())
+                told="\n".join([_LINK.sub(r"\1", entry["reply"]), *(a["summary"] for a in entry["actions"] if a["done"])]).strip())
     _finish(service, state, msg["id"], clock)
 
 
@@ -430,6 +430,21 @@ def _greeting(entry: dict) -> str:
 
 _LINK = re.compile(r"\[([^\[\]\n]{1,160})\]\(([^()\s]{1,2000})\)")
 OPEN_EVENT = "Open in Google Calendar"
+# A link the portal itself put in: marked with characters stripped from everything else in
+# the report, so no text she or anyone else wrote can pass for one.
+_MADE = re.compile("\ue000([^\ue000-\ue002]*)\ue001([^\ue000-\ue002]*)\ue002")
+
+
+def _made(label: str, url: str) -> str:
+    return f"\ue000{label}\ue001{url}\ue002"
+
+
+def _unmarked(value):
+    if isinstance(value, str):
+        return re.sub("[\ue000-\ue002]", "", value)
+    if isinstance(value, list):
+        return [_unmarked(v) for v in value]
+    return {k: _unmarked(v) for k, v in value.items()} if isinstance(value, dict) else value
 
 
 def _calendar_url(ref: str) -> str:
@@ -450,7 +465,7 @@ def _calendar_links(text: str) -> str:
         if m.group(2) not in found:
             found[m.group(2)] = _calendar_url(m.group(2)) if len(found) < 30 else ""
         url = found[m.group(2)]
-        return f"[{m.group(1)}]({url})" if url else m.group(1)
+        return _made(m.group(1), url) if url else m.group(1)
     return _LINK.sub(swap, text)
 
 
@@ -481,11 +496,12 @@ def _result(action: dict) -> str:
         text = ("Added to Google Calendar." if data.get("added") else
                 data.get("note") or text if data.get("drafted") else text)
     url = _calendar_url(action.get("event") or "")
-    return text + (f"\n   [{OPEN_EVENT}]({url})" if url else "")
+    return text + (f"\n   {_made(OPEN_EVENT, url)}" if url else "")
 
 
 def _report(entry: dict) -> str:
     """Her email: hello, her own words, then the exact record of what the code ran."""
+    entry = _unmarked(entry)
     # A tool can finish by saying it changed nothing ("Not recorded: ...").
     done = [a for a in entry["actions"] if a["done"] and not a["result"].startswith("Not ")]
     not_done = [a for a in entry["actions"] if a not in done]
@@ -546,19 +562,19 @@ def _html(text: str) -> str:
                 lines.append(line)
         flush()
     return ('<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">'
-            + _LINK.sub(_anchor, "".join(out)) + "</div>")
+            + _MADE.sub(_anchor, "".join(out)) + "</div>")
 
 
 def _anchor(m) -> str:
     from services import gcal
     if not gcal.EVENT_LINK.fullmatch(html.unescape(m.group(2))):
-        return m.group()
+        return m.group(1)
     return f'<a href="{m.group(2)}" style="color:#1a56b0">{m.group(1)}</a>'
 
 
 def _text(report: str) -> str:
     """The plain-text copy: links written out."""
-    return _LINK.sub(r"\1: \2", report)
+    return _MADE.sub(r"\1: \2", report)
 
 
 def report_ids() -> set:

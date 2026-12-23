@@ -612,6 +612,34 @@ def test_her_email_links_to_his_calendar(box, monkeypatch, linked):
     assert "Dec 29: https://calendar.google.com/calendar/r/day/2026/12/29" in _body(box)
 
 
+@pytest.mark.parametrize("text", [
+    "[[Lunch](cal:lunch1)](https://www.google.com/calendar/event?eid=evil)",
+    "[a](https://www.google.com/calendar/event?eid=evil)", "\ue000a\ue001https://www.google.com/calendar/event?eid=evil\ue002",
+])
+def test_no_text_can_pass_for_a_portal_link(box, monkeypatch, linked, text):
+    _script(monkeypatch, _use("send_client_message", {"client": "greer", "text": text}), _say(text))
+    _email(box, body="Tell Greer this", subject="")
+    mail.check(box, NOW)
+    assert "href=" not in _page(box).replace(f'href="{EVENT.replace("&", "&amp;")}"', "")
+
+
+def test_only_the_exact_google_addresses_count():
+    from services import gcal
+    ok = gcal.EVENT_LINK.fullmatch
+    assert ok(EVENT) and ok(gcal.day_link("2026-12-29"))
+    for bad in ("https://www.google.com/calendar/../url?q=https://evil.example", "https://www.google.com/calendar/%2e%2e/url?q=x",
+                "https://www.google.com.evil.example/calendar/event?eid=a", "https://www.google.com/calendar/render?cid=evil"):
+        assert not ok(bad)
+
+
+@pytest.mark.parametrize("mark", ["", "\ue000", "\ue001", "\ue002"])
+def test_hidden_link_text_does_not_name_a_client(box, monkeypatch, linked, mark):
+    _script(monkeypatch, _say(f"You have [court]{mark}(cal:stone)."))
+    _email(box, body="What's next?", subject="")
+    mail.check(box, NOW)
+    assert mail._load(NOW)["threads"]["tm1"]["told"] == "You have court."
+
+
 def test_a_court_time_she_sets_links_to_the_event(box, monkeypatch, linked):
     _script(monkeypatch, _use("update_case_info", {"client": "greer", "changes": {"next_court_time": "9am"}}), _say("Set."))
     _email(box, body="Greer is at 9am", subject="")
