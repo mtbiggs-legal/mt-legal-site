@@ -3,78 +3,143 @@
 // and like it, defines global functions the templates call.
 
 // ── Document management ───────────────────────────────────────────────────────
-var _docCategory = "Intake";
+var _docs = [];              // every document of the open client, from all folders
+var _docsSeen = "";          // what is on screen, so a live refresh with no change leaves it alone
 var _removedOpen = false;
 
-function setDocCategory(cat, btn) {
-  _docCategory = cat;
-  document.querySelectorAll(".doc-cat-tab").forEach(b => b.classList.remove("active"));
-  if (btn) btn.classList.add("active");
-  document.getElementById("doc-drop-label").textContent = `Drop files here for "${cat}"`;
-  document.getElementById("doc-list-title").textContent = cat;
-  loadDocumentList();
+function docType(folder) {
+  const t = (window._DOC_TYPES || []).find(x => x.folders.includes(folder));
+  return t ? t.label : "Other";
+}
+
+function resetDocControls() {
+  _docs = [];
+  _docsSeen = "";
+  document.getElementById("doc-search").value = "";
+  document.getElementById("doc-type-filter").value = "";
+  document.getElementById("doc-upload-as").value = "Other";
 }
 
 function loadDocumentList() {
   if (!_currentClient) return;
   if (_removedOpen) loadRemovedDocs();
-  document.getElementById("doc-file-list").innerHTML =
-    '<p class="doc-empty" style="color:var(--gray-3)">Loading…</p>';
-  fetch("/portal/attorney/documents/" + encodeURIComponent(_currentClient.username))
+  const username = _currentClient.username;
+  const current = () => _currentClient && _currentClient.username === username;
+  const wrap = document.getElementById("doc-file-list");
+  if (!_docs.length) _show(wrap, _el("p", {className: "doc-empty"}, "Loading…"));
+  fetch("/portal/attorney/documents/" + encodeURIComponent(username))
     .then(r => r.json())
-    .then(d => renderDocList(d.files[_docCategory] || []));
+    .then(d => {
+      if (!current()) return;               // another client was opened meanwhile
+      if (d.error) { _show(wrap, _el("p", {className: "doc-empty"}, d.error)); return; }
+      setDocFiles(d);
+    })
+    .catch(() => { if (current()) _show(wrap, _el("p", {className: "doc-empty"}, "Couldn't load documents. Try again.")); });
 }
 
-function renderDocList(files) {
-  const wrap  = document.getElementById("doc-file-list");
-  const count = document.getElementById("doc-file-count");
-  count.textContent = files.length ? files.length + " file" + (files.length > 1 ? "s" : "") : "";
+function setDocFiles(d) {
+  const all = Object.values(d.files || {}).flat();
+  const seen = _currentClient.username + JSON.stringify(all);
+  if (seen === _docsSeen) return;
+  _docsSeen = seen;
+  _docs = all;
+  renderDocs();
+}
+
+function renderDocs() {
+  const filter = document.getElementById("doc-type-filter");
+  const picked = filter.value;
+  const tally = {};
+  _docs.forEach(f => { const t = docType(f.category); tally[t] = (tally[t] || 0) + 1; });
+  const labels = (window._DOC_TYPES || []).map(t => t.label);
+  // Only types this client has (plus the one picked, if its last file just went).
+  _show(filter, [_el("option", {value: ""}, "All types (" + _docs.length + ")")].concat(
+    labels.filter(l => tally[l] || l === picked).map(l => _el("option", {value: l}, l + " (" + (tally[l] || 0) + ")"))));
+  filter.value = picked;
+
+  const words = document.getElementById("doc-search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const sort = document.getElementById("doc-sort").value;
+  const plain = f => f.name.toLowerCase().replace(/[_-]+/g, " ");
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: "base"});
+  const byNew = (a, b) => b.mtime - a.mtime || byName(a, b);
+  const order = {newest: byNew, oldest: (a, b) => a.mtime - b.mtime || byName(a, b), name: byName,
+                 type: (a, b) => labels.indexOf(docType(a.category)) - labels.indexOf(docType(b.category)) || byNew(a, b)};
+  const files = _docs
+    .filter(f => !picked || docType(f.category) === picked)
+    .filter(f => words.every(w => plain(f).includes(w) || f.name.toLowerCase().includes(w)))
+    .sort(order[sort] || byNew);
+
+  document.getElementById("doc-file-count").textContent =
+    files.length === _docs.length ? files.length + (files.length === 1 ? " file" : " files")
+                                  : files.length + " of " + _docs.length + " files";
+  const wrap = document.getElementById("doc-file-list");
   if (!files.length) {
-    _show(wrap, _el("p", {className: "doc-empty"}, "No files in this category yet. Drag & drop above to upload."));
+    _show(wrap, _el("p", {className: "doc-empty"},
+      _docs.length ? "No documents match." : "No documents yet. Drop files above to add them."));
     return;
   }
-  const u   = encodeURIComponent(_currentClient.username);
-  const cat = encodeURIComponent(_docCategory);
-  _show(wrap, files.map(f => {
-    const name = f.name;
-    const ext  = (name.split(".").pop() || "").toLowerCase();
-    const fn   = encodeURIComponent(name);
-    return _el("div", {className: "doc-file-row"},
-      _el("div", {className: "doc-file-icon"}, docIcon(name)),
-      _el("div", {className: "doc-file-name"}, name),
-      _el("div", {className: "doc-file-meta"}, f.modified + " · " + fmtBytes(f.size)),
-      _el("div", {className: "doc-file-actions"},
-        _el("button", {type: "button", className: "doc-btn", title: "Preview",
-                       onclick: () => previewDocument(name, ext)}, "👁 Preview"),
-        _el("a", {className: "doc-btn", title: "Download",
-                  href: "/portal/attorney/document/" + u + "/" + cat + "/" + fn}, "↓ Download"),
-        _docCategory === "Scheduling Orders"
-          ? _el("button", {type: "button", className: "doc-btn", title: "Read dates",
-                           onclick: () => openSchedReview(name)}, "📅 Read dates")
-          : null,
-        window.courtSettingReadable && courtSettingReadable(name, _docCategory)
-          ? _el("button", {type: "button", className: "doc-btn", title: "Read the next court date from this notice, docket or screenshot",
-                           onclick: () => openCourtSetting(name)}, "⚖ Court date")
-          : null,
-        window.esignSignable && esignSignable(name) && _docCategory !== "Signed Documents"
-          ? _el("button", {type: "button", className: "doc-btn", title: "Send for e-signature",
-                           onclick: () => openEsign(name)}, "✍ Sign")
-          : null,
-        window.openFiling && (ext === "pdf" || ext === "txt") &&
-          _docCategory !== "Filing Packages" && _docCategory !== "Signed Documents"
-          ? _el("button", {type: "button", className: "doc-btn", title: "Prepare a filing package",
-                           onclick: () => openFiling(name)}, "⚖ Prepare filing")
-          : null,
-        _el("button", {type: "button", className: "doc-btn doc-btn-del", title: "Delete",
-                       onclick: () => deleteDocument(name)}, "🗑 Delete")));
-  }));
+  const rows = [];
+  let heading = null;
+  files.forEach(f => {
+    const type = docType(f.category);
+    if (sort === "type" && type !== heading) {
+      heading = type;
+      rows.push(_el("h2", {className: "doc-group"}, type));
+    }
+    rows.push(_docRow(f, type));
+  });
+  _show(wrap, rows);
 }
 
+function _docRow(f, type) {
+  const name = f.name, folder = f.category;
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const more = [];
+  const add = (label, run, cls) => more.push(
+    _el("button", {type: "button", className: "doc-menu-item" + (cls || ""), onclick: run}, label));
+  if (folder === "Scheduling Orders") add("Read dates", () => openSchedReview(name));
+  if (window.courtSettingReadable && courtSettingReadable(name, folder)) add("Read next court date", () => openCourtSetting(name, folder));
+  if (window.esignSignable && esignSignable(name) && folder !== "Signed Documents") add("Send for signature", () => openEsign(name, folder));
+  if (window.openFiling && (ext === "pdf" || ext === "txt") && folder !== "Filing Packages" && folder !== "Signed Documents") {
+    add("Prepare filing", () => openFiling(name, folder));
+  }
+  add("Delete", () => deleteDocument(name, folder), " doc-menu-del");
+  return _el("div", {className: "doc-file-row"},
+    _el("div", {className: "doc-file-icon"}, docIcon(name)),
+    _el("div", {className: "doc-file-main"},
+      _el("button", {type: "button", className: "doc-file-name", title: "Open a preview",
+                     onclick: () => previewDocument(name, ext, folder)}, name),
+      _el("div", {className: "doc-file-meta"},
+        [type, f.modified, fmtBytes(f.size), f.client_can_see ? "Client can see" : "🔒 Only you"].join(" · "))),
+    _el("div", {className: "doc-file-actions"},
+      _el("a", {className: "doc-btn", title: "Download " + name, href: "/portal/attorney/document/" +
+                [_currentClient.username, folder, name].map(encodeURIComponent).join("/")}, "↓ Download"),
+      _el("details", {className: "doc-menu"},
+        _el("summary", {className: "doc-btn", title: "More for " + name}, "More ▾"),
+        _el("div", {className: "doc-menu-list"}, more))));
+}
+
+function initDocControls() {
+  const search = document.getElementById("doc-search");
+  if (!search) return;
+  search.addEventListener("input", renderDocs);
+  document.getElementById("doc-sort").addEventListener("change", renderDocs);
+  document.getElementById("doc-type-filter").addEventListener("change", renderDocs);
+  // One menu open at a time; a click anywhere (or on an item) or Escape closes it.
+  const closeMenus = keep => document.querySelectorAll(".doc-menu[open]").forEach(m => { if (m !== keep) m.open = false; });
+  document.addEventListener("click", e => {
+    const summary = e.target.closest && e.target.closest(".doc-menu > summary");
+    closeMenus(summary ? summary.parentElement : null);
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(null); });
+}
+document.addEventListener("DOMContentLoaded", initDocControls);
+
 // ── Document preview ──────────────────────────────────────────────────────────
-function previewDocument(filename, ext) {
+function previewDocument(filename, ext, folder) {
   if (!_currentClient) return;
   const u   = encodeURIComponent(_currentClient.username);
-  const cat = encodeURIComponent(_docCategory);
+  const cat = encodeURIComponent(folder);
   const fn  = encodeURIComponent(filename);
   const previewUrl  = `/portal/attorney/preview/${u}/${cat}/${fn}`;
   const downloadUrl = `/portal/attorney/document/${u}/${cat}/${fn}`;
@@ -144,7 +209,7 @@ function escHtml(s) {
   return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
 
-function deleteDocument(filename) {
+function deleteDocument(filename, folder) {
   if (!_currentClient) return;
   if (!confirm(`Delete "${filename}"?\n\nIt moves to Recently removed, where you can restore it.`)) return;
   fetch("/portal/attorney/delete-document", {
@@ -152,7 +217,7 @@ function deleteDocument(filename) {
     headers: {"Content-Type":"application/json"},
     body: JSON.stringify({
       username: _currentClient.username,
-      category: _docCategory,
+      category: folder,
       filename,
     }),
   }).then(r => r.json()).then(d => {
@@ -236,6 +301,9 @@ function uploadFiles(files) {
   if (!_currentClient || !files || !files.length) return;
   const progress = document.getElementById("doc-upload-progress");
   const list = Array.from(files);
+  const username = _currentClient.username;
+  const folder = document.getElementById("doc-upload-as").value;
+  const current = () => _currentClient && _currentClient.username === username;
   let done = 0;
   let lastSchedFile = null;
   const total = list.length;
@@ -246,6 +314,7 @@ function uploadFiles(files) {
         ? "Upload complete."
         : `${done} file${done > 1 ? "s" : ""} uploaded.`;
       setTimeout(() => { progress.textContent = ""; }, 3000);
+      if (!current()) return;               // another client was opened meanwhile
       loadDocumentList();
       if (window.openSchedReview && lastSchedFile) openSchedReview(lastSchedFile);
       // Refresh billing log and case overview with auto-billed entries
@@ -258,16 +327,16 @@ function uploadFiles(files) {
     const file = list.shift();
     progress.textContent = `Uploading "${file.name}" (${done + 1} of ${total})…`;
     const form = new FormData();
-    form.append("username", _currentClient.username);
-    form.append("category", _docCategory);
+    form.append("username", username);
+    form.append("category", folder);
     form.append("file", file);
     fetch("/portal/attorney/upload-document", { method: "POST", body: form })
       .then(r => r.json())
       .then(d => {
         if (!d.success) { alert("Upload failed: " + (d.error || "unknown error")); }
-        if (d.success && _docCategory === "Scheduling Orders" && d.file && d.file.name) lastSchedFile = d.file.name;
+        if (d.success && folder === "Scheduling Orders" && d.file && d.file.name) lastSchedFile = d.file.name;
         // Accumulate auto-billing entries into the in-memory client
-        if (d.billing_entry && _currentClient) {
+        if (d.billing_entry && current()) {
           _currentClient.billing_log = _currentClient.billing_log || [];
           _currentClient.billing_log.push(d.billing_entry);
           if (d.total_hours !== null) _currentClient.hours_billed = d.total_hours;

@@ -1,7 +1,7 @@
 // Court setting notices, dockets and clerk-portal screenshots: read the client's
 // next court date with AI, review it, save it to the file and Google Calendar.
 // Relies on attorney_security.js globals (_el, _show, _note, _stale, _busy, _postJSON)
-// and _currentClient / _docCategory. Every value from the document becomes text
+// and _currentClient. Every value from the document becomes text
 // or an input .value only.
 
 const COURT_SETTING_EXTS = ["pdf", "docx", "png", "jpg", "jpeg", "txt"];
@@ -18,11 +18,11 @@ function courtSettingReadable(name, category) {
   return COURT_SETTING_EXTS.includes(ext) && !COURT_SETTING_SKIP.includes(category);
 }
 
-function openCourtSetting(filename) {
+function openCourtSetting(filename, folder) {
   if (!_currentClient) return;
   const username = _currentClient.username;
   csFile = filename;
-  csCategory = _docCategory;
+  csCategory = folder;
   csUser = username;
   const panel = csEl("cs-review");
   panel.style.display = "block";

@@ -26,6 +26,8 @@ def list_documents(username):
                         "size":     client_files.plain_size(f),
                         "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d"),
                         "category": cat,
+                        "mtime":    st.st_mtime,
+                        "client_can_see": cat not in shared.ATTORNEY_ONLY_CATEGORIES,
                     })
         result[cat] = files
     return jsonify({"categories": DOCS_CATEGORIES, "files": result})

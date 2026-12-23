@@ -40,6 +40,7 @@ function loadSignatures(quiet, force) {
 
 function renderSignatures(reqs) {
   var list = document.getElementById("esign-list");
+  document.getElementById("esign-card").style.display = reqs.length ? "" : "none";
   if (!reqs.length) {
     _show(list, _el("p", { className: "doc-empty" },
       _esign.configured ? "No documents sent for signature yet."
@@ -83,10 +84,10 @@ function addEsignSigner() {
   document.getElementById("esign-signers").appendChild(_signerRow("", ""));
 }
 
-function openEsign(filename) {
+function openEsign(filename, folder) {
   if (!_currentClient) return;
-  _esign.doc = { category: _docCategory, filename: filename };
-  document.getElementById("esign-doc").textContent = _docCategory + " / " + filename;
+  _esign.doc = { category: folder, filename: filename };
+  document.getElementById("esign-doc").textContent = folder + " / " + filename;
   var signers = document.getElementById("esign-signers");
   signers.replaceChildren(_signerRow(_currentClient.client_name || "", _currentClient.email || ""));
   document.getElementById("esign-subject").value = "Please sign: " + filename.replace(/\.[^.]+$/, "").replace(/_/g, " ");

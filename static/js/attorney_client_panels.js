@@ -357,11 +357,7 @@ function populateMessages(c) {
 }
 
 function populateDocuments(c) {
-  // Reset category to first tab
-  _docCategory = "Intake";
-  document.querySelectorAll(".doc-cat-tab").forEach((b, i) => b.classList.toggle("active", i === 0));
-  document.getElementById("doc-drop-label").textContent = "Drop files here for \"Intake\"";
-  document.getElementById("doc-list-title").textContent = "Intake";
+  resetDocControls();
   loadDocumentList();
   if (window.loadSignatures) loadSignatures();
   if (window.loadFilings) loadFilings();

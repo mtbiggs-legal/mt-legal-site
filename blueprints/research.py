@@ -294,7 +294,7 @@ def _client_facts(client) -> str:
 def research_save_draft():
     data        = request.get_json() or {}
     username    = data.get("username", "").strip()
-    category    = data.get("category", "Motions").strip()
+    category    = data.get("category", "Drafts").strip()
     draft_text  = data.get("draft", "").strip()
     filename    = data.get("filename", "").strip()
     motion_type = data.get("motion_type", "motion").strip()
@@ -304,7 +304,7 @@ def research_save_draft():
     if not client:
         return jsonify({"error": "Client not found."}), 404
     if category not in DOCS_CATEGORIES:
-        category = "Motions"
+        category = "Drafts"
     dest_dir  = _client_docs_dir(username, category)
     safe_name = secure_filename(Path(filename).stem) or "draft"
     dest = dest_dir / f"{safe_name}.docx"
@@ -351,7 +351,7 @@ def research_save_report():
     client = load_client_for_attorney(username)
     if not client:
         return jsonify({"error": "Client not found."}), 404
-    category = "Litigation Drafts"
+    category = "Drafts"                         # AI work product: attorney only
     if report_type == "analysis":
         label  = "AI legal issues analysis"
         prefix = "legal_issues"

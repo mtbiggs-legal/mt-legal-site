@@ -26,6 +26,7 @@ function loadFilings(quiet) {
 function renderFilings(items) {
   var list = document.getElementById("filings-list");
   if (!list) return;
+  document.getElementById("filings-card").style.display = items.length ? "" : "none";
   if (!items.length) {
     _show(list, _el("p", { className: "doc-empty" }, "No filing packages yet. Use \"Prepare filing\" on a document."));
     return;
@@ -78,10 +79,10 @@ function _mark(key, prefilled) {
   span.textContent = prefilled ? "✓ from file" : "needed";
 }
 
-function openFiling(filename) {
+function openFiling(filename, folder) {
   if (!_currentClient) return;
-  _filing.doc = { category: _docCategory, filename: filename };
-  document.getElementById("filing-doc").textContent = _docCategory + " / " + filename;
+  _filing.doc = { category: folder, filename: filename };
+  document.getElementById("filing-doc").textContent = folder + " / " + filename;
   document.getElementById("filing-error").textContent = "";
   document.getElementById("filing-approve").checked = false;
   document.getElementById("filing-title").value = filename.replace(/\.[^.]+$/, "").replace(/_/g, " ");

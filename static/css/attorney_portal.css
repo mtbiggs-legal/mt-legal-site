@@ -1225,3 +1225,44 @@ body[data-page="portal_attorney.attorney_portal"] #portal-main .page-header p { 
   border: 1px solid rgba(58, 61, 143, .25); border-radius: 6px; background: #fff;
   padding: .2rem .3rem; cursor: pointer;
 }
+
+/* Documents page: one list with search, type filter and sort */
+.doc-upload-bar, .doc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; }
+.doc-upload-bar .doc-drop-zone { flex: 1 1 260px; padding: .8rem 1rem; margin: 0; }
+.doc-upload-bar .doc-drop-title { margin: 0; }
+.doc-upload-progress { margin: .35rem 0 .6rem; }
+.doc-toolbar { margin-bottom: .9rem; }
+.doc-toolbar input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.doc-control { display: inline-flex; align-items: center; gap: .4rem; font-family: Arial, sans-serif; font-size: .8rem; color: var(--gray-3); }
+.doc-toolbar input[type="search"], .doc-control select {
+  font-family: Arial, sans-serif; font-size: .85rem; padding: .4rem .6rem; width: auto; max-width: 100%;
+  border: 1px solid var(--gray-2); border-radius: 4px; background: #fff; color: var(--navy);
+}
+.doc-control select { min-width: 0; }
+.doc-count { font-family: Arial, sans-serif; font-size: .78rem; color: var(--gray-3); margin-left: auto; }
+#doc-file-list .doc-group { font-size: .95rem; font-weight: 600; color: var(--navy); margin: 1.1rem 0 .5rem; }
+#doc-file-list .doc-group:first-child { margin-top: 0; }
+.doc-file-main { flex: 1; min-width: 0; }
+button.doc-file-name { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+button.doc-file-name:hover { text-decoration: underline; }
+.doc-file-main .doc-file-meta { white-space: normal; margin-top: .15rem; }
+.doc-menu { position: relative; }
+.doc-menu > summary { list-style: none; }
+.doc-menu > summary::-webkit-details-marker { display: none; }
+.doc-menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 190px; padding: .3rem;
+  background: #fff; border: 1px solid var(--gray-2); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.14);
+}
+.doc-menu-item {
+  display: block; width: 100%; padding: .5rem .65rem; border: 0; border-radius: 4px; background: none;
+  font-family: Arial, sans-serif; font-size: .83rem; color: var(--navy); text-align: left; cursor: pointer;
+}
+.doc-menu-item:hover, .doc-menu-item:focus-visible { background: var(--gray-1); }
+.doc-menu-del { color: #c0392b; }
+@media (max-width: 600px) {
+  .doc-file-row { flex-wrap: wrap; }
+  .doc-file-main { flex: 1 1 70%; }
+  .doc-file-actions { margin-left: auto; }
+  .doc-control { flex: 1 1 auto; max-width: 100%; white-space: nowrap; }
+  .doc-control select { flex: 1 1 0; }
+}

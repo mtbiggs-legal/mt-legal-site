@@ -138,12 +138,12 @@ function _liveRefreshClient(username) {
 }
 
 function _liveDocuments(username) {
-  if (typeof _docCategory === "undefined") return;
+  if (typeof setDocFiles === "undefined") return;
   _liveOriginalFetch("/portal/attorney/documents/" + encodeURIComponent(username))
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (d) {
       if (d && _currentClient && _currentClient.username === username) {
-        renderDocList((d.files || {})[_docCategory] || []);
+        setDocFiles(d);
       }
     })
     .catch(function () {});

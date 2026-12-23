@@ -36,7 +36,8 @@ def attorney_portal(subpath=None):
                                       for u, i in ATTORNEYS.items()],
                            viewer=atty_user,
                            case_date_labels=[{"kind": k, "label": CASE_DATE_LABELS[k]} for k in CASE_DATE_KINDS],
-                           court_setting_types=list(COURT_SETTING_TYPES))
+                           court_setting_types=list(COURT_SETTING_TYPES),
+                           doc_types=shared.DOC_TYPES)
 
 
 # Google Calendar events come from a copy kept fresh in the background

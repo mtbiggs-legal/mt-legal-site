@@ -20,7 +20,7 @@ def test_save_report_analysis_creates_file_and_bills(attorney_session, make_clie
     assert data["success"] is True
     assert data["filename"].startswith("legal_issues_")
     assert data["filename"].endswith(".txt")
-    assert data["category"] == "Litigation Drafts"
+    assert data["category"] == "Drafts"
 
     # Two entries: AI research + attorney review, 0.2 hrs each.
     assert data["billing_entry"]["hours"] == 0.2
@@ -29,7 +29,7 @@ def test_save_report_analysis_creates_file_and_bills(attorney_session, make_clie
     assert data["total_hours"] == pytest.approx(0.4)
 
     saved = (tmp_path / "files" / "testclient" / "documents" /
-             "Litigation Drafts" / data["filename"])
+             "Drafts" / data["filename"])
     assert saved.exists()
     assert "Fourth Amendment" in client_files.read_text(saved)
 
@@ -81,7 +81,7 @@ def test_save_report_invalid_type_returns_400(attorney_session):
 
 def test_save_report_deduplicates_filename(attorney_session, make_client, tmp_path):
     make_client()
-    dest_dir = tmp_path / "files" / "testclient" / "documents" / "Litigation Drafts"
+    dest_dir = tmp_path / "files" / "testclient" / "documents" / "Drafts"
     dest_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d")
     (dest_dir / f"legal_issues_{ts}.txt").write_text("existing", encoding="utf-8")

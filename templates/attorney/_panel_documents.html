@@ -2,41 +2,41 @@
 <div id="tab-documents" class="portal-panel">
   <div class="page-header" style="margin-bottom:1.1rem">
     <h1 style="font-size:1.5rem">Client Documents</h1>
-    <p style="font-size:.88rem">All files organized by category. Drag &amp; drop or click to upload.</p>
+    <p style="font-size:.88rem">Everything in this client's file, in one list.</p>
   </div>
 
-  <!-- Category tabs -->
-  <div class="doc-cat-tabs">
-    <button class="doc-cat-tab active"  data-on-click='[["setDocCategory",["Intake","$this"]]]'>Intake</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Generated Documents","$this"]]]'>Generated Documents</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Motions","$this"]]]'>Motions</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Litigation Drafts","$this"]]]'>Litigation Drafts</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Court Orders","$this"]]]'>Court Orders</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Scheduling Orders","$this"]]]'>Scheduling Orders</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Warrants &amp; Discovery","$this"]]]'>Warrants &amp; Discovery</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Research","$this"]]]'>Research</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Signed Documents","$this"]]]'>Signed Documents</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Filing Packages","$this"]]]'>Filing Packages</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Drafts","$this"]]]' title="Only you can see this folder">🔒 Drafts</button>
-    <button class="doc-cat-tab"         data-on-click='[["setDocCategory",["Other","$this"]]]'>Other</button>
+  <!-- Upload -->
+  <div class="doc-upload-bar">
+    <div class="doc-drop-zone" id="doc-drop-zone">
+      <span class="doc-drop-title">Drop files here, or click to add</span>
+      <input type="file" id="doc-file-input" style="display:none" multiple aria-label="Add files"
+             accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.bmp,.txt,.rtf"
+             data-on-change='[["uploadFiles",["$files"]]]' />
+    </div>
+    <label class="doc-control">File as
+      <select id="doc-upload-as">
+        {% for t in doc_types %}<option value="{{ t.folders[0] }}"{% if t.label == "Other" %} selected{% endif %}>{{ t.label }}{% if t.folders[0] == "Drafts" %} (only you){% endif %}</option>
+        {% if t.label == "Court Orders" %}<option value="Scheduling Orders">Court Orders: scheduling order (read its dates)</option>
+        {% endif %}{% endfor %}
+      </select>
+    </label>
   </div>
+  <div class="doc-upload-progress" id="doc-upload-progress" role="status"></div>
 
-  <!-- Drop zone -->
-  <div class="doc-drop-zone" id="doc-drop-zone">
-    <div style="font-size:2rem;margin-bottom:.4rem">📂</div>
-    <div class="doc-drop-title" id="doc-drop-label">Drop files here for "Motions"</div>
-    <div class="doc-drop-sub">PDF, DOCX, JPG, PNG, XLS and more — or click to browse</div>
-    <input type="file" id="doc-file-input" style="display:none" multiple
-           accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.bmp,.txt,.rtf"
-           data-on-change='[["uploadFiles",["$files"]]]' />
-    <div class="doc-upload-progress" id="doc-upload-progress"></div>
-  </div>
-
-  <!-- File list -->
+  <!-- Every document, with search, type filter and sort -->
   <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.85rem">
-      <div class="portal-section-title" style="margin-bottom:0" id="doc-list-title">Motions</div>
-      <div id="doc-file-count" style="font-family:Arial,sans-serif;font-size:.78rem;color:var(--gray-3)"></div>
+    <div class="doc-toolbar">
+      <input type="search" id="doc-search" placeholder="Search by file name" aria-label="Search documents by file name">
+      <label class="doc-control">Show <select id="doc-type-filter"><option value="">All types</option></select></label>
+      <label class="doc-control">Sort by
+        <select id="doc-sort">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="name">Name, A to Z</option>
+          <option value="type">Type</option>
+        </select>
+      </label>
+      <span id="doc-file-count" class="doc-count" role="status"></span>
     </div>
     <div id="doc-file-list">
       <p class="doc-empty">Select a client from the sidebar to view documents.</p>
@@ -118,7 +118,7 @@
         <p class="sec-note" id="filed-title"></p>
         <div class="form-group"><label>File-stamped copy (optional)</label><input type="file" id="filed-file"></div>
         <div class="form-group"><label>Save it in</label>
-          <select id="filed-category"><option>Court Orders</option><option>Motions</option><option>Litigation Drafts</option><option>Other</option></select>
+          <select id="filed-category"><option>Court Orders</option><option>Motions</option><option>Other</option></select>
         </div>
         <div class="form-group"><label>Hearing date (optional)</label><input type="date" id="filed-hearing"></div>
         <div class="form-group"><label>Hearing description</label><input type="text" id="filed-label" maxlength="80" placeholder="e.g. Motion to Suppress hearing"></div>

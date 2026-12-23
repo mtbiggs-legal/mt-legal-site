@@ -221,11 +221,23 @@ class Settings:
             "Scheduling Orders", "Warrants & Discovery", "Research", "Signed Documents",
             "Filing Packages", "Drafts", "Other",
         ]
+        # How the Documents page groups those folders, so overlapping ones read as
+        # one type. Files stay in their folders; new uploads go to the first one.
+        self.DOC_TYPES = [
+            {"label": "Intake",               "folders": ["Intake"]},
+            {"label": "Drafts",               "folders": ["Drafts", "Litigation Drafts"]},
+            {"label": "Motions & Filings",    "folders": ["Motions", "Filing Packages"]},
+            {"label": "Court Orders",         "folders": ["Court Orders", "Scheduling Orders"]},
+            {"label": "Warrants & Discovery", "folders": ["Warrants & Discovery"]},
+            {"label": "Research",             "folders": ["Research"]},
+            {"label": "Signed Documents",     "folders": ["Signed Documents"]},
+            {"label": "Other",                "folders": ["Other", "Generated Documents"]},
+        ]
         # Attorney-only folders: the client portal never lists or serves them.
         # The assistant saves its unreviewed drafts in "Drafts", so nothing it
         # writes reaches a client until the attorney finalizes it and files it
         # elsewhere.
-        self.ATTORNEY_ONLY_CATEGORIES = frozenset({"Drafts"})
+        self.ATTORNEY_ONLY_CATEGORIES = frozenset({"Drafts", "Litigation Drafts"})
         self.CLIENT_DOCS_CATEGORIES = [c for c in self.DOCS_CATEGORIES
                                        if c not in self.ATTORNEY_ONLY_CATEGORIES]
         self.ALLOWED_DOC_EXTENSIONS = {
