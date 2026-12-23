@@ -110,12 +110,23 @@ def test_scheduler_waits_for_sendgrid(fixed_today, monkeypatch):
     sent = []
     monkeypatch.setattr(email_service, "_send_firm_alert", lambda *a: sent.append(a))
     monkeypatch.setattr(email_service, "_api_key", lambda: "")
+    monkeypatch.setattr(shared, "DAILY_SUMMARY_HOUR", -1)
     firm_admin_scheduler.tick()
     assert sent == []
     assert not (firm_admin._load()["reminders_sent"])                # no step used up
     monkeypatch.setattr(email_service, "_api_key", lambda: "SG.test")
     firm_admin_scheduler.tick()
     assert len(sent) == 1 and "Quarterly estimated taxes" in sent[0][0]
+
+
+def test_no_separate_reminder_email_while_the_daily_summary_is_on(fixed_today, monkeypatch):
+    from blueprints import email_service
+    monkeypatch.setattr(email_service, "_api_key", lambda: "SG.test")
+    monkeypatch.setattr(email_service, "_send_firm_alert", lambda *a: pytest.fail("a second email"))
+    monkeypatch.setattr(shared, "DAILY_SUMMARY_HOUR", 17)
+    monkeypatch.setattr(shared, "JOBS_AUTO", True)
+    firm_admin_scheduler.tick()
+    assert not firm_admin._load()["reminders_sent"]
 
 
 # ── Routes ───────────────────────────────────────────────────────────────────

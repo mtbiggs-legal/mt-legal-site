@@ -254,8 +254,8 @@ the Render account and can't restore single files, so also keep your own copy.
 **Your own copy, weekly.** Insights > **Backups** > Download a backup. The file is
 encrypted with `BACKUP_ENCRYPTION_KEY` (a key of its own, set in Render), and
 what is inside is still encrypted with `DATA_ENCRYPTION_KEY`. Keep both keys in
-your password manager: without both, a backup is unreadable. The morning
-briefing reminds you after seven days. Locally, use
+your password manager: without both, a backup is unreadable. The daily
+summary reminds you after seven days. Locally, use
 `python scripts\backup_data.py create --out <folder>`.
 
 **Check one now and then** on the office PC. It asks for both keys, so it also
@@ -336,7 +336,7 @@ Existing documents are worked through over the first passes. Settings:
 usage as "Scanned page reading".
 
 
-## Daily jobs: overnight document review and morning briefing
+## Daily jobs: overnight document review and end-of-day summary
 
 `services/jobs.py` runs two jobs once a day, on server time (Nashville via `TZ`).
 Each records the day it finished in `firm-settings/jobs.json`, so a job missed
@@ -348,11 +348,14 @@ up to 3 times that day. Status and "Run now" are on the Insights tab (Daily Jobs
   check) of each newly read document, at most `DOC_REVIEW_NIGHTLY_DOCS` a night
   (default 25; roughly 5-15 cents a document). Model `DOC_REVIEW_MODEL`
   (default claude-opus-5-5). Usage shows as "Overnight document review".
-- Morning briefing (`services/briefing.py`), from `BRIEFING_HOUR` (default 6):
-  one email to the firm inbox (Gmail send-to-self when connected, else SendGrid
-  to `FIRM_EMAIL`) with the day's court dates, the week ahead, tasks due, waiting
-  client messages, check-ins due, firm admin, and the overnight summaries. No
-  Claude call. "Worth checking" lists court dates in the next 30 days with no
+- End-of-day summary (`services/briefing.py`), from `DAILY_SUMMARY_HOUR` (default
+  17, 5 PM): the only summary email. One email to the firm inbox (Gmail
+  send-to-self when connected, else SendGrid to `FIRM_EMAIL`, then without
+  anything from the mailbox) with tomorrow's court dates, the week ahead, clients
+  waiting for a reply, other mail that matters (each email mentioned once), tasks
+  due, check-ins due, firm admin, and the document summaries. While it's on, the
+  separate firm admin reminder emails are off. The old `BRIEFING_HOUR` and
+  `EMAIL_DIGEST_HOUR` settings do nothing now. "Worth checking" lists court dates in the next 30 days with no
   notice found on file (looked for in Court Orders, Scheduling Orders, Warrants &
   Discovery and Other), court dates that passed with nothing new set, and recent
   time that may be entered twice.

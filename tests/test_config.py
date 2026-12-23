@@ -26,9 +26,9 @@ def test_values_from_the_environment(tmp_path):
 
 
 def test_bad_values_are_reported_not_fatal(tmp_path):
-    s = Settings(env={"HOURLY_RATE": "abc", "EMAIL_DIGEST_HOUR": "seven",
+    s = Settings(env={"HOURLY_RATE": "abc", "DAILY_SUMMARY_HOUR": "seven",
                       "PORTAL_URL": "portal.example.test"}, base_dir=tmp_path)
-    assert s.HOURLY_RATE == 350.0 and s.EMAIL_DIGEST_HOUR == 7
+    assert s.HOURLY_RATE == 350.0 and s.DAILY_SUMMARY_HOUR == 17
     assert len(s.problems) == 3 and any("PORTAL_URL" in p for p in s.problems)
 
 

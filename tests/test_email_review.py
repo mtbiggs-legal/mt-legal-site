@@ -1,4 +1,4 @@
-"""Email reviewer: Gmail parsing, Claude classification, review runs, digest,
+"""Email reviewer: Gmail parsing, Claude classification, review runs,
 routes and the safety limits (read, label, send-to-self only).
 
 No real mail and no real API calls: Gmail is tests/gmail_fake.FakeGmail built
@@ -340,60 +340,6 @@ def test_old_reviews_are_pruned(fake):
     assert email_review.list_reviews() == []
 
 
-# ── Digest ────────────────────────────────────────────────────────────────────
-
-def test_digest_goes_to_the_account_itself(fake):
-    email_review.run_review(fake, now=NOW, classify=keyword_classifier)
-    result = email_review.send_digest(fake, now=NOW)
-    assert result["sent"] is True
-    [mail] = fake.sent
-    assert mail["To"] == ACCOUNT and mail["From"] == ACCOUNT
-    assert mail["Subject"].startswith("MT Review: 3 urgent, 6 new")
-    text = mail.get_body(("plain",)).get_content()
-    assert text.index("URGENT") < text.index("COURT & COUNSEL")
-    assert "Why urgent: Hearing on Nov 12" in text
-    assert "Plus 3 spam / marketing message(s)" in text
-    html = mail.get_body(("html",)).get_content()
-    assert "<script" not in html
-
-
-def test_digest_escapes_email_content():
-    reviews = {"x": {"id": "x", "urgent": True, "summary": "<script>alert(1)</script>",
-                     "subject": "<b>hi</b>", "from_name": "A & B", "category": "other",
-                     "reviewed_at": "2026-11-04T09:00:00"}}
-    _, _, html = email_review.build_digest(reviews, "", date(2026, 11, 4))
-    assert "<script>" not in html and "&lt;script&gt;" in html
-
-
-def test_digest_skipped_when_nothing_new(fake):
-    result = email_review.send_digest(fake, now=NOW)
-    assert result["sent"] is False and fake.sent == []
-    assert not email_review.digest_due(email_review.load_state(), NOW)
-
-
-def test_digest_only_lists_mail_since_last_digest(fake):
-    email_review.run_review(fake, now=NOW, classify=keyword_classifier)
-    email_review.send_digest(fake, now=NOW)
-    for msg_id in ("18f0a1", "18f0a2", "18f0a9"):
-        email_review.set_handled(msg_id, True)
-    assert email_review.build_digest(email_review.load_reviews(),
-                                     email_review.load_state()["last_digest_at"],
-                                     date(2026, 11, 5)) is None
-
-
-@pytest.mark.parametrize("hour,last,expected", [
-    (6, None, False), (7, None, True), (15, None, True), (8, "2026-11-04", False)])
-def test_digest_due(monkeypatch, hour, last, expected):
-    monkeypatch.setattr(shared, "EMAIL_DIGEST_HOUR", 7)
-    state = {"last_digest_date": last} if last else {}
-    assert email_review.digest_due(state, NOW.replace(hour=hour)) is expected
-
-
-def test_digest_off(monkeypatch):
-    monkeypatch.setattr(shared, "EMAIL_DIGEST_HOUR", -1)
-    assert not email_review.digest_due({}, NOW.replace(hour=12))
-
-
 # ── Safety limits ─────────────────────────────────────────────────────────────
 
 def test_gmail_module_cannot_delete_or_send_elsewhere():
@@ -448,16 +394,13 @@ def test_tick_does_nothing_until_connected(monkeypatch):
     email_review_scheduler.tick(now=NOW)
 
 
-def test_tick_reviews_then_sends_digest(monkeypatch, fake):
+def test_tick_reviews_and_sends_nothing(monkeypatch, fake):
     shared.GMAIL_TOKEN_FILE.write_text("{}")
-    monkeypatch.setattr(shared, "EMAIL_DIGEST_HOUR", 7)
     monkeypatch.setattr(shared, "EMAIL_REVIEW_AUTO", True)
     monkeypatch.setattr(gmail, "get_service", lambda: fake)
     monkeypatch.setattr(email_review, "classify_email", keyword_classifier)
     email_review_scheduler.tick(now=NOW)
-    assert len(email_review.list_reviews()) == 9 and len(fake.sent) == 1
-    email_review_scheduler.tick(now=NOW.replace(hour=10))
-    assert len(fake.sent) == 1                        # once a day
+    assert len(email_review.list_reviews()) == 9 and fake.sent == []   # the daily summary covers it
 
 
 def test_tick_respects_auto_off(monkeypatch):
@@ -481,7 +424,7 @@ def test_tick_never_raises(monkeypatch):
 @pytest.mark.parametrize("method,path", [
     ("get", "/email-review/status"), ("get", "/email-review/list"),
     ("get", "/email-review/authorize"), ("post", "/email-review/run"),
-    ("post", "/email-review/handled"), ("post", "/email-review/digest")])
+    ("post", "/email-review/handled"), ("post", "/email-review/sync")])
 def test_routes_require_attorney(client, client_session, method, path):
     for c in (client, client_session):
         resp = getattr(c, method)(path)
@@ -508,7 +451,7 @@ def test_run_route_reports_not_connected(attorney_session, monkeypatch):
     assert resp.status_code == 400 and "not connected" in resp.get_json()["error"]
 
 
-def test_run_list_and_handled_routes(attorney_session, monkeypatch, fake):
+def test_run_list_and_handled_routes(attorney_session, monkeypatch, fake, make_client):
     from datetime import timedelta
     monkeypatch.setattr(email_review, "FIRST_RUN_LOOKBACK", timedelta(days=3650))
     monkeypatch.setattr(gmail, "get_service", lambda: fake)
@@ -516,16 +459,15 @@ def test_run_list_and_handled_routes(attorney_session, monkeypatch, fake):
     resp = attorney_session.post("/email-review/run")
     assert resp.get_json()["success"] is True and resp.get_json()["reviewed"] == 9
 
+    assert attorney_session.get("/email-review/list").get_json()["items"] == []     # no client mail
+    make_client(email="TestClient@mail.example")
     data = attorney_session.get("/email-review/list").get_json()
-    assert len(data["reviews"]) == 9 and data["categories"]["court"] == "Court & Counsel"
+    assert {i["id"] for i in data["items"]} == {"18f0a3", "18f0a9"}
 
-    ok = attorney_session.post("/email-review/handled", json={"id": "18f0a1", "handled": True})
+    ok = attorney_session.post("/email-review/handled", json={"id": "18f0a3", "handled": True})
     assert ok.get_json() == {"success": True}
     missing = attorney_session.post("/email-review/handled", json={"id": "zzz", "handled": True})
     assert missing.status_code == 404
-
-    sent = attorney_session.post("/email-review/digest").get_json()
-    assert sent["success"] is True and sent["sent"] is True
 
 
 def test_portal_has_inbox_tab(attorney_session):

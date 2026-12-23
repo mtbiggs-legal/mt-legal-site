@@ -277,6 +277,7 @@ def get_billing_report(attorney: str, month: str) -> str:
 
 
 def get_attention_items(attorney: str) -> str:
+    from services import inbox
     today = date.today()
     soon, follow_up, unanswered, conflicts = [], [], [], []
     for c in _my_clients(attorney):
@@ -293,10 +294,9 @@ def get_attention_items(attorney: str) -> str:
                 follow_up.append({"client": _name(c), "days_since_contact": days})
         except ToolError:
             pass
-        msgs = c.get("messages") or []
-        if msgs and msgs[-1].get("from") == "client":
-            unanswered.append({"client": _name(c), "sent": msgs[-1].get("date", ""),
-                               "message": (msgs[-1].get("text") or "")[:300]})
+        waiting = inbox.unanswered(c)
+        if waiting and not waiting["handled"]:
+            unanswered.append({"client": _name(c), "sent": waiting["date"], "message": waiting["text"][:300]})
         if c.get("conflict_unresolved"):
             conflicts.append(_name(c))
     drafts = [{"client": d["client_name"], "document": f"{d['category']}/{d['filename']}", "note": d["text"]}

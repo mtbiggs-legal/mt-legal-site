@@ -3,13 +3,15 @@ days before a due date, and once when overdue) to the firm inbox.
 
 Runs only in the local app (python app.py), like the Inbox reviewer: the
 portal is switched off on Render. Does nothing until SendGrid is configured,
-so no reminder step is used up without being sent.
+so no reminder step is used up without being sent. Sends nothing while the
+daily summary (services/briefing.py) is on: it lists the same items.
 """
 import logging
 import threading
 import time
 from html import escape
 
+import shared
 from services import firm_admin
 
 log = logging.getLogger(__name__)
@@ -34,6 +36,8 @@ def _email(items: list) -> None:
 def tick() -> None:
     """One pass. Never raises, so the thread can't die."""
     try:
+        if shared.JOBS_AUTO and 0 <= int(shared.DAILY_SUMMARY_HOUR) <= 23:
+            return
         from blueprints import email_service
         if not email_service._api_key():
             return

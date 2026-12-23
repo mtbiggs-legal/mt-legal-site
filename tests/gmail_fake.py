@@ -44,6 +44,7 @@ def to_gmail_message(sample: dict) -> dict:
     return {
         "id": sample["id"], "threadId": "t" + sample["id"],
         "internalDate": str(int(received.timestamp() * 1000)),
+        "labelIds": sample.get("labels", ["INBOX"]),
         "snippet": (sample.get("body") or "")[:100],
         "payload": {"mimeType": "multipart/mixed", "headers": headers, "parts": parts},
     }
@@ -67,6 +68,8 @@ class FakeGmail:
         self.added = {}            # msg id -> [label ids added]
         self.sent = []             # parsed email.message.Message objects
         self.calls = []            # (method, details)
+        self.archived = set()      # msg ids no longer in the Inbox
+        self.page_size = None      # set to force paging
         self.fail_get = set()      # msg ids whose fetch raises
 
     def users(self):
@@ -87,13 +90,18 @@ class _Messages:
     def __init__(self, fake):
         self.f = fake
 
-    def list(self, userId, q, maxResults):
+    def list(self, userId, q, maxResults, pageToken=None):
         self.f.calls.append(("messages.list", {"q": q, "maxResults": maxResults}))
         after = int(q.split("after:")[1].split()[0])
         def run():
             msgs = sorted(self.f.messages_by_id.values(), key=lambda m: -int(m["internalDate"]))
-            hits = [{"id": m["id"]} for m in msgs if int(m["internalDate"]) // 1000 > after]
-            return {"messages": hits[:maxResults]} if hits else {}
+            hits = [{"id": m["id"]} for m in msgs
+                    if int(m["internalDate"]) // 1000 > after and m["id"] not in self.f.archived]
+            size, start = min(maxResults, self.f.page_size or maxResults), int(pageToken or 0)
+            out = {"messages": hits[start:start + size]} if hits else {}
+            if start + size < len(hits):
+                out["nextPageToken"] = str(start + size)
+            return out
         return _Call(run)
 
     def get(self, userId, id, format):

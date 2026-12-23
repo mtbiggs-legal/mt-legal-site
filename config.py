@@ -186,8 +186,9 @@ class Settings:
         self.DOC_REVIEW_MODEL       = raw("DOC_REVIEW_MODEL", "claude-opus-5-5")
         # Discovery review, run when the attorney approves it (services/discovery_review.py).
         self.DISCOVERY_REVIEW_MODEL = raw("DISCOVERY_REVIEW_MODEL", "claude-opus-5-5")
-        # The morning briefing email to the firm inbox (services/briefing.py); -1 = off.
-        self.BRIEFING_HOUR          = number("BRIEFING_HOUR", 6, int)
+        # The one summary email a day to the firm inbox (services/briefing.py), sent at
+        # or after this hour; -1 = off.
+        self.DAILY_SUMMARY_HOUR     = number("DAILY_SUMMARY_HOUR", 17, int)
         self.BLOG_AUTOGEN           = flag("BLOG_AUTOGEN")
         # Until this date the website chat sends a fixed "not taking new
         # clients" reply and never calls the model.
@@ -291,9 +292,6 @@ class Settings:
         self.EMAIL_REVIEW_MODEL = raw("EMAIL_REVIEW_MODEL", "claude-haiku-5-5")
         # Hourly background checks (local app only). Off with EMAIL_REVIEW_AUTO=0.
         self.EMAIL_REVIEW_AUTO  = flag("EMAIL_REVIEW_AUTO", default=True)
-        # The morning digest goes out on the first check at or after this hour;
-        # -1 turns it off.
-        self.EMAIL_DIGEST_HOUR  = number("EMAIL_DIGEST_HOUR", 7, kind=int)
 
     def as_dict(self) -> dict:
         """Every setting by name (what shared.py publishes)."""

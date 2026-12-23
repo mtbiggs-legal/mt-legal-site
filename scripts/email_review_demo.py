@@ -27,7 +27,7 @@ load_dotenv(ROOT / ".env")
 os.environ["DATA_ENCRYPTION_KEY"] = Fernet.generate_key().decode()   # never the real key
 
 import shared  # noqa: E402
-from services import email_review, storage  # noqa: E402
+from services import email_review, inbox, storage  # noqa: E402
 from gmail_fake import FakeGmail, keyword_classifier  # noqa: E402
 
 
@@ -80,10 +80,9 @@ def main():
                                                        "labels.list", "getProfile"})
         print("Gmail write calls made:", ", ".join(writes))
 
-        email_review.send_digest(fake, now=now)
-        mail = fake.sent[0]
-        print(f"\nDigest sent to {mail['To']} (from {mail['From']}):\n")
-        print(mail.get_body(("plain",)).get_content())
+        print("\nShown in the portal's Inbox tab (client conversations only):")
+        for i in inbox.items("Endocide"):
+            print(f"    {i['kind_label']} from {i['client']}: {i['text']}")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-// Attorney portal — Inbox tab (email reviewer).
+// Attorney portal — Inbox tab: conversations with clients.
 // Relies on _el, _note, _show, _postJSON from attorney_security.js, which loads first.
-// XSS rule: email fields are untrusted; they only ever become text nodes.
+// XSS rule: message fields are untrusted; they only ever become text nodes.
 
-let _erReviews = [];
+let _erItems = [];
 
 function showEmailReview(btn) {
   document.querySelectorAll(".client-list-item").forEach(b => b.classList.remove("active"));
@@ -14,6 +14,8 @@ function showEmailReview(btn) {
   _currentClient = null;
   erLoadStatus();
   erLoadList();
+  // Then drop anything cleared from the Gmail inbox since the last check.
+  _postJSON("/email-review/sync", {}).then(res => { if (res.changed) erLoadList(); }).catch(() => {});
 }
 
 function _erWhen(iso) {
@@ -34,22 +36,15 @@ function erLoadStatus() {
       }[s.reason] || "Click Connect Gmail and sign in to the firm mailbox.";
       return _show(out, _el("span", {}, "Gmail not connected. " + why));
     }
-    const digest = s.digest_hour >= 0 ? `Morning digest after ${s.digest_hour}:00` : "Digest off";
     _show(out, _el("span", {},
       _el("strong", {}, s.account || "Gmail connected"), " · last check ", _erWhen(s.last_check),
-      " · ", s.auto ? "checks hourly while the app runs" : "automatic checks off",
-      " · ", digest));
+      " · ", s.auto ? "checks hourly" : "automatic checks off"));
   }).catch(() => _show(out, _note("Could not read the Gmail status.", true)));
 }
 
 function erLoadList() {
   fetch("/email-review/list").then(r => r.json()).then(data => {
-    _erReviews = data.reviews || [];
-    const sel = document.getElementById("er-category");
-    if (sel.options.length === 1) {
-      Object.entries(data.categories || {}).forEach(([k, v]) =>
-        sel.appendChild(_el("option", {value: k}, v)));
-    }
+    _erItems = data.items || [];
     erRender();
     erUpdateBadge();
   }).catch(() => _show(document.getElementById("er-list"), _note("Could not load the inbox.", true)));
@@ -58,7 +53,7 @@ function erLoadList() {
 function erUpdateBadge() {
   const badge = document.getElementById("inbox-badge");
   if (!badge) return;
-  const n = _erReviews.filter(r => r.urgent && !r.handled).length;
+  const n = _erItems.filter(r => !r.handled).length;
   badge.textContent = n;
   badge.style.display = n ? "" : "none";
 }
@@ -66,36 +61,37 @@ function erUpdateBadge() {
 function _erCard(r) {
   const deadlines = (r.deadlines || []).map(d =>
     _el("li", {}, _el("strong", {}, d.date || "Date unclear"), " — ", d.description || ""));
-  const handled = _el("input", {type: "checkbox", checked: !!r.handled,
-                                onchange: e => erSetHandled(r.id, e.target.checked, e.target)});
+  const done = _el("input", {type: "checkbox", checked: !!r.handled,
+                             onchange: e => erSetHandled(r.id, e.target.checked, e.target)});
+  const open = r.kind === "portal"
+    ? _el("button", {type: "button", className: "btn btn-secondary",
+                     onclick: () => selectClientAndTab(r.username, "messages")}, "Open and reply")
+    : _el("a", {href: r.gmail_url, target: "_blank", rel: "noopener"}, "Open in Gmail →");
   return _el("div", {className: "er-item" + (r.urgent && !r.handled ? " er-urgent" : "") + (r.handled ? " er-handled" : "")},
     _el("div", {className: "er-item-head"},
-      _el("span", {className: "er-cat er-cat-" + (r.category || "other")}, r.category_label || "Other"),
+      _el("span", {className: "er-cat"}, r.kind_label),
       r.urgent ? _el("span", {className: "conflict-badge"}, "Urgent") : null,
-      r.matched_client ? _el("span", {className: "er-tag", title: "The address is on a client record and Gmail authenticated the sending domain (DMARC). That proves the domain, not the person."}, "Client, domain authenticated") : null,
-      r.client_unverified ? _el("span", {className: "er-tag er-tag-warn", title: "The address matches a client, but Gmail could not authenticate the sending domain. It may be forged."}, "Client address, not authenticated") : null,
-      _el("span", {className: "er-from"}, r.from_name || r.from_email || r.from || ""),
-      _el("span", {className: "er-date"}, r.received_ms ? _erWhen(new Date(r.received_ms).toISOString()) : (r.date || ""))),
-    _el("div", {className: "er-subject"}, r.subject || "(no subject)"),
-    _el("p", {className: "er-summary"}, r.summary || ""),
+      r.unverified ? _el("span", {className: "er-tag er-tag-warn", title: "This matches a client, but Gmail could not authenticate the sending domain. It may be forged."}, "Sender not authenticated") : null,
+      _el("span", {className: "er-from"}, r.client),
+      r.count > 1 ? _el("span", {}, `${r.count} messages waiting`) : null,
+      _el("span", {className: "er-date"}, r.when ? _erWhen(r.when) : "")),
+    r.subject ? _el("div", {className: "er-subject"}, r.subject) : null,
+    _el("p", {className: "er-summary"}, r.text || ""),
     r.urgent && r.urgency_reason ? _el("p", {className: "er-reason"}, "Why urgent: " + r.urgency_reason) : null,
     deadlines.length ? _el("ul", {className: "er-deadlines"}, deadlines) : null,
     r.attachments && r.attachments.length ? _el("p", {className: "er-attach"}, "Attachments: " + r.attachments.join(", ")) : null,
-    _el("div", {className: "er-item-foot"},
-      _el("a", {href: r.gmail_url, target: "_blank", rel: "noopener"}, "Open in Gmail →"),
-      _el("label", {className: "er-check"}, handled, " Handled")));
+    _el("div", {className: "er-item-foot"}, open,
+      _el("label", {className: "er-check"}, done, " Done")));
 }
 
 function erRender() {
   const list = document.getElementById("er-list");
-  const cat = document.getElementById("er-category").value;
-  const urgentOnly = document.getElementById("er-urgent-only").checked;
-  const showHandled = document.getElementById("er-show-handled").checked;
-  const rows = _erReviews.filter(r =>
-    (!cat || r.category === cat) && (!urgentOnly || r.urgent) && (showHandled || !r.handled));
-  if (!rows.length) {
-    return _show(list, _note(_erReviews.length ? "Nothing matches these filters." : "No reviewed mail yet. Click Check now."));
-  }
+  const kind = document.getElementById("er-kind").value;
+  const showDone = document.getElementById("er-show-handled").checked;
+  const phone = ["text", "voicemail", "missed_call"];
+  const rows = _erItems.filter(r => (showDone || !r.handled)
+    && (!kind || (kind === "phone" ? phone.includes(r.kind) : r.kind === kind)));
+  if (!rows.length) return _show(list, _note(kind ? "Nothing here." : "No clients are waiting on you."));
   _show(list, rows.map(_erCard));
 }
 
@@ -104,7 +100,7 @@ function erSetHandled(id, handled, box) {
   _postJSON("/email-review/handled", {id, handled}).then(res => {
     box.disabled = false;
     if (res.error) { box.checked = !handled; return alert(res.error); }
-    const r = _erReviews.find(x => x.id === id);
+    const r = _erItems.find(x => x.id === id);
     if (r) r.handled = handled;
     erRender();
     erUpdateBadge();
@@ -119,7 +115,7 @@ function erRun() {
   _postJSON("/email-review/run", {}).then(res => {
     btn.disabled = false;
     if (res.error) return _show(msg, _note(res.error, true));
-    let text = `Reviewed ${res.reviewed} new email(s), ${res.urgent} urgent.`;
+    let text = `Checked ${res.reviewed} new email(s). Anything from a client is below.`;
     if (res.failed) text += ` ${res.failed} will be retried next check.`;
     if (res.remaining) text += ` ${res.remaining} more waiting; click Check now again.`;
     _show(msg, _note(text));
@@ -128,23 +124,10 @@ function erRun() {
   }).catch(() => { btn.disabled = false; _show(msg, _note("The check failed.", true)); });
 }
 
-function erDigest() {
-  const btn = document.getElementById("er-digest");
-  const msg = document.getElementById("er-message");
-  btn.disabled = true;
-  _postJSON("/email-review/digest", {}).then(res => {
-    btn.disabled = false;
-    if (res.error) return _show(msg, _note(res.error, true));
-    _show(msg, _note(res.sent ? `Digest sent to the firm mailbox: ${res.subject}` : res.reason));
-    erLoadStatus();
-  }).catch(() => { btn.disabled = false; _show(msg, _note("The digest could not be sent.", true)); });
-}
-
 document.addEventListener("DOMContentLoaded", () => {
   if (!document.getElementById("tab-email-review")) return;
   document.getElementById("er-run").addEventListener("click", erRun);
-  document.getElementById("er-digest").addEventListener("click", erDigest);
-  ["er-category", "er-urgent-only", "er-show-handled"].forEach(id =>
+  ["er-kind", "er-show-handled"].forEach(id =>
     document.getElementById(id).addEventListener("change", erRender));
-  erLoadList();   // fills the sidebar's urgent badge
+  erLoadList();   // fills the sidebar badge
 });

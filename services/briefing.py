@@ -1,14 +1,16 @@
-"""services/briefing.py — the morning briefing email.
+"""services/briefing.py — the end-of-day summary, the one summary email a day.
 
-Once a day (services/jobs.py, from BRIEFING_HOUR) the managing attorney gets one
-email in the firm mailbox: today's and the week's court dates and deadlines,
-tasks due, unanswered client messages, clients overdue for contact, firm admin
-deadlines, and what the overnight review found in new documents.
+Once a day (services/jobs.py, from DAILY_SUMMARY_HOUR) the managing attorney gets
+one email in the firm mailbox: tomorrow's and the week's court dates and
+deadlines, clients waiting for a reply, the day's other mail that matters, tasks
+due, clients overdue for contact, firm admin deadlines, and what the overnight
+review found in new documents.
 
 It is built from the same tools the portal assistant uses, without calling
-Claude, so it costs nothing and says only what the records say. It goes to the
-firm's own mailbox: through Gmail's send-to-self when Gmail is connected (that
-module can't address anyone else), otherwise through SendGrid's firm alert.
+Claude (the mail and document summaries in it were written earlier). It goes to
+the firm's own mailbox: through Gmail's send-to-self when Gmail is connected
+(that module can't address anyone else), otherwise through SendGrid's firm
+alert, and then without anything from the mailbox.
 """
 
 import html
@@ -33,23 +35,79 @@ def _fmt_day(iso: str) -> str:
     return f"{d:%a} {d:%b} {d.day}"
 
 
-def build(now: datetime | None = None) -> dict:
-    """The briefing's sections: [(heading, [lines])], plus counts."""
+def _since(now: datetime) -> str:
+    """When the last summary went out: 24 hours ago if unknown, a week at most."""
+    from services import jobs
+    last = str((jobs.load_state().get("daily_summary") or {}).get("last_finished") or "")
+    if not last:
+        return (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
+    return max(last, (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S"))
+
+
+def _waiting(attorney: str, mail: bool) -> list:
+    from services import inbox
+    lines = []
+    for i in inbox.items(attorney):
+        if i["handled"] or (i["kind"] != "portal" and not mail):
+            continue
+        line = (("URGENT · " if i["urgent"] else "") + f"{i['client']} ({i['kind_label'].lower()}, "
+                f"{_fmt_day(i['when'])}): {i['text'][:300]}")
+        if i.get("unverified"):
+            line += " [sender not authenticated; may be forged]"
+        if i.get("urgency_reason"):
+            line += f"\n    - why urgent: {i['urgency_reason']}"
+        for d in i.get("deadlines") or []:
+            line += f"\n    - {d['date'] or 'date unclear'}: {d['description']}"
+        lines.append(line)
+    return lines
+
+
+def _mail_sections(attorney: str, since: str) -> list:
+    """New mail that isn't from a client. Each email is mentioned in one summary only."""
+    from services import inbox
+    found = inbox.other_mail(attorney, since)
+
+    def line(r):
+        out = f"{r.get('from_name') or r.get('from_email', '')}: {r.get('subject', '')}. {r.get('summary', '')}"
+        if r.get("urgency_reason"):
+            out += f"\n    - why urgent: {r['urgency_reason']}"
+        for d in r.get("deadlines") or []:
+            out += f"\n    - {d['date'] or 'date unclear'}: {d['description']}"
+        return out
+    sections = [(head, [line(r) for r in found[key]][:15]) for key, head in (
+        ("urgent", "Urgent email"), ("court", "Courts and counsel"), ("new_client", "New client inquiries"),
+        ("voice", "Texts and calls from numbers not on a client file")) if found[key]]
+    if found["rest"]:
+        n = found["rest"]
+        sections.append(("Other email", [f"{n} more in the mailbox, nothing urgent (billing, vendors, other)."]))
+    return sections
+
+
+def build(now: datetime | None = None, mail: bool = True) -> dict:
+    """The summary's sections: [(heading, [lines])], plus counts. `mail=False`
+    leaves out everything that came from the mailbox."""
     from services import assistant_tools as tools, doc_review, doc_index
     now = now or datetime.now()
     today, atty = now.date(), _attorney()
+    tomorrow, since = today + timedelta(days=1), _since(now)
     sections = []
 
-    sched = json.loads(tools.get_schedule(atty, today.isoformat(), (today + timedelta(days=7)).isoformat()))
+    sched = json.loads(tools.get_schedule(atty, tomorrow.isoformat(), (today + timedelta(days=7)).isoformat()))
     def _ev(e):
         bits = [e.get("time") or "", e.get("type", ""), e.get("client") or "", e.get("matter") or ""]
         where = ", ".join(x for x in (e.get("court"), e.get("county")) if x)
         return " · ".join(b for b in bits if b) + (f" ({where})" if where else "")
-    todays = [_ev(e) for e in sched["events"] if e["date"] == today.isoformat()]
-    week = [f"{_fmt_day(e['date'])}: {_ev(e)}" for e in sched["events"] if e["date"] != today.isoformat()]
-    sections.append(("Today", todays or ["Nothing on the calendar."]))
+    next_day = [_ev(e) for e in sched["events"] if e["date"] == tomorrow.isoformat()]
+    week = [f"{_fmt_day(e['date'])}: {_ev(e)}" for e in sched["events"] if e["date"] != tomorrow.isoformat()]
+    sections.append((f"Tomorrow, {_fmt_day(tomorrow.isoformat())}", next_day or ["Nothing on the calendar."]))
     if week:
-        sections.append(("Next 7 days", week))
+        sections.append(("Rest of the next 7 days", week))
+    waiting = _waiting(atty, mail)
+    if waiting:
+        sections.append(("Clients waiting for a reply", waiting[:20] + (
+            [f"and {len(waiting) - 20} more in the portal's Inbox"] if len(waiting) > 20 else [])))
+    if mail:
+        sections += _mail_sections(atty, since)
 
     att = json.loads(tools.get_attention_items(atty))
     tasks = [f"{t['client']}: {t['task']} (due {_fmt_day(t['due'])}"
@@ -71,9 +129,6 @@ def build(now: datetime | None = None) -> dict:
         extra_n = len(checks) - 15
         sections.append(("Worth checking", checks[:15] + ([f"and {extra_n} more (ask the assistant what needs "
                                                            "attention)"] if extra_n > 0 else [])))
-    msgs = [f"{m['client']} ({m['sent']}): {m['message'][:160]}" for m in att["unanswered_client_messages"]]
-    if msgs:
-        sections.append(("Client messages waiting for a reply", msgs))
     follow = [f"{f['client']}: {f['days_since_contact']} days since contact" for f in att["need_follow_up"][:10]]
     if follow:
         sections.append(("Due for a check-in", follow))
@@ -95,7 +150,6 @@ def build(now: datetime | None = None) -> dict:
         sections.append(("Also", extra))
 
     mine = {c["username"]: tools._name(c) for c in tools._my_clients(atty)}
-    since = (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
     reviews = [r for r in doc_review.reviewed_since(since) if r["username"] in mine]
     rev_lines = []
     for r in reviews[:25]:
@@ -105,7 +159,7 @@ def build(now: datetime | None = None) -> dict:
             line += f"\n    - check: {i}"
         rev_lines.append(line)
     if rev_lines:
-        sections.append(("Reviewed overnight (summaries by Claude; verify against the documents)", rev_lines))
+        sections.append(("New documents reviewed (summaries by Claude; verify against the documents)", rev_lines))
     unread = []
     for u, name in mine.items():
         for key, e in doc_index.load(u).items():
@@ -115,18 +169,20 @@ def build(now: datetime | None = None) -> dict:
         sections.append(("Documents that couldn't be read (check them yourself)", unread[:15]))
 
     return {"date": today.isoformat(), "sections": sections,
-            "counts": {"today": len(todays), "week": len(week), "tasks": len(tasks),
-                       "messages": len(msgs), "reviewed": len(reviews)}}
+            "counts": {"tomorrow": len(next_day), "week": len(week), "tasks": len(tasks),
+                       "waiting": len(waiting), "reviewed": len(reviews)}}
 
 
 def render(b: dict) -> tuple:
-    """(subject, text, html) for a built briefing."""
+    """(subject, text, html) for a built summary."""
     d = date.fromisoformat(b["date"])
     c = b["counts"]
-    subject = (f"Morning briefing, {d:%a} {d:%b} {d.day}: {c['today']} today, "
-               f"{c['tasks']} task{'s' * (c['tasks'] != 1)} due, {c['messages']} message{'s' * (c['messages'] != 1)}")
-    text = [f"Good morning. Here's {d:%A}, {d:%B} {d.day}.", ""]
-    parts = [f"<p style=\"margin:0 0 14px\">Good morning. Here's {d:%A}, {d:%B} {d.day}.</p>"]
+    subject = (f"Daily summary, {d:%a} {d:%b} {d.day}: {c['tomorrow']} tomorrow, "
+               f"{c['tasks']} task{'s' * (c['tasks'] != 1)} due, "
+               f"{c['waiting']} waiting for a reply")
+    intro = f"End of day, {d:%A}, {d:%B} {d.day}."
+    text = [intro, ""]
+    parts = [f"<p style=\"margin:0 0 14px\">{intro}</p>"]
     for heading, lines in b["sections"]:
         text += [heading.upper()] + [f"- {ln}" for ln in lines] + [""]
         items = "".join(
@@ -143,14 +199,28 @@ def render(b: dict) -> tuple:
 
 
 def send(now: datetime | None = None) -> dict:
-    """Build and email the briefing to the firm mailbox. Returns how it went."""
-    if not (0 <= int(shared.BRIEFING_HOUR) <= 23):
+    """Build and email the summary to the firm mailbox. Returns how it went."""
+    if not (0 <= int(shared.DAILY_SUMMARY_HOUR) <= 23):
         return {"skipped": "off"}
-    b = build(now)
-    subject, text, body = render(b)
+    from services import email_review, gmail
+    service = None
     if shared.GMAIL_TOKEN_FILE.exists():
-        from services import gmail
-        gmail.send_to_self(gmail.get_service(), subject, text, body)
+        try:
+            service = gmail.get_service()
+        except gmail.GmailError:             # sign-in expired: still send, by SendGrid
+            log.warning("Gmail sign-in needs renewing; sending the summary by SendGrid")
+    if service and shared.EMAIL_REVIEW_AUTO:
+        try:
+            email_review.run_review(service)      # up to the minute, and nothing already cleared
+        except Exception as exc:
+            log.warning("Mail not checked before the summary: %s", type(exc).__name__)
+    b = build(now, mail=service is not None)
+    if service is None and shared.GMAIL_TOKEN_FILE.exists():
+        b["sections"].append(("Gmail", ["The Gmail sign-in has expired, so email and texts aren't in this "
+                                        "summary. Open the portal's Inbox and click Connect Gmail."]))
+    subject, text, body = render(b)
+    if service:
+        gmail.send_to_self(service, subject, text, body)
         via = "gmail"
     else:
         from blueprints import email_service
@@ -159,6 +229,6 @@ def send(now: datetime | None = None) -> dict:
         # _send reports failure (the firm alert helper hides it): a failure is retried later.
         if not email_service._send(email_service._firm_email(), email_service._from_name(),
                                    subject, body, text):
-            raise RuntimeError("SendGrid didn't accept the briefing.")
+            raise RuntimeError("SendGrid didn't accept the summary.")
         via = "sendgrid"
     return {"sent": True, "via": via, **b["counts"]}

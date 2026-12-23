@@ -417,7 +417,7 @@ def start_background_jobs(flask_app: Flask, include_local_only: bool) -> None:
     drive_store.start()              # client documents to and from Google Drive (when on)
     doc_index.start()                # read every document once, scanned pages included
     from services import jobs
-    jobs.start()                     # overnight document review, morning briefing (restart-safe)
+    jobs.start()                     # overnight document review, end-of-day summary (restart-safe)
     if include_local_only:
         # The Inbox reviewer and firm-admin reminders: the local app, or the
         # hosted service once the portal is on (wsgi.py).

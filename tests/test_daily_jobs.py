@@ -1,4 +1,4 @@
-"""Phase 5: restart-safe daily jobs, the overnight document review, the morning briefing."""
+"""Phase 5: restart-safe daily jobs, the overnight document review, the end-of-day summary."""
 
 import json
 import types
@@ -85,7 +85,7 @@ def test_hour_minus_one_turns_a_job_off(runner, monkeypatch):
 
 
 def test_the_real_jobs_are_registered():
-    assert {j.name for j in jobs.JOBS} == {"overnight_review", "morning_briefing"}
+    assert {j.name for j in jobs.JOBS} == {"overnight_review", "daily_summary"}
 
 
 # ── Overnight document review ────────────────────────────────────────────────
@@ -203,16 +203,17 @@ def test_a_replaced_document_does_not_show_the_old_summary(reviewed):
     assert "Police report" not in tools.list_documents("Endocide", "jdoe")
 
 
-# ── Morning briefing ─────────────────────────────────────────────────────────
+# ── End-of-day summary ─────────────────────────────────────────────────────────
 
 @pytest.fixture
 def day(make_client, monkeypatch):
     today = date.today()
     make_client("tgreer", client_name="Travis Greer", county="Davidson", court="General Sessions",
-                next_court_date=today.isoformat(), last_communication=(today - timedelta(days=40)).isoformat(),
-                messages=[{"from": "client", "date": "2026-12-19 18:00", "text": "Can we talk <b>Monday</b>?"}])
+                next_court_date=(today + timedelta(days=1)).isoformat(), last_communication=(today - timedelta(days=40)).isoformat(),
+                messages=[{"from": "client", "date": "2026-12-19 18:00", "text": "Can we talk <b>Monday</b>?"},
+                          {"from": "ai", "date": "2026-12-19 18:00", "text": "Your attorney will see this."}])
     case_tasks.add("tgreer", "Get the body cam", (today + timedelta(days=2)).isoformat(), "Endocide")
-    monkeypatch.setattr(shared, "BRIEFING_HOUR", 6)
+    monkeypatch.setattr(shared, "DAILY_SUMMARY_HOUR", 17)
     return today
 
 
@@ -220,7 +221,7 @@ def test_briefing_lists_the_day(day, reviewed):
     doc_review.run_nightly()
     b = briefing.build()
     heads = [h for h, _ in b["sections"]]
-    assert heads[0] == "Today" and any("Travis Greer" in ln for ln in b["sections"][0][1])
+    assert heads[0].startswith("Tomorrow") and any("Travis Greer" in ln for ln in b["sections"][0][1])
     text = json.dumps(b["sections"])
     assert "Get the body cam" in text and "Can we talk" in text and "40 days since contact" in text
     assert "Police report" in text and "1:40 AM" in text                   # overnight review and its issue
@@ -229,7 +230,7 @@ def test_briefing_lists_the_day(day, reviewed):
 
 def test_briefing_html_is_escaped(day):
     subject, text, body = briefing.render(briefing.build())
-    assert "Morning briefing" in subject and "1 today" in subject
+    assert "Daily summary" in subject and "1 tomorrow" in subject and "1 waiting" in subject
     assert "<b>Monday</b>" not in body and "&lt;b&gt;Monday&lt;/b&gt;" in body
     assert "<b>Monday</b>" in text                                         # plain text as written
 
@@ -256,12 +257,13 @@ def test_briefing_uses_gmail_send_to_self_when_connected(day, monkeypatch):
     shared.GMAIL_TOKEN_FILE.write_text("{}")
     sent = []
     monkeypatch.setattr(gmail, "get_service", lambda: "svc")
+    monkeypatch.setattr(shared, "EMAIL_REVIEW_AUTO", False)
     monkeypatch.setattr(gmail, "send_to_self", lambda svc, subject, text, html: sent.append(subject))
-    assert briefing.send()["via"] == "gmail" and sent[0].startswith("Morning briefing")
+    assert briefing.send()["via"] == "gmail" and sent[0].startswith("Daily summary")
 
 
 def test_briefing_off(day, monkeypatch):
-    monkeypatch.setattr(shared, "BRIEFING_HOUR", -1)
+    monkeypatch.setattr(shared, "DAILY_SUMMARY_HOUR", -1)
     assert briefing.send() == {"skipped": "off"}
 
 
@@ -271,12 +273,12 @@ def test_job_routes(attorney_session, monkeypatch):
     started = []
     monkeypatch.setattr(jobs, "run_job", lambda job, now=None: started.append(job.name))
     d = attorney_session.get("/portal/attorney/jobs/status").get_json()
-    assert {j["name"] for j in d["jobs"]} == {"overnight_review", "morning_briefing"}
+    assert {j["name"] for j in d["jobs"]} == {"overnight_review", "daily_summary"}
     assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "nope"}).status_code == 400
-    assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "morning_briefing"}).get_json()["success"]
+    assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "daily_summary"}).get_json()["success"]
 
 
 def test_job_routes_require_attorney(client, client_session):
     for c in (client, client_session):
         assert c.get("/portal/attorney/jobs/status").status_code in (302, 401, 403, 404)
-        assert c.post("/portal/attorney/jobs/run", json={"name": "morning_briefing"}).status_code in (302, 401, 403, 404)
+        assert c.post("/portal/attorney/jobs/run", json={"name": "daily_summary"}).status_code in (302, 401, 403, 404)

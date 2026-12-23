@@ -1,6 +1,9 @@
 # Email reviewer: connecting the firm Gmail
 
-The attorney portal's **Inbox** tab reviews new firm mail. For each email it:
+The portal reviews new firm mail. The **Inbox** tab shows only conversations with
+current clients: portal messages, email from a client's address, and Google Voice
+texts, voicemails and missed calls from a client's phone number. Other mail stays in
+Gmail and is covered once by the end-of-day summary. For each email the reviewer:
 
 - sorts it into New Client, Existing Client, Court & Counsel, Billing, Vendor,
   Spam & Marketing, or Other;
@@ -8,23 +11,20 @@ The attorney portal's **Inbox** tab reviews new firm mail. For each email it:
 - pulls out any hearing, filing, response or payment dates;
 - writes a one- or two-sentence summary.
 
-It also adds matching Gmail labels (`MT Review/...` and `MT Review/Urgent`) and sends
-a morning digest from the firm mailbox to itself.
+It also adds matching Gmail labels (`MT Review/...` and `MT Review/Urgent`).
 
 **What it never does:** reply, draft, delete, trash, archive, mark mail read, move mail
 to spam, or send mail to anyone but the firm mailbox itself. It holds only the
 `gmail.modify` permission, and Google never allows permanent deletion with that
 permission. The code has no delete, trash or draft call, and a test keeps it that way.
 
-**Where mail content goes:** the Anthropic API, for the review, and nowhere else. The
-digest travels through Gmail itself, not SendGrid. Results are stored encrypted with
+**Where mail content goes:** the Anthropic API, for the review, and nowhere else. Mail
+summaries travel only through Gmail itself, not SendGrid. Results are stored encrypted with
 `DATA_ENCRYPTION_KEY` in the `email-review\` folder. Only the summary, sender, subject
 and dates are kept, never the full email. Results are deleted after 60 days.
 `email-review\` and `gmail-token.json` are gitignored.
 
-**Where it runs:** only in the local app (`python app.py`). The portal is switched
-off on the public site, so the hourly check and the digest happen only while the local
-app is running.
+**Where it runs:** on the hosted portal, and in the local app (`python app.py`).
 
 You do every sign-in step yourself. Claude never handles the Google password or the
 OAuth consent.
@@ -71,7 +71,7 @@ Every setting has a default, so you can skip this step.
 | Setting | Default | Meaning |
 |---|---|---|
 | `EMAIL_REVIEW_AUTO` | `1` | Check the Inbox hourly while the app runs. `0` = only when you click **Check now**. |
-| `EMAIL_DIGEST_HOUR` | `7` | Send the digest on the first check at or after this hour (24-hour clock). `-1` turns the digest off. |
+| `DAILY_SUMMARY_HOUR` | `17` | Send the end-of-day summary at or after this hour (24-hour clock). `-1` turns it off. |
 | `EMAIL_REVIEW_MODEL` | `claude-haiku-5-5` | The Claude model used for the review. |
 
 To open `.env` for editing:
@@ -103,21 +103,25 @@ that is set, encrypted with `DATA_ENCRYPTION_KEY`. Treat it like a password: nev
 
 ## 5. Using it
 
-- **Inbox tab:** unhandled urgent mail is listed first. Filter by category, or show
-  urgent mail only. **Open in Gmail** opens the message. **Handled** hides it in the
-  portal only and changes nothing in Gmail. The red count on the sidebar button is
-  urgent mail not yet marked handled.
+- **Inbox tab:** urgent items first, then newest. An item leaves when you answer it in
+  the portal, tick **Done**, or clear it from the Gmail inbox (archive or delete it in
+  any mail app connected to that Gmail account). The count on the sidebar button is
+  clients waiting for a reply.
+- **Google Voice:** in Google Voice, open **Settings** and turn on forwarding of
+  messages and voicemail to email, for the same Gmail account. A text is matched by the
+  phone number on the client's record, so keep that number current. When the caller is
+  a saved Google contact, a voicemail is matched by the contact's name, which must be
+  the same as the client's name.
 - **Gmail:** use the `MT Review/...` labels in Gmail's left-hand list. The reviewer
   only adds labels, so the Inbox itself is unchanged.
-- **Digest:** arrives from and to the firm address each morning, listing urgent items
-  first and then new mail by category. Nothing is sent on a day with nothing new or
-  urgent. **Send digest now** in the Inbox tab sends one immediately.
-- **Client matching:** a sender is tagged **Client, domain authenticated** only when
+- **End-of-day summary:** the only summary email. Mail that isn't from a client is
+  mentioned in one summary, and not at all once you've cleared it from Gmail.
+- **Client matching:** a sender is treated as authenticated only when
   the address is on a client record *and* Gmail's DMARC check passed for exactly that
   From domain. That proves the email came from the domain, not from the person:
   anyone with an account on the same domain (for example any @gmail.com user) passes
   too. When the address matches but the domain wasn't authenticated, the email is
-  tagged **Client address, not authenticated** because it may be forged.
+  tagged **Sender not authenticated** because it may be forged.
 - **Payment requests:** any request to change payment, bank or wire details is flagged
   urgent as possible fraud, whoever it appears to be from. Confirm by phone before
   acting on it.
@@ -174,4 +178,4 @@ Set-Location "C:\Users\Endoc\MT LEGAL"; python -m pytest tests\test_email_review
 | Google says "Access blocked" or "app not verified" with no way to continue | Add the firm address as a test user (step 1.3), or set User type to Internal on Workspace. |
 | "ANTHROPIC_API_KEY is not set" | Add the key to `.env`. Emails that fail are retried on the next 2 checks, then listed as "Could not be reviewed automatically". |
 | The Inbox tab says "Client record could not be decrypted" | `DATA_ENCRYPTION_KEY` changed since the summaries were saved. Restore the old key, or delete `email-review\` and click **Check now**. |
-| No digest arrived | The app must be running at or after `EMAIL_DIGEST_HOUR`. Nothing is sent on a day with nothing new or urgent. |
+| No summary arrived | See Insights > Daily Jobs: it shows the last run and any error. |

@@ -41,14 +41,14 @@ def _review():
     return doc_review.run_nightly()
 
 
-def _briefing():
+def _summary():
     from services import briefing
     return briefing.send()
 
 
 JOBS = [
     Job("overnight_review", "Overnight document review", lambda: shared.DOC_REVIEW_HOUR, _review),
-    Job("morning_briefing", "Morning briefing email", lambda: shared.BRIEFING_HOUR, _briefing),
+    Job("daily_summary", "End-of-day summary email", lambda: shared.DAILY_SUMMARY_HOUR, _summary),
 ]
 
 _lock = threading.Lock()

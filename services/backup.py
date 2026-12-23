@@ -277,7 +277,7 @@ def status() -> dict:
 
 
 def overdue(now: datetime = None) -> str:
-    """A reminder for the morning briefing, or "". Only for a server with its own data disk."""
+    """A reminder for the daily summary, or "". Only for a server with its own data disk."""
     if shared.DATA_ROOT == shared.BASE_DIR:
         return ""
     last = status()["last_download"]

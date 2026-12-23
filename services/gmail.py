@@ -3,7 +3,7 @@
 Only what the email reviewer needs, and deliberately nothing more:
 - read Inbox messages,
 - add labels (never remove them, so mail is never archived or marked read),
-- send one message to the signed-in account itself (the morning digest).
+- send one message to the signed-in account itself (the daily summary).
 
 There is no delete, trash, draft or send-to-anyone call here, and
 tests/test_email_review.py checks that it stays that way.
@@ -127,6 +127,21 @@ def list_inbox_ids(service, after_epoch: int, limit: int) -> list:
     return [m["id"] for m in resp.get("messages", [])]
 
 
+def current_inbox_ids(service, after_epoch: int, max_pages: int = 10) -> set | None:
+    """IDs of everything now in the Inbox since `after_epoch`, or None when there
+    is too much to list (so a missing ID never wrongly reads as "cleared")."""
+    ids, page = set(), None
+    for _ in range(max_pages):
+        more = {"pageToken": page} if page else {}
+        resp = service.users().messages().list(
+            userId="me", q=f"in:inbox after:{int(after_epoch)}", maxResults=500, **more).execute()
+        ids.update(m["id"] for m in resp.get("messages", []))
+        page = resp.get("nextPageToken")
+        if not page:
+            return ids
+    return None
+
+
 def _b64(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
@@ -208,6 +223,8 @@ def parse_message(msg: dict) -> dict:
         "body":        body or msg.get("snippet", ""),
         "attachments": attachments,
         "sender_verified": sender_verified(header_list, addr),
+        # Gmail's own label: mail this account sent (the portal's summary to itself).
+        "sent_by_me":  "SENT" in (msg.get("labelIds") or []),
     }
 
 

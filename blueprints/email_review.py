@@ -1,4 +1,4 @@
-"""blueprints/email_review.py — the attorney portal's Inbox tab.
+"""blueprints/email_review.py — the attorney portal's Inbox tab (services/inbox.py).
 
 Every route is attorney-only and, through app.py's PUBLIC_SITE_ONLY gate,
 switched off on the public site.
@@ -6,12 +6,13 @@ switched off on the public site.
 
 import logging
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, session
 
 import shared
 from shared import require_attorney
 from services import email_review
 from services import gmail
+from services import inbox
 
 log = logging.getLogger(__name__)
 
@@ -26,9 +27,7 @@ def email_review_status():
         **gmail.status(),
         "account":     state.get("account", ""),
         "last_check":  state.get("last_check_at", ""),
-        "last_digest": state.get("last_digest_at", ""),
         "auto":        shared.EMAIL_REVIEW_AUTO,
-        "digest_hour": shared.EMAIL_DIGEST_HOUR,
     })
 
 
@@ -61,8 +60,20 @@ def email_review_authorize():
 @email_review_bp.route("/email-review/list")
 @require_attorney
 def email_review_list():
-    return jsonify({"reviews": email_review.list_reviews(),
-                    "categories": email_review.CATEGORIES})
+    return jsonify({"items": inbox.items(session["username"])})
+
+
+@email_review_bp.route("/email-review/sync", methods=["POST"])
+@require_attorney
+def email_review_sync():
+    """Drop mail cleared from the Gmail Inbox. Quick, and quiet when Gmail is off."""
+    changed = False
+    if shared.GMAIL_TOKEN_FILE.exists():
+        try:
+            changed = email_review.sync_cleared()
+        except Exception:
+            log.exception("Could not check for cleared mail")
+    return jsonify({"success": True, "changed": changed})
 
 
 @email_review_bp.route("/email-review/run", methods=["POST"])
@@ -85,19 +96,6 @@ def email_review_run():
 def email_review_handled():
     data = request.get_json(silent=True) or {}
     msg_id = str(data.get("id") or "")
-    if not msg_id or not email_review.set_handled(msg_id, bool(data.get("handled"))):
-        return jsonify({"error": "Email not found."}), 404
+    if not msg_id or not inbox.set_handled(session["username"], msg_id, bool(data.get("handled"))):
+        return jsonify({"error": "Message not found."}), 404
     return jsonify({"success": True})
-
-
-@email_review_bp.route("/email-review/digest", methods=["POST"])
-@require_attorney
-def email_review_digest():
-    try:
-        result = email_review.send_digest()
-    except gmail.GmailError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except Exception:
-        log.exception("Email digest failed")
-        return jsonify({"error": "The digest could not be sent. See the app's console."}), 500
-    return jsonify({"success": True, **result})
