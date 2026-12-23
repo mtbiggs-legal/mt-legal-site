@@ -106,7 +106,7 @@ def test_concurrent_attorney_reply_survives_the_ai_call(client_session, make_cli
     instead, so a write that lands during the AI call must survive."""
     make_client()
 
-    from tests.conftest import flask_app
+    from conftest import flask_app
 
     def _attorney_reply_lands_mid_call(**kw):
         # Simulate another request completing while this AI call is in flight.

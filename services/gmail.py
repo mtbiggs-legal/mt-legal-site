@@ -392,6 +392,32 @@ def get_message(service, msg_id: str) -> dict:
         service.users().messages().get(userId="me", id=msg_id, format="full").execute())
 
 
+def _files(part: dict):
+    """The parts with a file name, in the order parse_message lists them."""
+    if part.get("filename"):
+        yield part
+    for p in part.get("parts") or []:
+        yield from _files(p)
+
+
+def read_attachment(service, msg_id: str, number: int, max_bytes: int) -> tuple:
+    """(file name, contents) of a message's attachment, counting from 1."""
+    msg = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
+    files = list(_files(msg.get("payload") or {}))
+    if not 1 <= number <= len(files):
+        raise GmailError("That email has no such attachment.")
+    part, body = files[number - 1], files[number - 1].get("body") or {}
+    if int(body.get("size") or 0) > max_bytes:
+        raise GmailError(f"{part['filename']} is too large for me to open.")
+    data = body.get("data")
+    if not data and body.get("attachmentId"):
+        data = service.users().messages().attachments().get(
+            userId="me", messageId=msg_id, id=body["attachmentId"]).execute().get("data")
+    if not data:
+        raise GmailError(f"{part['filename']} came through empty.")
+    return part["filename"], _b64(data)
+
+
 # ── Labels (add only) ─────────────────────────────────────────────────────────
 
 def ensure_labels(service, names) -> dict:

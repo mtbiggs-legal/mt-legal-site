@@ -505,3 +505,21 @@ def send_statement_email(name: str, email: str, statement_number: int,
         f"<p><a href='{escape(portal)}'>View and pay in your client portal</a></p>"
         f"<p>Questions? Call {escape(_firm_phone())}.</p>")
     return "sent" if _send(email, name, subject, html_body, text) else "failed"
+
+
+def send_court_reminder_email(name: str, email: str, day, time: str, court: str = "", county: str = "",
+                              courtroom: str = "") -> bool:
+    """Remind a client of a court date. Says nothing about the charge or the case."""
+    when = f"{day:%A}, {day:%B} {day.day}, {day.year}" + (f" at {time}" if time else "")
+    where = ", ".join(x for x in (court, f"{county} County" if county else "", courtroom) if x)
+    timing = "" if time else "We don't have the time listed. Check your court paperwork or call the office."
+    ask = (f"Please arrive early. If this doesn't match your paperwork, or you can't be there, call the office "
+           f"right away at {_firm_phone()}.")
+    subject = f"Reminder: court on {day:%A}, {day:%B} {day.day}"
+    text = (f"Hello {name},\n\nThis is a reminder that you have court on {when}.\n\n"
+            + (f"Where: {where}\n\n" if where else "") + (timing + "\n\n" if timing else "") + ask + f"\n\n{_from_name()}\n")
+    html_body = _html_wrapper(
+        f"<p>Hello {escape(name)},</p><p>This is a reminder that you have court on <strong>{escape(when)}</strong>.</p>"
+        + (f"<p>Where: {escape(where)}</p>" if where else "") + (f"<p>{timing}</p>" if timing else "")
+        + f"<p>{escape(ask)}</p>")
+    return _send(email, name, subject, html_body, text)

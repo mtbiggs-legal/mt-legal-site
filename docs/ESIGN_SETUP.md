@@ -9,8 +9,11 @@
 - **Track:** the **Signatures** card on the Documents tab shows who has signed, with
   **Remind**. When everyone has signed, the completed PDF is saved to the client's
   **Signed Documents** folder automatically.
-- **Your own signature is never applied for you.** If you need to sign, add yourself
-  as a signer.
+- **Your own signature:** ask the assistant to sign a document you name. She puts your /s/
+  on a copy (Word or PDF) and leaves the original alone, then only the client signs through
+  Dropbox Sign. She refuses wills, trusts, powers of attorney, sworn papers and court filings.
+- **Without an API plan:** she still makes the signed copy. Download it from Documents and
+  upload it to your own sign.dropbox.com account.
 - **Filing packages:** **⚖ Prepare filing** on a PDF or text document builds one PDF:
   the document plus a certificate of service and signature block. Court, county, case
   number, your client's side and the parties to serve are filled in from the client

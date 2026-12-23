@@ -116,6 +116,14 @@ def build(now: datetime | None = None, mail: bool = True) -> dict:
     if mail:
         sections += _mail_sections(atty, since)
 
+    from services import court_reminders
+    if court_reminders.enabled():
+        going = [f"{r['client']}: court {_fmt_day(r['date'])}" + (f" at {r['time']}" if r["time"] else ", no time on file")
+                 + (f" (NOT sent: {r['problem']})" if r["problem"] else "")
+                 for r in court_reminders.due(tomorrow)]
+        if going:
+            sections.append(("Court reminders going to clients tomorrow at 9 AM", going))
+
     att = json.loads(tools.get_attention_items(atty))
     tasks = [f"{t['client']}: {t['task']} (due {_fmt_day(t['due'])}"
              + (", overdue" if t["days_left"] < 0 else "") + ")" for t in att["tasks_due_within_7_days"]]

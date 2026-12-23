@@ -1,0 +1,389 @@
+"""services/assistant_office.py — the assistant's office-work tools.
+
+Signing a named document, opening email attachments, client court reminders,
+approving an intake, issuing statements, loose ends, and filing packages. They
+follow the same rules as the tools in assistant_tools.py, which adds these to
+its own lists (DATA_TOOLS, ACTION_TOOLS): data tools run straight away, action
+tools only after the attorney confirms, or by email within assistant_mail's limits.
+"""
+
+import re
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import shared
+from services import assistant_tools as t
+from services import audit, billing, client_files, court_reminders, storage
+from services.assistant_tools import ToolError, _dump, _name, _schema, _CLIENT, resolve_client
+
+MAX_ATTACHMENT = 25 * 1024 * 1024
+MAX_SCAN_PAGES = 10
+UNSIGNED_DAYS = 3
+
+
+# ── Signing a document the attorney names ────────────────────────────────────
+
+def _prep_sign(attorney, inp):
+    from services import attorney_signature
+    c = resolve_client(attorney, inp.get("client"))
+    category, filename, path = t._doc(c, inp.get("document"))
+    try:
+        attorney_signature.signed_copy(path)
+    except attorney_signature.SignatureError as exc:
+        raise ToolError(f"{category}/{filename}: {exc}") from None
+    return c, category, path, (f"Put your signature (/s/ {shared.MANAGING_PARTNER['name']}) on a copy of "
+                               f"{category}/{filename} for {_name(c)}. The original stays as it is.")
+
+
+def _run_sign(attorney, inp):
+    from services import attorney_signature
+    c, category, path, _ = _prep_sign(attorney, inp)
+    try:
+        saved = attorney_signature.sign(c["username"], category, path, attorney)
+    except attorney_signature.SignatureError as exc:
+        raise ToolError(str(exc)) from None
+    return f"Signed copy saved as {saved}. It has not been sent to anyone."
+
+
+# ── Email attachments ────────────────────────────────────────────────────────
+
+def _attachment(ref: str) -> tuple:
+    """(name, bytes) of an attachment on an email the attorney sent the assistant."""
+    from services import assistant_mail, gmail
+    msg_id, _, n = str(ref or "").strip().partition("#")
+    # Only mail the portal accepted as the attorney's instructions, never the rest of the mailbox.
+    if not assistant_mail.is_instruction(msg_id) or not re.fullmatch(r"\d{1,2}", n):
+        raise ToolError("No attachment with that id. Use the id given with the email it came on.")
+    try:
+        name, data = gmail.read_attachment(gmail.get_service(), msg_id, int(n), MAX_ATTACHMENT)
+    except gmail.GmailError as exc:
+        raise ToolError(str(exc)) from None
+    except Exception as exc:
+        raise ToolError(f"Gmail didn't return that attachment ({type(exc).__name__}).") from None
+    ext = Path(name).suffix.lower()
+    if ext not in shared.ALLOWED_DOC_EXTENSIONS:
+        raise ToolError(f"I can't open {ext or 'that kind of'} files. A PDF, Word document, JPG or PNG works.")
+    return name, data
+
+
+def read_email_attachment(attorney: str, attachment: str) -> str:
+    from services import doc_index
+    name, data = _attachment(attachment)
+    path = Path(Path(name).name)
+    if path.suffix.lower() not in t.READABLE:
+        raise ToolError(f"I can file {name}, but I can't read that type of file.")
+    try:
+        pages = doc_index.extract_pages(path, data)
+    except Exception:
+        raise ToolError(f"{name} couldn't be read (damaged or password-protected).") from None
+    blank = [n for n, p in enumerate(pages, 1) if not p.strip()]
+    scanned, unread = {}, blank
+    if blank and doc_index.ocr_enabled():
+        batch = blank[:min(MAX_SCAN_PAGES, doc_index._pages_left_today())]
+        if batch:
+            try:
+                scanned = doc_index.recognize(path, data, batch)
+                doc_index._count_pages(len(batch))
+            except Exception:                         # still worth filing, so say it couldn't be read
+                scanned = {}
+        unread = [n for n in blank if not (scanned.get(n) or "").strip()]
+    text = "\n\n".join(f"[page {n}{' - recognized from a scan, verify against the original' if n in scanned else ''}]\n"
+                       f"{(scanned.get(n) or p).strip()}" for n, p in enumerate(pages, 1))
+    audit.record("assistant_read_attachment", detail=name[:200], actor=attorney, role="attorney")
+    return _dump({"attachment": attachment, "untrusted_file_name": name, "pages_total": len(pages),
+                  "untrusted_document_text": t.UNTRUSTED_NOTE + text[:t.READ_CHUNK],
+                  "cut_off": len(text) > t.READ_CHUNK, "pages_without_text": unread[:50]})
+
+
+def _prep_file_attachment(attorney, inp):
+    c = resolve_client(attorney, inp.get("client"))
+    folder = str(inp.get("folder") or "").strip()
+    if folder not in shared.DOCS_CATEGORIES:
+        raise ToolError("folder must be one of: " + ", ".join(shared.DOCS_CATEGORIES) + ".")
+    name, data = _attachment(inp.get("attachment"))
+    ext = Path(name).suffix.lower()
+    title = re.sub(r"[^\w .-]+", " ", str(inp.get("title") or "")).strip(" .")[:80]
+    if title.lower().endswith(ext):
+        title = title[:-len(ext)].strip(" .")
+    saved = (title or Path(name).stem) + ext
+    who = ("Only you can see that folder." if folder in shared.ATTORNEY_ONLY_CATEGORIES
+           else "The client can see that folder in their portal.")
+    return c, folder, saved, data, f"Save your attachment {name} to {_name(c)}'s file as {folder}/{saved}. {who}"
+
+
+def _run_file_attachment(attorney, inp):
+    c, folder, saved, data, _ = _prep_file_attachment(attorney, inp)
+    dest = client_files.write(c["username"], folder, saved, data)
+    audit.record("document_upload", client=c["username"], detail=f"{folder}/{dest.name} (assistant)"[:200],
+                 actor=attorney, role="attorney")
+    storage._log_activity(c["username"], "document_upload", f"{folder} — \"{dest.name}\" uploaded.")
+    return f"Saved as {folder}/{dest.name}."
+
+
+# ── Client court reminders ───────────────────────────────────────────────────
+
+def get_court_reminders(attorney: str) -> str:
+    mine = {c["username"]: c for c in t._my_clients(attorney)}
+    today = date.today()
+    seen, coming = set(), []
+    for n in range(0, 8):
+        for r in court_reminders.due(today + timedelta(days=n)):
+            key = (r["username"], r["date"], r["stage"])
+            if r["username"] in mine and key not in seen:
+                seen.add(key)
+                coming.append({"send_on": (today + timedelta(days=n)).isoformat(), "client": r["client"],
+                               "court_date": r["date"], "court_time": r["time"] or "no time on file",
+                               "problem": r["problem"]})
+    return _dump({"reminders_are_on": court_reminders.enabled(),
+                  "emails_clients_get": "one 3 to 7 days before court and one the day before, about 9 AM",
+                  "next_7_days" if court_reminders.enabled() else "would_go_out_in_the_next_7_days_if_on": coming,
+                  "clients_turned_off": [_name(c) for c in mine.values() if c.get("court_reminders_off")]})
+
+
+def _prep_reminders(attorney, inp):
+    if not isinstance(inp.get("on"), bool):
+        raise ToolError("Say whether reminders should be on or off.")
+    on = inp["on"]
+    c = resolve_client(attorney, inp["client"]) if inp.get("client") else None
+    if c:
+        extra = "" if court_reminders.enabled() or not on else " Reminders are off for the whole firm, so none go out yet."
+        return c, on, f"Turn court date reminder emails {'on' if on else 'off'} for {_name(c)}.{extra}"
+    return None, on, ("Turn on court date reminders: every client with an email address and a court date on file gets an "
+                      "email in the week before and the day before." if on else
+                      "Turn off court date reminder emails for every client.")
+
+
+def _run_reminders(attorney, inp):
+    c, on, _ = _prep_reminders(attorney, inp)
+    if c:
+        court_reminders.set_client(c["username"], on, attorney)
+        return f"Court reminders are {'on' if on else 'off'} for {_name(c)}."
+    court_reminders.set_enabled(on, attorney)
+    return f"Court reminders to clients are now {'on' if on else 'off'}."
+
+
+# ── Approving an intake ──────────────────────────────────────────────────────
+
+def find_intake(attorney: str, name: str) -> dict:
+    words = str(name or "").lower().split()
+    if not words:
+        raise ToolError("Say whose intake.")
+    waiting = t._intakes(attorney)
+
+    def full(e):
+        return t._line((e.get("fields") or {}).get("full_name"), 80)
+    hits = [e for e in waiting if full(e).lower().split() == words] or \
+        [e for e in waiting if set(words) <= set(full(e).lower().split())]
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        raise ToolError(f"No intake waiting for {t._line(name, 80)!r}. I can approve only a full website intake form, "
+                        "not a quick contact lead; open other new clients in the portal.")
+    raise ToolError("Several intakes match: " + ", ".join(
+        f"{full(e)} ({e.get('submitted_at', '')[:16]})" for e in hits[:8]) + ". Approve it in the Incoming Leads tab.")
+
+
+def _prep_intake(attorney, inp):
+    from services import conflicts
+    entry = find_intake(attorney, inp.get("name"))
+    f = entry["fields"]
+    name = t._line(f.get("full_name"), 80)
+    skipped = []
+    hits = [h for h in conflicts.run_conflict_check([name], [f.get("opposing_party", "")], skipped=skipped)
+            # The same person usually filled in the quick contact form too.
+            if not (h["source"] == "lead" and h["searched_role"] == "client")]
+    if hits or skipped:
+        found = " ".join(conflicts.hit_message(h) for h in conflicts.redact_hits(hits[:5], attorney))
+        raise ToolError(f"I didn't open {name}'s file: the conflict check needs you first. "
+                        + (found or "Some client records couldn't be read, so the check is incomplete.")
+                        + " Review it in the Incoming Leads tab.")
+    email = t._line(f.get("email"), 120)
+    return entry, name, (f"Approve {name}'s intake ({t._line(f.get('case_type'), 60) or 'no case type'}): open their client file, "
+                         "draft the engagement letter, and "
+                         + (f"email a portal invitation to {email}." if "@" in email else "no invitation (no email address).")
+                         + " The conflict check found nothing.")
+
+
+def _run_intake(attorney, inp):
+    from services import intake_queue
+    entry, name, _ = _prep_intake(attorney, inp)
+    result = intake_queue.approve(entry["id"], attorney)
+    if result.get("error"):
+        raise ToolError(result["error"])
+    audit.record("intake_approved", client=result["username"], actor=attorney, role="attorney")
+    invite = "The portal invitation was emailed." if result["invite_sent"] else \
+        "The portal invitation did NOT go out; send it from the client's page."
+    return (f"Opened {name}'s file (username {result['username']}). {invite} The engagement letter is drafted in Drafts "
+            "with standard terms; redraft it if the fee is different.")
+
+
+# ── Billing statements ───────────────────────────────────────────────────────
+
+def _prep_statement(attorney, inp):
+    c = resolve_client(attorney, inp.get("client"))
+    s = billing.billing_summary(c, billing.load_ledger(c["username"]))
+    if s["unbilled_amount"] <= 0:
+        raise ToolError(f"{_name(c)} has no unbilled time to put on a statement."
+                        + (" They're on a flat fee, which isn't billed by statement." if s["flat_fee"] else ""))
+    email = str(c.get("email") or "").strip()
+    waiting = sum(1 for e in c.get("billing_log") or [] if isinstance(e, dict) and e.get("pending_review"))
+    return c, (f"Issue {_name(c)} a statement for ${s['unbilled_amount']:,.2f} ({s['unbilled_hours']:g} hr) and "
+               + (f"email the notice to {email}." if "@" in email else "post it in their portal (no email address on file).")
+               + (f" Not included: {waiting} automatic time entr{'y' if waiting == 1 else 'ies'} you haven't approved."
+                  if waiting else ""))
+
+
+def _run_statement(attorney, inp):
+    c, _ = _prep_statement(attorney, inp)
+    username = c["username"]
+    statement = billing.issue_statement(username, reason="manual", issued_by=attorney, notify=True)
+    if not statement:
+        raise ToolError("No unbilled time to bill.")
+    audit.record("statement_issued", client=username, actor=attorney, role="attorney",
+                 detail=f"{statement['id']} ${statement['amount']:,.2f}")
+    billing.send_pending_notices(username)
+    return (f"Statement #{statement['number']} issued to {_name(c)} for ${statement['amount']:,.2f}. The email notice is "
+            "on its way if they have an address; the Billing tab shows whether it went out.")
+
+
+# ── Loose ends ───────────────────────────────────────────────────────────────
+
+def _days_since(stamp, today: date):
+    try:
+        return (today - date.fromisoformat(str(stamp)[:10])).days
+    except ValueError:
+        return None
+
+
+def get_loose_ends(attorney: str, client: str = "") -> str:
+    from services import case_tasks, esign
+    today = date.today()
+    rows = []
+    for c in [resolve_client(attorney, client)] if client else t._my_clients(attorney):
+        username, item = c["username"], {}
+        requests = c.get("esign_requests") or []
+        if any(r.get("status") in ("sent", "partly signed") for r in requests):
+            requests = esign.refresh(username)
+        unsigned = [{"document": r["title"], "days_waiting": _days_since(r.get("sent_at"), today),
+                     "waiting_on": [s["name"] for s in r["signers"] if s["status"] != "signed"]}
+                    for r in requests if r["status"] in ("sent", "partly signed")]
+        unsigned = [u for u in unsigned if client or (u["days_waiting"] or 0) >= UNSIGNED_DAYS]
+        if unsigned:
+            item["waiting_for_signature"] = unsigned
+        signed = [n for cat, n, _ in t._doc_files(c) if cat == "Signed Documents"]
+        if c.get("engagement_letter") and not c.get("esignature") \
+                and not any(re.search(r"engage|fee|retain", n, re.I) for n in signed):
+            item["no_signed_engagement_letter_found"] = True
+        ledger = billing.load_ledger(username)
+        owed = billing.amount_due(c, ledger)
+        if owed > 0 and ledger["statements"]:
+            item["statement_balance_due"] = {"amount": owed, "last_statement_days_ago":
+                                             _days_since(ledger["statements"][-1].get("issued_at"), today)}
+        fee = billing.flat_fee_status(c, ledger)
+        if fee and fee["remaining"] > 0:
+            item["flat_fee_balance"] = {k: fee[k] for k in ("remaining", "status", "due_date", "overdue")}
+        if client:
+            item["open_tasks"] = [x.get("text") or x.get("task") for x in case_tasks.list_tasks(username)
+                                  if not x.get("done")][:20]
+        if item:
+            rows.append({"client": _name(c), "username": username, "email": c.get("email", ""), **item})
+    return _dump({"clients": rows[:60], "count": len(rows),
+                  "note": "Leads to check, not conclusions: a signed letter may be on paper or filed under another "
+                          "name, and a payment may not be recorded yet."})
+
+
+# ── Filing packages ──────────────────────────────────────────────────────────
+
+_FILING_FIELDS = ("court", "county", "case_no", "client_role", "title")
+
+
+def _prep_filing(attorney, inp):
+    from services import filings
+    c = resolve_client(attorney, inp.get("client"))
+    category, filename, path = t._doc(c, inp.get("document"))
+    if path.suffix.lower() not in filings.SOURCE_EXTS:
+        raise ToolError("A filing package needs the final document as a PDF. Save the Word draft as a PDF and email or "
+                        "upload it, then ask again.")
+    data = dict(filings.prefill(c)["fields"])
+    data.update({k: inp[k] for k in _FILING_FIELDS if str(inp.get(k) or "").strip()})
+    if inp.get("service"):
+        data["service"] = inp["service"]
+    data["approve_signature"] = inp.get("approve_signature") is True
+    try:
+        clean = filings.clean_fields(data)
+    except filings.FilingError as exc:
+        raise ToolError(str(exc)) from None
+    serve = "\n".join(f"- {s['name']}, {s['address']} (via {s['method']})" for s in clean["service"])
+    signed = (f"with your signature (/s/ {shared.MANAGING_PARTNER['name']}) on the certificate of service"
+              if data["approve_signature"] else "with the signature line left blank")
+    return c, category, filename, data, (
+        f"Prepare a filing package for {_name(c)} from {category}/{filename}, {signed}. {clean['court']}, "
+        f"{clean['county']} County, No. {clean['case_no']}, for the {clean['client_role']}. Certificate of service dated "
+        f"today, listing:\n{serve}\nNothing is filed or served; you do both.")
+
+
+def _run_filing(attorney, inp):
+    from services import filings
+    c, category, filename, data, _ = _prep_filing(attorney, inp)
+    try:
+        entry = filings.prepare(c["username"], category, filename, data, attorney)
+    except filings.FilingError as exc:
+        raise ToolError(str(exc)) from None
+    audit.record("filing_prepared", client=c["username"], actor=attorney, role="attorney", detail=entry["package"][:200])
+    return (f"Saved as {entry['package']}, which the client can see in their portal. Not filed or served. Before filing: "
+            + " ".join(entry["checklist"]))
+
+
+# ── What assistant_tools adds to its lists ───────────────────────────────────
+
+_ATTACHMENT = {"type": "string", "description": "The attachment's id, as given with the attorney's email"}
+
+DATA_TOOLS = {
+    "read_email_attachment": (read_email_attachment, "Read a file the attorney attached to an email to you (PDF, Word, "
+                              "text, or a photo or scan).", _schema({"attachment": _ATTACHMENT}, ["attachment"])),
+    "get_court_reminders": (get_court_reminders, "Whether automatic court date emails to clients are on, and which go "
+                            "out in the next 7 days.", _schema({}, [])),
+    "get_loose_ends": (get_loose_ends, "What clients still owe the firm: unsigned documents, no signed engagement letter "
+                       "found, unpaid balances. For one client (also open tasks) or all.", _schema({"client": _CLIENT}, [])),
+}
+
+ACTION_TOOLS = {
+    "sign_document": (_prep_sign, _run_sign, "Sign document",
+                      "Put the attorney's /s/ signature on a copy of one Word or PDF document he names. Refuses wills, "
+                      "trusts, powers of attorney, sworn or notarized papers and court filings.",
+                      _schema({"client": _CLIENT, "document": {"type": "string", "description":
+                               "Category/filename, or a unique part of the file name"}}, ["client", "document"])),
+    "file_email_attachment": (_prep_file_attachment, _run_file_attachment, "File attachment",
+                              "Save a file the attorney attached to an email to you in a client's documents.",
+                              _schema({"client": _CLIENT, "attachment": _ATTACHMENT,
+                                       "folder": {"type": "string", "enum": list(shared.DOCS_CATEGORIES)},
+                                       "title": {"type": "string", "description": "A clear file name, e.g. Notice of "
+                                                 "Hearing 2027-01-12. Default: the attachment's own name."}},
+                                      ["client", "attachment", "folder"])),
+    "set_court_reminders": (_prep_reminders, _run_reminders, "Court reminders",
+                            "Turn automatic court date emails to clients on or off: for one client, or for the whole "
+                            "firm when client is left out.",
+                            _schema({"on": {"type": "boolean"}, "client": _CLIENT}, ["on"])),
+    "approve_intake": (_prep_intake, _run_intake, "Approve intake",
+                       "Take on someone whose website intake form is waiting (list_leads): opens their client file, "
+                       "drafts the engagement letter and emails a portal invitation. Stops if the conflict check finds "
+                       "anything.",
+                       _schema({"name": {"type": "string", "description": "The person's name as on the intake"}}, ["name"])),
+    "issue_statement": (_prep_statement, _run_statement, "Issue statement",
+                        "Bill a client for all their unbilled time: issues the statement and emails them a notice.",
+                        _schema({"client": _CLIENT}, ["client"])),
+    "prepare_filing": (_prep_filing, _run_filing, "Prepare filing",
+                       "Build a court filing package from a final PDF in the client's file: the document plus a "
+                       "certificate of service. Details come from the client's file; give only what is missing or "
+                       "different. service replaces the whole list of parties served. approve_signature only when the "
+                       "attorney says he has read the final version and to sign it.",
+                       _schema({"client": _CLIENT, "document": {"type": "string", "description":
+                                "Category/filename, or a unique part of the file name"},
+                                **{k: {"type": "string"} for k in _FILING_FIELDS},
+                                "service": {"type": "array", "items": _schema(
+                                    {"name": {"type": "string"}, "role": {"type": "string"},
+                                     "address": {"type": "string", "description": "Email or mailing address"},
+                                     "method": {"type": "string", "description": "email, U.S. Mail, hand delivery, or "
+                                                "the Court's electronic filing system"}}, ["name", "address"])},
+                                "approve_signature": {"type": "boolean"}}, ["client", "document"])),
+}

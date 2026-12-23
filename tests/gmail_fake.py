@@ -82,6 +82,7 @@ class FakeGmail:
         self.archived = set()      # msg ids no longer in the Inbox
         self.page_size = None      # set to force paging
         self.fail_get = set()      # msg ids whose fetch raises
+        self.files = {}            # attachmentId -> bytes
 
     def users(self):
         return self
@@ -126,6 +127,15 @@ class _Messages:
                 raise RuntimeError("fetch failed")
             return self.f.messages_by_id[id]
         return _Call(run)
+
+    def attachments(self):
+        fake = self.f
+
+        class _Attachments:
+            def get(self, userId, messageId, id):
+                fake.calls.append(("attachments.get", {"messageId": messageId, "id": id}))
+                return _Call(lambda: {"data": base64.urlsafe_b64encode(fake.files[id]).decode("ascii").rstrip("=")})
+        return _Attachments()
 
     def modify(self, userId, id, body):
         self.f.calls.append(("messages.modify", {"id": id, "body": body}))

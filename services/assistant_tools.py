@@ -1057,6 +1057,9 @@ def _prep_esign(attorney, inp):
                                                                "email": c.get("email", "")}])
     except esign.EsignError as exc:
         raise ToolError(str(exc))
+    if not esign.configured():
+        raise ToolError(f"Dropbox Sign isn't connected to the portal, so I can't send it. {category}/{filename} is in the "
+                        "client's Documents, ready for the attorney to download and upload to sign.dropbox.com.")
     who = ", ".join(f"{s['name']} <{s['email']}>" for s in signers)
     mode = " (test mode, not legally binding)" if shared.DROPBOX_SIGN_TEST_MODE else ""
     summary = f"Send {category}/{filename} for e-signature{mode} to: {who}"
@@ -1758,6 +1761,13 @@ ACTION_TOOLS = {
                               "remove": {"type": "boolean"}},
                              ["client"])),
 }
+
+
+# Signing, attachments, reminders, intakes, statements and filings (services/assistant_office.py
+# imports this module, so it comes last).
+from services import assistant_office  # noqa: E402
+DATA_TOOLS.update(assistant_office.DATA_TOOLS)
+ACTION_TOOLS.update(assistant_office.ACTION_TOOLS)
 
 
 def tool_definitions() -> list:
