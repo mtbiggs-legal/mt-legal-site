@@ -208,6 +208,36 @@ def _walk(part, plain: list, rich: list, attachments: list) -> None:
         _walk(sub, plain, rich, attachments)
 
 
+def _tidy(plain: list, rich: list) -> str:
+    body = ("\n".join(plain) if plain else "\n".join(rich))[:MAX_PART_CHARS]
+    body = re.sub(r"[ \t\r\f\v]+", " ", body)
+    return re.sub(r"\n(?: ?\n)+", "\n\n", body).strip()
+
+
+def _typed_body(payload: dict) -> tuple:
+    """(what the sender typed in this message itself, whether another email is attached).
+    An email forwarded as an attachment has a body of its own, which `body` includes and this doesn't."""
+    plain, rich, nested = [], [], False
+
+    def walk(part):
+        nonlocal nested
+        mime = part.get("mimeType", "").lower()
+        if mime.startswith("message/"):
+            nested = True
+            return
+        if part.get("filename"):
+            return
+        data = (part.get("body") or {}).get("data")
+        if data and mime == "text/plain":
+            plain.append(_decode(data))
+        elif data and mime == "text/html":
+            rich.append(_html_to_text(_decode(data)))
+        for p in part.get("parts") or []:
+            walk(p)
+    walk(payload)
+    return _tidy(plain, rich), nested
+
+
 def parse_message(msg: dict) -> dict:
     """A Gmail API message (format=full) as plain fields."""
     payload = msg.get("payload", {}) or {}
@@ -215,9 +245,8 @@ def parse_message(msg: dict) -> dict:
     headers = {h["name"].lower(): h["value"] for h in header_list}
     plain, rich, attachments = [], [], []
     _walk(payload, plain, rich, attachments)
-    body = ("\n".join(plain) if plain else "\n".join(rich))[:MAX_PART_CHARS]
-    body = re.sub(r"[ \t\r\f\v]+", " ", body)
-    body = re.sub(r"\n(?: ?\n)+", "\n\n", body).strip()
+    body = _tidy(plain, rich)
+    typed, nested = _typed_body(payload)
     name, addr = parseaddr(headers.get("from", ""))
     return {
         "id":          msg["id"],
@@ -233,6 +262,8 @@ def parse_message(msg: dict) -> dict:
         "date":        headers.get("date", ""),
         "received_ms": int(msg.get("internalDate") or 0),
         "body":        body or msg.get("snippet", ""),
+        "typed_body":  typed,
+        "has_attached_email": nested,
         "attachments": attachments,
         "sender_verified": sender_verified(header_list, addr),
         # Gmail's own label: mail this account sent (the portal's summary to itself).

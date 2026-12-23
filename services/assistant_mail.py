@@ -107,20 +107,22 @@ def _why_not(msg: dict, account: str, now: float) -> str:
 
 def _compose(msg: dict, follow_up: bool) -> tuple:
     """(text for the assistant, the attorney's own words, notes for the report)."""
-    own, quoted = split_own_words(msg["body"])
+    own, quoted = split_own_words(msg["typed_body"])
     subject = msg["subject"].strip()
     notes = []
     data = {}
     if re.match(r"(?i)(?:re|fwd?)\s*:", subject):
         if not follow_up:
-            data["subject_line"] = subject[:300]     # someone else may have written it
+            data["untrusted_subject_line"] = subject[:300]     # someone else may have written it
     elif subject:
         own = f"{subject}\n\n{own}".strip()
     # A reply to the report quotes the report, which the chat already has.
     if quoted and not (follow_up and "forwarded message" not in quoted[:200].lower()):
         data["untrusted_forwarded_text"] = quoted
+    if msg["has_attached_email"] and not msg["attachments"]:
+        msg["attachments"] = ["attached email"]
     if msg["attachments"]:
-        data["attachments_you_cannot_open"] = [str(n)[:120] for n in msg["attachments"][:20]]
+        data["untrusted_names_of_attachments_you_cannot_open"] = [str(n)[:120] for n in msg["attachments"][:20]]
         notes.append("I can't open email attachments. Upload them to the client's Documents page and tell me "
                      "which file to use.")
     text = own
@@ -150,30 +152,58 @@ ALLOWED = frozenset({
     "add_task", "complete_task", "remember_fact", "forget_fact", "save_preference", "forget_preference",
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
-NAMED_CLIENT = frozenset({"send_client_message", "update_case_info", "send_for_signature", "record_payment",
-                          "set_flat_fee", "remember_fact", "forget_fact"})
+NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
+                          "add_calendar_event", "remove_calendar_event", "draft_email"}
 STANDING = frozenset({"save_preference", "forget_preference"})
 
 
-_OTHERS = re.compile(r'untrusted_|"from": "client"')
-# These return messages and lead notes without a marker.
-_OTHERS_TOOLS = frozenset({"list_leads", "get_attention_items"})
+# Lookups that return only dates, figures, or the attorney's and the portal's own words. What
+# any other tool returns may hold text other people wrote, so a new tool counts as that.
+OWN_TEXT_TOOLS = frozenset({
+    "find_clients", "caseload_report", "get_billing_status", "get_billing_report", "practice_trends",
+    "check_time_entries", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
+    "save_draft_document", "build_pdf_packet"})
 
 
 def _read_others_text(conv: dict) -> bool:
-    """True once this chat holds text the attorney didn't write: marked "untrusted_" by the
-    tools, a client's recent portal messages, or anything from _OTHERS_TOOLS."""
-    if any(b.get("type") == "tool_use" and b.get("name") in _OTHERS_TOOLS
-           for m in conv["messages"] if m["role"] == "assistant" for b in m["content"]):
+    """True once this chat holds text the attorney may not have written."""
+    uses = {}
+    for m in conv["messages"]:
+        for b in m["content"] if isinstance(m["content"], list) else []:
+            kind = b.get("type")
+            if kind == "tool_use":
+                uses[b.get("id")] = b.get("name", "")
+            elif kind == "tool_result":
+                name, text = uses.get(b.get("tool_use_id"), ""), str(b.get("content"))
+                if name in ALLOWED or name in OWN_TEXT_TOOLS or b.get("is_error"):
+                    continue
+                # The schedule is the attorney's own, except events from Google (invitations).
+                if name != "get_schedule" or '"Google Calendar"' in text:
+                    return True
+            elif kind == "text" and m["role"] == "user" and "untrusted_" in b.get("text", ""):
+                return True
+    return False
+
+
+# Parts of a name that are also everyday words, so on their own they don't name anyone.
+_COMMON = frozenset("""will mark bill grant may june april august rose hope faith grace joy chance chase rich art drew
+    case court law page price short long young day hall church summer winter best good new white black brown green king
+    state county file call note order motion the and for llc inc corp ltd pllc trust estate company group sons""".split())
+
+
+def _names_client(attorney: str, client: dict, words: str) -> bool:
+    """Whether the attorney's words name this client: the full name, the username, or a
+    part of the name that is no everyday word and fits no other client."""
+    said = set(re.findall(r"[a-z0-9]{2,}", words))
+
+    def parts(c):
+        return {w for w in re.findall(r"[a-z0-9]{2,}", str(c.get("client_name") or "").lower())}
+    mine = parts(client)
+    others = set().union(*(parts(c) for c in tools._my_clients(attorney, True)
+                           if c.get("username") != client.get("username")))
+    if str(client.get("username") or "-").lower() in said or (len(mine) > 1 and mine <= said):
         return True
-    return any(_OTHERS.search(str(b.get("content") if b.get("type") == "tool_result" else b.get("text", "")))
-               for m in conv["messages"] if m["role"] == "user" and isinstance(m["content"], list)
-               for b in m["content"])
-
-
-def _names_client(client: dict, words: str) -> bool:
-    names = re.findall(r"[a-z0-9]{3,}", f"{client.get('client_name', '')} {client.get('username', '')}".lower())
-    return bool(set(names) & set(re.findall(r"[a-z0-9]{3,}", words)))
+    return any(len(w) > 2 for w in (mine & said) - others - _COMMON)
 
 
 def _blocked(attorney: str, action: dict, own: str, others_text: bool = False) -> str:
@@ -185,15 +215,23 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False) -
     if others_text and name in STANDING:
         return "I had read text written by other people, so a standing preference has to be changed in the portal chat."
     if others_text and name in NAMED_CLIENT \
-            and not _names_client(tools.resolve_client(attorney, inp.get("client")), words):
-        return ("I had read text written by other people, and the attorney's email doesn't name this client. "
-                "Reply with the client's name to go ahead.")
+            and not _names_client(attorney, tools.resolve_client(attorney, inp.get("client")), words):
+        return ("I had read text written by other people, and the attorney's email doesn't clearly name this client. "
+                "Reply with the client's full name to go ahead.")
     listed = set(re.findall(r"[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}", words))
     if action["name"] == "update_case_info":
         changes = inp.get("changes") or {}
         email, phone = str(changes.get("email") or "").strip().lower(), _digits(changes.get("phone"))
         if (email and email not in listed) or (phone and phone not in re.sub(r"\D", "", own)):
             return "The new email or phone number has to be written in the attorney's own email."
+    if others_text and name == "draft_email":
+        known = {str(c.get("email") or "").strip().lower() for c in tools._my_clients(attorney)} | listed
+        to = [str(a).strip().lower() for k in ("to", "cc") for a in (inp.get(k) if isinstance(inp.get(k), list)
+                                                                     else [inp.get(k)] if inp.get(k) else [])]
+        stranger = next((a for a in to if a not in known), "")
+        if stranger:
+            return (f"I had read text written by other people, and {stranger} isn't a client's address on file, so "
+                    "it has to be written in the attorney's own email.")
     if action["name"] == "send_for_signature" and inp.get("signers"):
         on_file = str(tools.resolve_client(attorney, inp.get("client")).get("email") or "").strip().lower()
         for s in inp["signers"]:
