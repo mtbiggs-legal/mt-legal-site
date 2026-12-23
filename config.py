@@ -13,6 +13,7 @@ each value as `shared.<NAME>`, which is what the code and the tests use.
 """
 
 import os
+import re
 from datetime import date
 from pathlib import Path
 
@@ -25,6 +26,14 @@ def env_value(name: str, env=None) -> str:
     value pasted into a hosting dashboard as "1" or 'production' still counts."""
     env = os.environ if env is None else env
     return (env.get(name) or "").strip().strip("\"'").strip()
+
+
+def _phone_display(value: str) -> str:
+    """A US number as 615-606-2603, however it was typed ("+1 615...", "(615) ...")."""
+    digits = re.sub(r"\D", "", value)
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}" if len(digits) == 10 else value
 
 
 class Settings:
@@ -245,7 +254,7 @@ class Settings:
         self.FIRM_ADDRESS = get("FIRM_ADDRESS") or "611 Commerce Street, Suite 2611; Nashville, TN 37203"
         # Letterhead contact line on firm letters (the public numbers on the
         # business card).
-        self.FIRM_PHONE_DISPLAY = get("FIRM_PHONE") or "615-606-2603"
+        self.FIRM_PHONE_DISPLAY = _phone_display(get("FIRM_PHONE") or "615-606-2603")
         self.FIRM_EMAIL_DISPLAY = get("FIRM_EMAIL") or "mtbiggs@midtennlegal.com"
         self.FIRM_WEBSITE       = "midtennlegal.com"
         # The firm's public listings (Google Business Profile, Avvo, Justia,

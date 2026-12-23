@@ -111,7 +111,7 @@
     "logo": {{ url_for('static', filename='icons/icon-512.png', _external=True) | tojson }},
     "image": [{{ site_image | tojson }}, {{ url_for('static', filename='images/quote-justice.jpg', v=None, _external=True) | tojson }}],
     "founder": {"@type": "Person", "@id": {{ (site_link('public.meet_the_firm', _external=True) ~ '#person') | tojson }}, "name": {{ partner.display | tojson }}, "jobTitle": {{ partner.title | tojson }}},
-    "address": {"@type": "PostalAddress", "addressLocality": "Nashville", "addressRegion": "TN", "addressCountry": "US"},
+    "address": {"@type": "PostalAddress", {% if firm_address|length > 1 %}"streetAddress": {{ firm_address[:-1] | join(', ') | tojson }}, {% endif %}{% if firm_postal_code %}"postalCode": {{ firm_postal_code | tojson }}, {% endif %}"addressLocality": "Nashville", "addressRegion": "TN", "addressCountry": "US"},
     "areaServed": [{% for c in service_counties %}{"@type": "AdministrativeArea", "name": {{ (c ~ " County, Tennessee") | tojson }}}{% if not loop.last %}, {% endif %}{% endfor %}],
     "knowsAbout": ["Decentralized finance (DeFi)", "Digital asset structuring", "Stablecoins and agentic commerce", "Real-world asset tokenization", "Crypto tax", "Criminal defense", "DUI defense", "Domestic violence defense", "Orders of protection", "Civil rights litigation", "Estate and family planning"]
   }
@@ -188,8 +188,9 @@
       <div>
         <h5>Contact</h5>
         <ul>
-          <li>Nashville, Tennessee</li>
-          <li><a href="{{ site_link('intake.intake') }}">Book a consultation</a></li>
+          <li><a href="tel:+1{{ firm_phone | replace('-', '') }}">{{ firm_phone }}</a></li>
+          <li><a href="https://www.google.com/maps/search/?api=1&amp;query={{ firm_address | join(', ') | urlencode }}" target="_blank" rel="noopener">{% for line in firm_address %}{{ line | replace('Suite ', 'Suite\u00a0') }}{% if not loop.last %}<br>{% endif %}{% endfor %}</a></li>
+          <li><a href="{{ site_link('intake.intake') }}">Book a free consultation</a></li>
           <li><a href="{{ site_link('public.meet_the_firm') }}">Meet Madison</a></li>
           <li><a href="{{ site_link('public.emerging_tech') }}">Emerging Tech</a></li>
           <li><a href="{{ site_link('public.why_nashville') }}">Why Nashville</a></li>

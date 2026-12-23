@@ -268,12 +268,11 @@ def send_lead_email(name: str, email: str, case_type: str, assigned_attorney: st
         <strong>{practice}</strong> and will be in touch shortly.
       </p>
       <p>
-        The fastest way to get started is to book a brief intro call, at no cost,
-        directly on our calendar. If your matter is a fit, we will schedule a full
-        consultation; its fee is credited toward your retainer if you hire us.
+        The fastest way to get started is to book your free 30-minute phone
+        consultation directly on our calendar.
       </p>
       <div class="cta">
-        <a href="{cal_url}">Book Your Intro Call &rarr;</a>
+        <a href="{cal_url}">Book Your Free Consultation &rarr;</a>
       </div>
       <hr class="divider">
       <p>
@@ -292,7 +291,7 @@ def send_lead_email(name: str, email: str, case_type: str, assigned_attorney: st
     text_body = (
         f"Hi {first_name},\n\n"
         f"Thank you for reaching out about your {practice} matter.\n\n"
-        f"Book a brief intro call (no cost): {cal_url}\n\n"
+        f"Book your free 30-minute phone consultation: {cal_url}\n\n"
         f"Assigned attorney: {atty_display}\n"
         f"Urgent matters: {phone}\n\n"
         f"Warm regards,\n{atty_display}\nMT Legal"
@@ -374,7 +373,7 @@ def send_intake_email(name: str, email: str, case_type: str, assigned_attorney: 
       </p>
       {urgent_html}
       <div class="cta">
-        <a href="{escape(_cal_url())}">Schedule Your Consultation &rarr;</a>
+        <a href="{escape(_cal_url())}">Schedule Your Free 30-Minute Call &rarr;</a>
       </div>
       <hr class="divider">
       <p>Urgent? Call us at <strong>{phone}</strong> rather than waiting for a callback.</p>
@@ -385,7 +384,7 @@ def send_intake_email(name: str, email: str, case_type: str, assigned_attorney: 
         f"We received your intake form. {atty_plain} will review it and contact you. "
         "Sending this form does not by itself make us your lawyers.\n"
         + urgent_text
-        + f"\nSchedule a consultation: {_cal_url()}\nUrgent? Call {_firm_phone()}.\n"
+        + f"\nSchedule your free 30-minute phone consultation: {_cal_url()}\nUrgent? Call {_firm_phone()}.\n"
     )
     ok = _send(
         to_email  = email,

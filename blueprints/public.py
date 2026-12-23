@@ -127,8 +127,9 @@ def _llms_header():
         + ", ".join(SERVICE_COUNTIES) + " counties).",
         "- The attorney is a trial attorney who has been involved in the crypto space since 2017. "
         "Clients work with him directly, start to finish.",
-        "- Consultations: a brief intro call at no cost; the full consultation has a fee that is "
-        "credited toward the retainer if the client hires the firm.",
+        "- Consultations: a free 30-minute phone call.",
+        f"- Phone: {shared.FIRM_PHONE_DISPLAY}. Office: "
+        + ", ".join(p.strip() for p in shared.FIRM_ADDRESS.split(";") if p.strip()) + ".",
         "- Nothing on this site is legal advice. Readers should consult an attorney about their "
         "own situation.",
         "",
@@ -415,9 +416,9 @@ def chat_message():
         "belief of the firm is that client representation and decentralization share one idea: protecting the individual, their privacy, and their "
         "fundamental rights from overreaching power. You help answer "
         "general legal questions and direct "
-        "people to schedule a consultation for specific legal advice (a brief intro call is "
-        "at no cost; the full consultation has a fee credited toward the retainer if they "
-        "hire the firm). Never call the consultation free. Always recommend "
+        "people to schedule a consultation for specific legal advice (a free "
+        "30-minute phone call; legal work after that is under a written fee agreement). "
+        f"The office phone is {shared.FIRM_PHONE_DISPLAY}. Always recommend "
         "consulting with an attorney for personalized advice."
     )
 

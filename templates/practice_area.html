@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ area.name }} Attorney in Nashville, TN | {{ firm_name }}{% endblock %}
-{% block meta_description %}{{ area.tagline }} {{ firm_name }}, {{ partner.display }}, Nashville, Tennessee. Schedule a consultation.{% endblock %}
+{% block meta_description %}{{ area.tagline }} {{ firm_name }}, {{ partner.display }}, Nashville, Tennessee. Free 30-minute phone consultation.{% endblock %}
 
 {% block styles %}
 <style>
@@ -193,7 +193,7 @@
 <a href="{{ site_link('intake.intake') }}?case_type={{ area.case_types[0] | urlencode }}" class="ed-cta ed-cta--link">
   <div>
     <h2>Discuss your {{ area.name }} matter.</h2>
-    <p>Start with a brief call at no cost. The consultation fee is credited toward your retainer if you hire us.</p>
+    <p>Start with a free 30-minute phone consultation.</p>
   </div>
   <span class="btn ed-cta-btn">Start your intake</span>
 </a>

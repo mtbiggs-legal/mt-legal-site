@@ -14,6 +14,7 @@ cookie. `python app.py` runs "all" locally.
 
 import logging
 import os
+import re
 import sys
 # datetime.strptime imports this module on its first call. Imported lazily from
 # two threads at once, that import can deadlock (a request thread stuck on the
@@ -203,6 +204,8 @@ def create_app(kind: str = "all") -> Flask:
             "partner_photo":    shared.partner_photo_filename(),
             "service_counties": shared.SERVICE_COUNTIES,
             "firm_phone":       shared.FIRM_PHONE_DISPLAY,
+            "firm_address":     [p.strip() for p in shared.FIRM_ADDRESS.split(";") if p.strip()],
+            "firm_postal_code": (re.findall(r"\b\d{5}\b", shared.FIRM_ADDRESS.split(";")[-1]) or [""])[-1],
             "firm_email":       shared.FIRM_EMAIL_DISPLAY,
             "firm_profiles":    shared.FIRM_PROFILES,
             "public_site_only": shared.PUBLIC_SITE_ONLY or kind == "public",
