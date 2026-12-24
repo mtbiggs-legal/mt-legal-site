@@ -1993,6 +1993,10 @@ body:has(.ed-pop-shade.is-on) #chat-widget { visibility: hidden; }
 .ed-paths { --path-gap: 1.9rem; grid-template-columns: 1fr 1.18fr 1fr; gap: var(--path-gap); background: none; border: 0; box-shadow: none; }
 .ed-path { padding: 1.75rem 1.7rem 1.8rem; border: 1px solid #D3CDBF; border-top: 3px solid var(--accent); box-shadow: 0 16px 34px rgba(20,24,31,.2); }
 .ed-path h2 { font-size: 1.32rem; }
+/* Beside the criminal defense card, the other two sit a shade darker; pointing at one brightens it. */
+@media (min-width: 701px) {
+  .ed-paths > .ed-path:not(.ed-path--urgent, :hover, :has(> [open])) { background: #E8E0D0; }
+}
 .ed-paths > .ed-path--urgent { border-color: #39414F; border-top-color: var(--accent-lt); }
 .ed-paths-more { margin-top: 2.75rem; }
 @media (min-width: 901px) {
@@ -2028,7 +2032,7 @@ body:has(.ed-pop-shade.is-on) #chat-widget { visibility: hidden; }
   .ed-path--urgent { order: 0; }
   /* Cards waiting at the side sit a shade darker than the centered one (index.html marks it). */
   .ed-path { transition: transform .25s ease, box-shadow .25s ease, filter .25s ease, background-color .3s ease; }
-  .ed-paths > .ed-path:not(.is-centered, .ed-path--urgent, :has(> [open])) { background: #E6DECD; }
+  .ed-paths > .ed-path:not(.is-centered, .ed-path--urgent, :has(> [open])) { background: #E8E0D0; }
   .ed-path:has(> [open]) { transform: translateY(-3px); }
   /* Cards waiting off to the side must not stay hidden by the scroll reveal. */
   .rv-on .ed-path.rv:not(.rv-done) { opacity: 1; transform: none; }
