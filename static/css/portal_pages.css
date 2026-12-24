@@ -1832,9 +1832,13 @@ details[open] > .ed-box-body,
 /* ── Homepage: the three ways in ──────────────────────────────────────────── */
 /* A shorter skyline, so the first call button is on the first screen. */
 .ed-hero--home.ed-hero--layered { min-height: clamp(460px, 66vh, 640px); }
+/* Clear space between the opening paragraph and the middle card, which rises highest. */
+@media (min-width: 901px) {
+  .ed-hero--home.ed-hero--layered .ed-hero-text { padding-top: 2.5rem; padding-bottom: 13.75rem; }
+}
 @media (max-width: 700px) {
   .ed-hero--home.ed-hero--layered { min-height: 400px; }
-  .ed-hero--home.ed-hero--layered:has([data-lede-fold]) .ed-hero-text { padding-top: 2.75rem; }
+  .ed-hero--home.ed-hero--layered:has([data-lede-fold]) .ed-hero-text { padding-top: 2.75rem; padding-bottom: 8.75rem; }
 }
 .ed-paths {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
@@ -2022,6 +2026,9 @@ body:has(.ed-pop-shade.is-on) #chat-widget { visibility: hidden; }
   .ed-paths:has([open]) { align-items: flex-start; }
   .ed-path { flex: 0 0 100%; scroll-snap-align: center; padding: 1.5rem 1.35rem; }
   .ed-path--urgent { order: 0; }
+  /* Cards waiting at the side sit a shade darker than the centered one (index.html marks it). */
+  .ed-path { transition: transform .25s ease, box-shadow .25s ease, filter .25s ease, background-color .3s ease; }
+  .ed-paths > .ed-path:not(.is-centered, .ed-path--urgent, :has(> [open])) { background: #E6DECD; }
   .ed-path:has(> [open]) { transform: translateY(-3px); }
   /* Cards waiting off to the side must not stay hidden by the scroll reveal. */
   .rv-on .ed-path.rv:not(.rv-done) { opacity: 1; transform: none; }

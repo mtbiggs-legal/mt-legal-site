@@ -89,6 +89,16 @@
     }
     centre();
     if (phone.addEventListener) phone.addEventListener("change", centre);
+    // Mark the card in the middle; the ones at the side are drawn a shade darker.
+    var cards = row.querySelectorAll(".ed-path");
+    if (!window.IntersectionObserver) {
+      cards.forEach(function (c) { c.classList.add("is-centered"); });
+      return;
+    }
+    var watch = new IntersectionObserver(function (seen) {
+      seen.forEach(function (s) { s.target.classList.toggle("is-centered", s.intersectionRatio >= .6); });
+    }, { root: row, rootMargin: "9999px 0px", threshold: .6 });
+    cards.forEach(function (c) { watch.observe(c); });
   })();
   </script>
   {# The first few areas show; "See more" opens the rest of the menu's list. #}
