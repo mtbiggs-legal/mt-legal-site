@@ -331,3 +331,11 @@ def test_civil_litigation_replaced_family_law(client):
     for page in ("/", "/practice/civil-rights", "/sitemap.xml", "/llms.txt"):
         body = client.get(page).get_data(as_text=True).lower()
         assert "civil-litigation" in body and "family-law" not in body and "family law" not in body
+
+
+def test_criminal_defense_is_the_middle_card_and_phones_start_on_it(client):
+    html = client.get("/").get_data(as_text=True)
+    paths = html.split('class="ed-paths"', 1)[1].split('class="ed-paths-more"', 1)[0]
+    cards = paths.split('<details class="ed-path-pop">')[:3]
+    assert [c.rstrip().endswith('ed-path--urgent">') for c in cards] == [False, True, False]
+    assert "row.scrollLeft" in paths

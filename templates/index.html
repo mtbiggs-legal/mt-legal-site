@@ -68,7 +68,7 @@
       </div>
     </div>
     {% endmacro %}
-    {# Criminal defense anchors the middle; phones and tablets show it first (CSS). #}
+    {# Criminal defense anchors the middle; stacked tablets show it first (CSS). #}
     {{ path('nashville-estate-planning-attorney', 'I need a will or estate plan.',
             'Wills, trusts, guardians for your children, and powers of attorney.') }}
     {{ path('dui-drugs-probation', 'I or someone I love has been arrested or charged.',
@@ -76,6 +76,21 @@
     {{ path('tennessee-cryptocurrency-estate-planning-attorney', 'I want to protect and pass on my crypto.',
             'Bitcoin inheritance plans and digital asset trusts that keep your keys yours.') }}
   </div>
+  <script nonce="{{ csp_nonce() }}">
+  // Phones: start the swipe row on the middle card (before it is first drawn), and
+  // again if the screen turns into phone width.
+  (function () {
+    var row = document.querySelector(".ed-paths"), card = row.querySelector(".ed-path--urgent");
+    var phone = window.matchMedia("(max-width: 700px)");
+    function centre() {
+      if (!phone.matches) return;
+      var r = row.getBoundingClientRect(), c = card.getBoundingClientRect();
+      row.scrollLeft += (c.left + c.width / 2) - (r.left + r.width / 2);
+    }
+    centre();
+    if (phone.addEventListener) phone.addEventListener("change", centre);
+  })();
+  </script>
   {# The first few areas show; "See more" opens the rest of the menu's list. #}
   {% set more = dict(practice_menu[2][1]) %}
   {% set common = ["domestic-violence", "civil-litigation", "civil-rights"] %}

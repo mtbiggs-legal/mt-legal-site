@@ -2011,15 +2011,17 @@ body:has(.ed-pop-shade.is-on) #chat-widget { visibility: hidden; }
   .ed-path--urgent { order: -1; }   /* an arrest comes first on small screens */
   .ed-paths-more { margin-top: 2rem; }
 }
-/* Phones: swipe between the cards; the next one always shows at the edge. */
+/* Phones: swipe between the cards. Criminal defense starts in the middle (index.html
+   scrolls to it) and the edges of the other two show on either side. */
 @media (max-width: 700px) {
   .ed-paths {
-    --path-gap: .9rem; display: flex; align-items: stretch; margin: 0 -1.5rem; padding: .75rem 1.5rem 2.25rem;
-    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 1.5rem; scrollbar-width: none;
+    --path-gap: .9rem; display: flex; align-items: stretch; margin: 0 -1.5rem; padding: .75rem 2.25rem 2.25rem;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
   }
   .ed-paths::-webkit-scrollbar { display: none; }
   .ed-paths:has([open]) { align-items: flex-start; }
-  .ed-path { flex: 0 0 86%; scroll-snap-align: start; padding: 1.5rem 1.35rem; }
+  .ed-path { flex: 0 0 100%; scroll-snap-align: center; padding: 1.5rem 1.35rem; }
+  .ed-path--urgent { order: 0; }
   .ed-path:has(> [open]) { transform: translateY(-3px); }
   /* Cards waiting off to the side must not stay hidden by the scroll reveal. */
   .rv-on .ed-path.rv:not(.rv-done) { opacity: 1; transform: none; }
