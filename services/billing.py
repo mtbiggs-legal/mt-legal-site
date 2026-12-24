@@ -227,6 +227,10 @@ MAX_NOTE = 5000
 MAX_ENTRY_HOURS = 1000.0
 
 
+ON_STATEMENT = ("This time is already on a statement, so its date and hours can't change. "
+                "You can still correct the category and description.")
+
+
 class EntryChanged(Exception):
     """The entry isn't what the attorney was looking at any more."""
 
@@ -272,6 +276,11 @@ def _clean_edit(changes: dict, old: dict) -> dict:
     return new
 
 
+def describe_edit(old: dict, new: dict) -> str:
+    """What changed, for the access log."""
+    return "; ".join(f"{k}: {str(old[k])[:80]} → {str(new[k])[:80]}" for k in old if old[k] != new[k])
+
+
 def edit_entry(username: str, index: int, was: dict, changes: dict, editor: str):
     """Correct one billing entry. `was` is the entry as the attorney saw it.
 
@@ -302,8 +311,7 @@ def edit_entry(username: str, index: int, was: dict, changes: dict, editor: str)
             new = _clean_edit(changes, old)
             if index < covered and not is_private(entry) and \
                     (new["date"], new["hours"]) != (old["date"], old["hours"]):
-                raise ValueError("This time is already on a statement, so its date and hours can't change. "
-                                 "You can still correct the category and description.")
+                raise ValueError(ON_STATEMENT)
             done["result"] = (old, new)
             if new == old:
                 return

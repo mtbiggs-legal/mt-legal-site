@@ -156,7 +156,7 @@ ALLOWED = frozenset({
     "add_task", "complete_task", "remember_fact", "forget_fact", "save_preference", "forget_preference",
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee",
     "sign_document", "file_email_attachment", "set_court_reminders", "approve_intake", "issue_statement",
-    "prepare_filing"})
+    "prepare_filing", "edit_time_entry"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
 NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
                           "add_calendar_event", "remove_calendar_event", "draft_email", "approve_intake"}
@@ -167,7 +167,7 @@ STANDING = frozenset({"save_preference", "forget_preference"})
 # last email was about one client and she had read no one else's text, or to say yes to the exact
 # action that email showed as not done.
 OUTWARD = frozenset({"send_client_message", "send_for_signature", "record_payment", "set_flat_fee",
-                     "sign_document", "approve_intake", "issue_statement", "prepare_filing"})
+                     "sign_document", "approve_intake", "issue_statement", "prepare_filing", "edit_time_entry"})
 # Looking these up again doesn't stop a follow-up from carrying on.
 LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_matter_checklist"})
 
@@ -176,7 +176,8 @@ LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_matter_checklist
 # any other tool returns may hold text other people wrote, so a new tool counts as that.
 OWN_TEXT_TOOLS = frozenset({
     "find_clients", "get_billing_status", "get_billing_report", "practice_trends", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
-    "get_court_reminders", "save_draft_document"})
+    "get_court_reminders", "save_draft_document",
+    "get_time_entries"})      # notes on time the portal logged itself come back marked untrusted_
 
 
 def _read_others_text(conv: dict, since: int = 0, fine: frozenset = frozenset()) -> bool:

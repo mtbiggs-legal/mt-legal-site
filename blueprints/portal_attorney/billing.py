@@ -179,10 +179,9 @@ def portal_edit_billing_entry():
         return jsonify({"error": str(exc)}), 400
     if result is None:
         return jsonify({"error": "Client not found."}), 404
-    old, new = result
-    parts = [f"{k}: {str(old[k])[:80]} → {str(new[k])[:80]}" for k in old if old[k] != new[k]]
-    if parts:
-        log_access_atomic(username, "billing_entry_edited", "; ".join(parts))
+    changed = billing.describe_edit(*result)
+    if changed:
+        log_access_atomic(username, "billing_entry_edited", changed)
     fresh = load_client(username)
     return jsonify({"success": True, "billing_log": fresh.get("billing_log") or [],
                     "total_hours": fresh.get("hours_billed", 0),

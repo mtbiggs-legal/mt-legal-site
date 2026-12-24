@@ -1,12 +1,14 @@
 """services/assistant_office.py — the assistant's office-work tools.
 
 Signing a named document, opening email attachments, client court reminders,
-approving an intake, issuing statements, loose ends, and filing packages. They
+approving an intake, correcting time entries, issuing statements, loose ends, and filing packages. They
 follow the same rules as the tools in assistant_tools.py, which adds these to
 its own lists (DATA_TOOLS, ACTION_TOOLS): data tools run straight away, action
 tools only after the attorney confirms, or by email within assistant_mail's limits.
 """
 
+import hashlib
+import json
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -246,6 +248,120 @@ def _run_statement(attorney, inp):
             "on its way if they have an address; the Billing tab shows whether it went out.")
 
 
+# ── Correcting time entries ──────────────────────────────────────────────────
+
+MAX_ENTRIES = 40
+MAX_LISTED_TEXT = 40_000
+
+
+def _entry_ref(index: int, entry: dict) -> str:
+    """The entry's place in the log plus a mark of what it says, so an id stops
+    working once the entry has changed."""
+    fields = json.dumps(billing._entry_fields(entry), sort_keys=True)
+    return f"{index}-{hashlib.sha256(fields.encode()).hexdigest()[:8]}"
+
+
+def _automatic(entry: dict) -> bool:
+    """Logged by the portal itself, so its note may quote a client's message or file name."""
+    return bool(entry.get("auto") or entry.get("type"))
+
+
+def _on_statement(entry: dict, index: int, ledger: dict) -> bool:
+    return index < ledger["covered_through"] and not billing.is_private(entry)
+
+
+def get_time_entries(attorney: str, client: str, start_date: str = "", end_date: str = "",
+                     include_automatic: bool = False) -> str:
+    c = resolve_client(attorney, client)
+    start = t._parse_date(start_date, "start_date").isoformat() if start_date else ""
+    end = t._parse_date(end_date, "end_date").isoformat() if end_date else "9999"
+    ledger = billing.load_ledger(c["username"])
+    rows, left_out = [], 0
+    for i, e in enumerate(c.get("billing_log") or []):
+        if not isinstance(e, dict) or not start <= str(e.get("date") or "") <= end:
+            continue
+        automatic = _automatic(e)
+        if automatic and include_automatic is not True:
+            left_out += 1
+            continue
+        status = ("waiting for approval" if e.get("pending_review") else "on a statement" if _on_statement(e, i, ledger)
+                  else "not billed to the client" if billing.is_private(e) else "not on a statement yet")
+        rows.append({"entry": _entry_ref(i, e), "date": e.get("date", ""), "hours": e.get("hours", 0),
+                     "category": e.get("category") or "", "status": status,
+                     "untrusted_note" if automatic else "note": str(e.get("note") or "")})
+    rows.sort(key=lambda r: str(r["date"]), reverse=True)
+    # Descriptions are never cut short: an edit replaces the whole text, so a cut one would lose the rest.
+    shown, size = [], 0
+    for r in rows[:MAX_ENTRIES]:
+        size += len(_dump(r))
+        if shown and size > MAX_LISTED_TEXT:
+            break
+        shown.append(r)
+    return _dump({"client": _name(c), "count": len(rows), "entries": shown,
+                  **({"older_entries_not_shown": len(rows) - len(shown)} if len(rows) > len(shown) else {}),
+                  "automatic_entries_left_out": left_out})
+
+
+def _prep_edit_time(attorney, inp):
+    c = resolve_client(attorney, inp.get("client"))
+    log = c.get("billing_log") or []
+    ref = str(inp.get("entry") or "").strip()
+    n = ref.partition("-")[0]
+    index = int(n) if re.fullmatch(r"[0-9]{1,6}", n) else len(log)
+    if index >= len(log) or not isinstance(log[index], dict) or _entry_ref(index, log[index]) != ref:
+        raise ToolError("That isn't an entry on this client's log as it stands now. Look it up again with get_time_entries.")
+    entry = log[index]
+    changes = {k: inp[k] for k in ("category", "note", "date", "hours") if inp.get(k) is not None}
+    old = billing._entry_fields(entry)
+    try:
+        new = billing._clean_edit(changes, old)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from None
+    if new == old:
+        raise ToolError("Nothing would change: the entry already says that.")
+    if new["hours"] != old["hours"] and new["hours"] > t.MAX_HOURS:
+        raise ToolError(f"hours must be between 0 and {t.MAX_HOURS:g}.")
+    ledger = billing.load_ledger(c["username"])
+    billed = _on_statement(entry, index, ledger)
+    if billed and (new["date"], new["hours"]) != (old["date"], old["hours"]):
+        raise ToolError(billing.ON_STATEMENT)
+    labels = {"date": "Date", "hours": "Hours", "category": "Category", "note": "Description"}
+
+    def show(k, v):
+        return f"{v:g}" if k == "hours" else str(v) or "(blank)"
+    lines = [f"- {labels[k]}: {show(k, old[k])} → {show(k, new[k])}" for k in labels if new[k] != old[k]]
+    summary = f"Change {_name(c)}'s {old['hours']:g} hr time entry of {old['date'] or 'no date'}:\n" + "\n".join(lines)
+    if billed:
+        summary += "\nIt is on a statement, so the client sees the new wording in their portal."
+    elif new["hours"] > old["hours"] and not billing.is_private(entry):
+        log[index] = {**entry, "hours": new["hours"]}
+        if billing.unbilled_amount(c, ledger) >= billing.get_threshold(c.get("assigned_attorney")):
+            summary += "\nThis passes the statement threshold, so a statement will be issued and emailed."
+    return c, index, old, changes, summary
+
+
+def _run_edit_time(attorney, inp):
+    c, index, old, changes, _ = _prep_edit_time(attorney, inp)
+    username = c["username"]
+    before = len(billing.load_ledger(username)["statements"])
+    try:
+        result = billing.edit_entry(username, index, old, changes, attorney)
+    except billing.EntryChanged:
+        raise ToolError("That entry just changed. Look it up again.") from None
+    except ValueError as exc:
+        raise ToolError(str(exc)) from None
+    if result is None:
+        raise ToolError("Client not found.")
+    audit.record("billing_entry_edited", client=username, actor=attorney, role="attorney",
+                 detail=billing.describe_edit(*result) + " (assistant)")
+    new, total = result[1], storage.load_client(username)["hours_billed"]
+    issued = billing.load_ledger(username)["statements"][before:]
+    return (f"Updated {_name(c)}'s time entry. It now reads: {new['date']}, {new['hours']:g} hr, {new['category']}: "
+            f"{new['note']} Total hours now {total:g}."
+            + (f" That passed the statement threshold, so statement #{issued[-1]['number']} for "
+               f"${issued[-1]['amount']:,.2f} was issued." if issued else ""))
+
+
 # ── Loose ends ───────────────────────────────────────────────────────────────
 
 def _days_since(stamp, today: date):
@@ -343,6 +459,13 @@ DATA_TOOLS = {
                               "text, or a photo or scan).", _schema({"attachment": _ATTACHMENT}, ["attachment"])),
     "get_court_reminders": (get_court_reminders, "Whether automatic court date emails to clients are on, and which go "
                             "out in the next 7 days.", _schema({}, [])),
+    "get_time_entries": (get_time_entries, "A client's time entries, newest first, each with the entry id that "
+                         "edit_time_entry needs, its date, hours, category, note and whether it is on a statement. Time the "
+                         "portal logged by itself is left out unless include_automatic is true.",
+                         _schema({"client": _CLIENT,
+                                  "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+                                  "end_date": {"type": "string", "description": "YYYY-MM-DD"},
+                                  "include_automatic": {"type": "boolean"}}, ["client"])),
     "get_loose_ends": (get_loose_ends, "What clients still owe the firm: unsigned documents, no signed engagement letter "
                        "found, unpaid balances. For one client (also open tasks) or all.", _schema({"client": _CLIENT}, [])),
 }
@@ -369,6 +492,18 @@ ACTION_TOOLS = {
                        "drafts the engagement letter and emails a portal invitation. Stops if the conflict check finds "
                        "anything.",
                        _schema({"name": {"type": "string", "description": "The person's name as on the intake"}}, ["name"])),
+    "edit_time_entry": (_prep_edit_time, _run_edit_time, "Edit time entry",
+                        "Correct one time entry already logged: its category, note (the description on the bill), date or "
+                        "hours. Give only what changes; note replaces the whole description. Time on a statement can only "
+                        "have its category and note changed.",
+                        _schema({"client": _CLIENT,
+                                 "entry": {"type": "string", "description": "The entry id from get_time_entries"},
+                                 "category": {"type": "string", "description": "Meeting, Court Appearance, Research, "
+                                              "Drafting, Filing, Phone/Email, Negotiation, Witness/Investigation, Travel, "
+                                              "Overhead, Other, or the attorney's own"},
+                                 "note": {"type": "string"},
+                                 "date": {"type": "string", "description": "YYYY-MM-DD"},
+                                 "hours": {"type": "number"}}, ["client", "entry"])),
     "issue_statement": (_prep_statement, _run_statement, "Issue statement",
                         "Bill a client for all their unbilled time: issues the statement and emails them a notice.",
                         _schema({"client": _CLIENT}, ["client"])),
