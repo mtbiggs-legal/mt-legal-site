@@ -68,10 +68,11 @@
       </div>
     </div>
     {% endmacro %}
-    {{ path('dui-drugs-probation', 'I or someone I love has been arrested or charged.',
-            'DUI, drugs, domestic assault, probation violations, and other criminal charges.', urgent=True) }}
+    {# Criminal defense anchors the middle; phones and tablets show it first (CSS). #}
     {{ path('nashville-estate-planning-attorney', 'I need a will or estate plan.',
             'Wills, trusts, guardians for your children, and powers of attorney.') }}
+    {{ path('dui-drugs-probation', 'I or someone I love has been arrested or charged.',
+            'DUI, drugs, domestic assault, probation violations, and other criminal charges.', urgent=True) }}
     {{ path('tennessee-cryptocurrency-estate-planning-attorney', 'I want to protect and pass on my crypto.',
             'Bitcoin inheritance plans and digital asset trusts that keep your keys yours.') }}
   </div>
@@ -150,32 +151,6 @@
 
 {% block content %}
 
-<!-- ── Divider between the practice areas and the boxes below ──────────────── -->
-<section class="ed-quote ed-quote--divider">
-  <div class="ed-quote-photo photo-treated"
-       style="background-image:url('{{ url_for('static', filename='images/quote-justice.jpg') }}');
-              background-image:image-set(url('{{ url_for('static', filename='images/quote-justice.webp') }}') type('image/webp'),
-                                         url('{{ url_for('static', filename='images/quote-justice.jpg') }}') type('image/jpeg'))"></div>
-  <div class="ed-quote-body">
-    <div class="ed-quote-rule"></div>
-    <blockquote>A person&rsquo;s worth cannot be measured by their wealth, and neither should
-      the quality of their counsel.</blockquote>
-    <div class="ed-attrib">
-      <b>{{ partner.display }}</b>
-      {{ partner.title }}, {{ firm_name }}
-    </div>
-    <p class="ed-quote-principle">Not every problem is a legal one. Having the right resource
-      matters as much as the right lawyer. The city is at its best when neighbors know where to
-      turn.</p>
-    <a class="ed-quote-link" href="https://wttin.org" target="_blank" rel="noopener">
-      <svg class="ed-quote-link-arrow" viewBox="0 0 22 10" aria-hidden="true" focusable="false">
-        <path d="M21 5H1.5M5.5 1 1.5 5l4 4" fill="none" stroke="currentColor" stroke-width="1"/>
-      </svg>
-      <span>Where to Turn in Nashville</span><span class="visually-hidden"> (opens in a new tab)</span>
-    </a>
-  </div>
-</section>
-
 <!-- ── Explore: every box opens its own page ───────────────────────────────── -->
 <section class="ed-section ed-section--tight">
   <div class="ed-boxes ed-boxes--explore">
@@ -202,8 +177,34 @@
   </div>
 </section>
 
+<!-- ── Divider between the boxes above and the panels below ────────────────── -->
+<section class="ed-quote ed-quote--divider">
+  <div class="ed-quote-photo photo-treated"
+       style="background-image:url('{{ url_for('static', filename='images/quote-justice.jpg') }}');
+              background-image:image-set(url('{{ url_for('static', filename='images/quote-justice.webp') }}') type('image/webp'),
+                                         url('{{ url_for('static', filename='images/quote-justice.jpg') }}') type('image/jpeg'))"></div>
+  <div class="ed-quote-body">
+    <div class="ed-quote-rule"></div>
+    <blockquote>A person&rsquo;s worth cannot be measured by their wealth, and neither should
+      the quality of their counsel.</blockquote>
+    <div class="ed-attrib">
+      <b>{{ partner.display }}</b>
+      {{ partner.title }}, {{ firm_name }}
+    </div>
+    <p class="ed-quote-principle">Not every problem is a legal one. Having the right resource
+      matters as much as the right lawyer. The city is at its best when neighbors know where to
+      turn.</p>
+    <a class="ed-quote-link" href="https://wttin.org" target="_blank" rel="noopener">
+      <svg class="ed-quote-link-arrow" viewBox="0 0 22 10" aria-hidden="true" focusable="false">
+        <path d="M21 5H1.5M5.5 1 1.5 5l4 4" fill="none" stroke="currentColor" stroke-width="1"/>
+      </svg>
+      <span>Where to Turn in Nashville</span><span class="visually-hidden"> (opens in a new tab)</span>
+    </a>
+  </div>
+</section>
+
 <!-- ── Always-open panels: common questions and service area ───────────────── -->
-<section class="ed-section ed-section--tight" style="padding-top:0">
+<section class="ed-section ed-section--tight">
   <div class="ed-panels">
     <div class="ed-panel" data-mobile-collapse>
       <header class="ed-panel-head">

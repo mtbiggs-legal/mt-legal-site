@@ -93,8 +93,8 @@ def test_homepage_leads_with_three_ways_in(client):
     paths = html.split('class="ed-paths"', 1)[1].split('class="ed-paths-more"', 1)[0]
     assert paths.count("<h2>") == 3
     assert "arrested or charged" in paths and "will or estate plan" in paths and "my crypto" in paths
-    # Calling comes first for an arrest; planning books a call with the case type set.
-    assert paths.index("tel:+1") < paths.index("nashville-estate-planning-attorney")
+    # Criminal defense sits in the middle and calls; planning books a call with the case type set.
+    assert paths.index("will or estate plan") < paths.index("tel:+1") < paths.index("my crypto")
     assert paths.count("/intake?case_type=Estate%20Planning") == 2
 
 
@@ -285,8 +285,9 @@ def test_homepage_cards_pop_out_and_keep_their_buttons_outside(client):
         assert 'class="ed-box-body"' in popout
         # A closed card must still show its call or booking button.
         assert "btn " not in popout and "btn " in buttons
+    arrest = next(card for card in cards if "arrested or charged" in card)
     for slug in CRIMINAL:
-        assert f'href="/practice/{slug}"' in cards[0]
+        assert f'href="/practice/{slug}"' in arrest
 
 
 @pytest.mark.parametrize("slug", PRACTICE_AREAS)
@@ -318,3 +319,8 @@ def test_something_else_shows_a_few_areas_and_folds_the_rest(client):
     for slug, _label in practice_menu()[2][1]:
         assert block.count(f'href="/practice/{slug}"') == 1
     assert "See more" in folded and folded.count("<a ") == len(practice_menu()[2][1]) - 3
+
+
+def test_homepage_boxes_come_before_the_courthouse_quote(client):
+    html = client.get("/").get_data(as_text=True)
+    assert html.index("ed-paths-more") < html.index("ed-boxes--explore") < html.index("ed-quote--divider")
