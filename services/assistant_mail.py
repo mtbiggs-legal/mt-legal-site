@@ -293,19 +293,25 @@ _OTHERS_SIGN = re.compile(r"\b(?:did|has|have|had|get|ask|asked|told|tell|remind
                           r"he|she|they|him|her|them|client)\b")
 
 
-def _asks_to_sign(now: str) -> bool:
+# "Sign it": the document is named elsewhere in the email, often in the subject.
+_SIGN_IT = re.compile(r"\b(?:sign|signature on) (?:it|this|that)(?: (?:one|please|now|today|for me|thanks|thank you))*$")
+
+
+def _asks_to_sign(now: str) -> list:
+    """The sentences that ask her to sign."""
     # A single line break may only be the phone wrapping a long line, so it doesn't start a sentence.
     parts = [" ".join(s.split()) for s in re.split(r"[.!?;]+|\n\s*\n", now.replace("\r", ""))]
-    return any(_ASKS_TO_SIGN.search(s) and not _OTHERS_SIGN.search(s) for s in parts)
+    return [s for s in parts if _ASKS_TO_SIGN.search(s) and not _OTHERS_SIGN.search(s)]
 
 
 def _names_document(attorney: str, inp: dict, now: str) -> tuple:
     """(whether this email clearly names the document, folder/file). Every word of the file name has
-    to be in it, and no other document of the client may fit as well."""
+    to be in it, and no other document of the client may fit as well or be named beside it."""
     client = tools.resolve_client(attorney, inp.get("client"))
     category, filename, _ = tools._doc(client, inp.get("document"))
     said, stem = set(re.findall(r"[a-z]{3,}", now)), _stem(filename, client)
-    rivals = [n for c, n, _ in tools._doc_files(client) if (c, n) != (category, filename) and stem & said <= _stem(n, client)]
+    others = [_stem(n, client) for c, n, _ in tools._doc_files(client) if (c, n) != (category, filename)]
+    rivals = [o for o in others if stem & said <= o or (o and o <= said and not o <= stem)]
     return bool(stem) and stem <= said and not rivals, f"{category}/{filename}"
 
 
@@ -316,9 +322,11 @@ def _signing_blocked(attorney: str, action: dict, now: str) -> str:
     if action["name"] == "prepare_filing":
         return ("Before your signature goes on a filing, I need to hear that you've read the final version. If you have, "
                 "reply yes. Or I can prepare it with the line left blank.") if inp.get("approve_signature") else ""
-    if not _asks_to_sign(now) or _NOT_YET.search(now):
+    asked = _asks_to_sign(now)
+    if not asked or _NOT_YET.search(now):
         return "I only sign when your email plainly asks me to. If you want this one signed, reply yes."
-    named, document = _names_document(attorney, inp, now)
+    # Only the sentence that asks counts, so another document the email mentions can't be signed instead.
+    named, document = _names_document(attorney, inp, now if all(_SIGN_IT.search(s) for s in asked) else " ".join(asked))
     return "" if named else f"I only sign a document you clearly name. If you mean {document}, reply yes."
 
 

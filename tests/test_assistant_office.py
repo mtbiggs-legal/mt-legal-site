@@ -239,6 +239,31 @@ def test_a_plain_yes_to_the_shown_document_signs_it(box, monkeypatch):
     assert "Signed copy saved" in _body(box)
 
 
+@pytest.mark.parametrize("words, letter, fee", [
+    ("Sign Greer's engagement letter. The fee agreement still has a typo.", True, False),
+    ("The fee agreement for Greer has a typo.\n\nPlease sign the engagement letter.", True, False),
+    ("Sign Greer's engagement letter and send the fee agreement.", False, False),         # unclear: reply yes
+    ("Greer engagement letter\n\nPlease sign this", True, False),                         # named in the subject
+    ("Greer engagement letter\n\nThe fee agreement has a typo. Sign it.", False, False),
+    ("Sign Greer's engagement letter. Sign Greer's fee agreement.", False, False),
+])
+def test_only_the_document_he_asks_to_have_signed(words, letter, fee):
+    for name, ok in (("Engagement_Letter.docx", letter), ("Fee_Agreement.docx", fee)):
+        _put(name, docx_writer.text_to_docx("x", LETTER))
+    for name, ok in (("Engagement_Letter.docx", letter), ("Fee_Agreement.docx", fee)):
+        why = mail._blocked(ATTY, {"name": "sign_document", "input": {"client": "greer", "document": name}}, words)
+        assert (why == "") is ok and (ok or "reply yes" in why), (name, why)
+
+
+def test_a_filing_email_that_names_two_documents_asks():
+    for name in ("Motion_to_Suppress.pdf", "Witness_Notes.pdf"):
+        _put(name, _pdf(["x"]), "Motions")
+    ask = lambda name, words: mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(document=name)}, words)
+    only = "Prepare Greer's motion to suppress, serve da@court.example."
+    assert ask("Motion_to_Suppress.pdf", only) == "" and "reply yes" in ask("Witness_Notes.pdf", only)
+    assert "reply yes" in ask("Witness_Notes.pdf", only + " Keep the witness notes private.")
+
+
 def test_a_clients_lookalike_file_is_not_signed():
     data = docx_writer.text_to_docx("Fee", LETTER)
     _put("Flat_Fee_Agreement.docx", data)
