@@ -369,7 +369,7 @@ def update_client_field_atomic(username: str, field: str, value) -> None:
         _db_put(c, record)
 
 
-def update_client_atomic(username: str, mutate):
+def update_client_atomic(username: str, mutate, run_hooks: bool = True):
     """Re-read the client record inside a transaction, apply `mutate(client)`
     in place, and write it back — then run the save hooks outside it, exactly
     like save_client().
@@ -381,6 +381,9 @@ def update_client_atomic(username: str, mutate):
     `mutate` receives the freshly-read, defaulted client dict and changes it
     in place; its return value is ignored. Returns the saved client, or None
     if the record does not exist.
+
+    `run_hooks=False` is for a caller holding the billing ledger lock, which
+    the hooks take themselves; it must call _after_save() once it lets go.
     """
     from services import db
     if not _valid_username(username):
@@ -394,7 +397,8 @@ def update_client_atomic(username: str, mutate):
         _mark_flat_fee_time(client)
         _db_put(c, client)
     # Outside the client lock — see the LOCK-ORDER INVARIANT above _get_client_lock.
-    _after_save(username)
+    if run_hooks:
+        _after_save(username)
     return client
 
 

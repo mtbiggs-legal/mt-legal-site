@@ -270,14 +270,22 @@ function populateBillingLog(c) {
   document.getElementById("be-category").value = "Meeting";
 }
 
+// The entry being edited: {username, index}. While it is open, live updates
+// leave the table alone so nothing typed is lost.
+var _entryEdit = null;
+
 // The time-entry table and total, without touching the new-entry form.
 function renderBillingLogTable(c) {
+  if (_entryEdit && _entryEdit.username === c.username && document.getElementById("entry-edit-row")) return;
+  _entryEdit = null;
+  document.getElementById("be-edit-result").replaceChildren();
   var tbody = document.getElementById("billing-log-tbody");
   var total = document.getElementById("be-total");
   var logs  = c.billing_log || [];
   while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
   if (logs.length) {
-    logs.slice().reverse().forEach(function(e) {
+    logs.map(function(e, i) { return [e, i]; }).reverse().forEach(function(pair) {
+      var e = pair[0], index = pair[1];
       var tr   = document.createElement("tr");
       var tdDt = document.createElement("td"); tdDt.textContent = e.date || "";
       var tdCt = document.createElement("td");
@@ -313,16 +321,100 @@ function renderBillingLogTable(c) {
       tdNt.style.whiteSpace = "pre-wrap";
       tdNt.textContent = e.note || "—";
       tr.appendChild(tdDt); tr.appendChild(tdCt); tr.appendChild(tdHr); tr.appendChild(tdNt);
+      tr.appendChild(_el("td", {}, _el("button", {type: "button", className: "doc-btn",
+        ariaLabel: "Edit entry from " + (e.date || "no date"),
+        onclick: () => editBillingEntry(c.username, index, tr)}, "Edit")));
       tbody.appendChild(tr);
     });
   } else {
     var tr = document.createElement("tr");
-    var td = document.createElement("td"); td.colSpan = 4;
+    var td = document.createElement("td"); td.colSpan = 5;
     td.style.cssText = "color:var(--gray-3);text-align:center;padding:.75rem";
     td.textContent = "No entries yet.";
     tr.appendChild(td); tbody.appendChild(tr);
   }
   total.textContent = "Total: " + (c.hours_billed || 0) + " hrs";
+}
+
+// Turn one row into a small form. Time already on a statement keeps its date
+// and hours (the server enforces this too).
+function editBillingEntry(username, index, row) {
+  var c = _currentClient;
+  if (!c || c.username !== username) return;
+  if (_entryEdit) {
+    var open = document.getElementById("entry-edit-category");
+    if (open) open.focus();
+    _show(document.getElementById("be-edit-result"), _note("Save or cancel the entry you're editing first.", true));
+    return;
+  }
+  var e = (c.billing_log || [])[index];
+  if (!e) return;
+  var onStatement = e.billable !== false && index < ((c.billing_summary || {}).covered_through || 0);
+  var current = e.category || e.type || "Other";
+  var options = Array.from(document.getElementById("be-category").options)
+    .map(o => _el("option", {value: o.value}, o.textContent));
+  if (!options.some(o => o.value === current)) options.unshift(_el("option", {value: current}, current));
+  options.push(_el("option", {value: "__own__"}, "Type my own…"));
+  var own = _el("input", {type: "text", id: "entry-edit-own", maxLength: 40, placeholder: "Category name",
+                          ariaLabel: "Category name", style: "display:none;margin-top:.4rem"});
+  var category = _el("select", {id: "entry-edit-category", onchange: () => {
+    own.style.display = category.value === "__own__" ? "" : "none";
+    if (category.value === "__own__") own.focus();
+  }}, options);
+  category.value = current;
+  var date = _el("input", {type: "date", id: "entry-edit-date", value: e.date || "", disabled: onStatement});
+  var hours = _el("input", {type: "number", id: "entry-edit-hours", step: "0.01", min: "0",
+                            value: e.hours || 0, disabled: onStatement});
+  var note = _el("textarea", {id: "entry-edit-note", rows: 4, maxLength: 5000, value: e.note || ""});
+  var result = _el("div", {role: "status"});
+  var save = _el("button", {type: "button", className: "btn btn-primary"}, "Save changes");
+  var close = () => {
+    _entryEdit = null;
+    if (_currentClient && _currentClient.username === username) renderBillingLogTable(_currentClient);
+  };
+  var field = (id, label, cls, ...nodes) => {
+    var l = _el("label", {htmlFor: id}, label);
+    return _el("div", {className: "form-group" + cls}, l, nodes);
+  };
+  save.addEventListener("click", () => {
+    var changes = {category: category.value === "__own__" ? own.value : category.value, note: note.value};
+    if (!onStatement) { changes.date = date.value; changes.hours = hours.value; }
+    _busy(save, true);
+    _postJSON("/portal/attorney/billing-entry/edit", {
+      username: username, index: index, changes: changes,
+      was: {date: e.date || "", hours: e.hours || 0, category: e.category || "", note: e.note || ""},
+    }).then(d => {
+      _busy(save, false);
+      if (d.error) { _show(result, _note(d.error, true)); return; }
+      _entryEdit = null;
+      if (_stale(username)) return;
+      _currentClient.billing_log = d.billing_log;
+      _currentClient.hours_billed = d.total_hours;
+      _currentClient.billing_summary = d.billing_summary;
+      renderBillingLogTable(_currentClient);
+      renderOverviewStats(_currentClient);
+      if (typeof billRender === "function") billRender(username, d.billing_summary);
+      _show(document.getElementById("be-edit-result"), _note("Entry updated."));
+    }).catch(() => {
+      _busy(save, false);
+      _show(result, _note("Couldn't save. Try again.", true));
+    });
+  });
+  var cell = _el("td", {colSpan: 5, onkeydown: ev => { if (ev.key === "Escape") close(); }},
+    _el("div", {className: "form-grid"},
+      field("entry-edit-category", "Category", " full", category, own),
+      field("entry-edit-note", "Note / Description", " full", note),
+      field("entry-edit-date", "Date", "", date),
+      field("entry-edit-hours", "Hours", "", hours)),
+    onStatement ? _note("This time is on a statement, so its date and hours are locked. " +
+                        "The client will see your new wording in their portal.") : null,
+    result,
+    _el("div", {className: "fee-actions"}, save,
+      _el("button", {type: "button", className: "btn btn-secondary", onclick: close}, "Cancel")));
+  _entryEdit = {username: username, index: index};
+  document.getElementById("be-edit-result").replaceChildren();
+  row.replaceWith(_el("tr", {id: "entry-edit-row"}, cell));
+  category.focus();
 }
 
 function reviewTimeEntry(username, id, approve) {

@@ -986,6 +986,16 @@
 /* Automatic time entries waiting for approval (Time & Notes). */
 .review-badge   { background: #fff4d6; color: #7a5a00; }
 .review-actions { display: flex; gap: .35rem; margin-top: .35rem; }
+#entry-edit-row input:disabled { background: var(--gray-1); color: var(--gray-3); cursor: not-allowed; }
+/* On a phone each entry stacks: date, category and hours, then the note. */
+@media (max-width: 640px) {
+  .billing-log-table, .billing-log-table tbody, .billing-log-table tr { display: block; }
+  .billing-log-table thead { display: none; }
+  .billing-log-table tr { padding: .6rem 0; border-bottom: 1px solid var(--gray-2); }
+  .billing-log-table td { display: inline-block; vertical-align: top; padding: .15rem .75rem .15rem 0; border-bottom: none; }
+  .billing-log-table td:nth-child(3)::after { content: " hrs"; }
+  .billing-log-table td:nth-child(4), .billing-log-table #entry-edit-row td, .billing-log-table td[colspan] { display: block; padding-right: 0; }
+}
 .matter-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .35rem 0;
               border-bottom: 1px solid var(--gray-1); }
 

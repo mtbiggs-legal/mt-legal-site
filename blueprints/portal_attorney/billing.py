@@ -157,6 +157,38 @@ def portal_billing_entry():
                     "billing_summary": billing.billing_summary(fresh, billing.load_ledger(username))})
 
 
+@portal_attorney_bp.route("/portal/attorney/billing-entry/edit", methods=["POST"])
+@require_attorney
+def portal_edit_billing_entry():
+    """Correct an entry's category, description, date or hours."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    client = load_client_for_attorney(str(data.get("username") or ""))
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    index, was, changes = data.get("index"), data.get("was"), data.get("changes")
+    if type(index) is not int or not isinstance(was, dict) or not isinstance(changes, dict):
+        return jsonify({"error": "Nothing to change."}), 400
+    username = client["username"]
+    try:
+        result = billing.edit_entry(username, index, was, changes, session["username"])
+    except billing.EntryChanged:
+        return jsonify({"error": "This entry changed since you opened it. Close it and try again."}), 409
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    if result is None:
+        return jsonify({"error": "Client not found."}), 404
+    old, new = result
+    parts = [f"{k}: {str(old[k])[:80]} → {str(new[k])[:80]}" for k in old if old[k] != new[k]]
+    if parts:
+        log_access_atomic(username, "billing_entry_edited", "; ".join(parts))
+    fresh = load_client(username)
+    return jsonify({"success": True, "billing_log": fresh.get("billing_log") or [],
+                    "total_hours": fresh.get("hours_billed", 0),
+                    "billing_summary": billing.billing_summary(fresh, billing.load_ledger(username))})
+
+
 @portal_attorney_bp.route("/portal/attorney/time-entry/review", methods=["POST"])
 @require_attorney
 def portal_review_time_entry():

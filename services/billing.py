@@ -220,6 +220,112 @@ def review_auto_entry(username: str, entry_id: str, approve: bool, reviewer: str
     return done.get("entry")
 
 
+# ── Editing entries ───────────────────────────────────────────────────────────
+
+MAX_CATEGORY = 40
+MAX_NOTE = 5000
+MAX_ENTRY_HOURS = 1000.0
+
+
+class EntryChanged(Exception):
+    """The entry isn't what the attorney was looking at any more."""
+
+
+def _entry_fields(entry: dict) -> dict:
+    return {"date": entry.get("date") or "", "hours": float(entry.get("hours", 0) or 0),
+            "category": entry.get("category") or "", "note": entry.get("note") or ""}
+
+
+def _clean_edit(changes: dict, old: dict) -> dict:
+    """The new values, checked. A value that isn't changing is left alone."""
+    new = dict(old)
+    if "category" in changes:
+        category = " ".join(str(changes["category"] or "").split())
+        if category != old["category"]:
+            if not category:
+                raise ValueError("Choose or type a category.")
+            if len(category) > MAX_CATEGORY:
+                raise ValueError(f"Keep the category under {MAX_CATEGORY} characters.")
+            new["category"] = category
+    if "note" in changes:
+        note = str(changes["note"] or "").strip()
+        if note != old["note"].strip():
+            if not note:
+                raise ValueError("The description can't be empty.")
+            if len(note) > MAX_NOTE:
+                raise ValueError(f"Keep the description under {MAX_NOTE:,} characters.")
+            new["note"] = note
+    if "date" in changes and str(changes["date"] or "") != old["date"]:
+        try:
+            new["date"] = datetime.strptime(str(changes["date"] or ""), "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            raise ValueError("Enter a valid date.")
+    if "hours" in changes:
+        try:
+            hours = round(float(changes["hours"]), 2)
+        except (TypeError, ValueError):
+            raise ValueError("Hours must be a number.")
+        if hours != old["hours"]:
+            if not 0 <= hours <= MAX_ENTRY_HOURS:  # also refuses NaN
+                raise ValueError("Hours must be zero or more.")
+            new["hours"] = hours
+    return new
+
+
+def edit_entry(username: str, index: int, was: dict, changes: dict, editor: str):
+    """Correct one billing entry. `was` is the entry as the attorney saw it.
+
+    Time already on a statement keeps its date and hours, so an issued total
+    always matches its entries; its category and description can be corrected.
+    The old values are kept on the entry ("edits"), never shown to the client.
+    Returns (old, new) values, or None if there is no such client. Raises
+    ValueError for a bad value and EntryChanged if the entry has moved on.
+    """
+    if not username or storage.safe_username(username) != username:
+        return None
+    done = {}
+    with _ledger_lock(username):
+        ledger = _read_ledger(username)
+        covered = ledger["covered_through"]
+
+        def _apply(c):
+            log = c.get("billing_log") or []
+            if not 0 <= index < len(log) or not isinstance(log[index], dict):
+                raise EntryChanged()
+            entry = log[index]
+            old = _entry_fields(entry)
+            try:
+                if _entry_fields(was) != old:
+                    raise EntryChanged()
+            except (TypeError, ValueError):
+                raise EntryChanged()
+            new = _clean_edit(changes, old)
+            if index < covered and not is_private(entry) and \
+                    (new["date"], new["hours"]) != (old["date"], old["hours"]):
+                raise ValueError("This time is already on a statement, so its date and hours can't change. "
+                                 "You can still correct the category and description.")
+            done["result"] = (old, new)
+            if new == old:
+                return
+            if index == covered - 1 and ledger.get("covered_fingerprint") == _fingerprint(entry):
+                done["refingerprint"] = True
+            changed = {k: v for k, v in old.items() if new[k] != v}
+            entry.update({k: new[k] for k in changed})
+            entry.setdefault("edits", []).append({"at": _now(), "by": editor, "was": changed})
+            if done.get("refingerprint"):
+                done["fingerprint"] = _fingerprint(entry)
+            storage.recalc_hours(c)
+
+        # The save hooks take the ledger lock, so they run after it is released.
+        if storage.update_client_atomic(username, _apply, run_hooks=False) is None:
+            return None
+        if "fingerprint" in done:
+            ledger["covered_fingerprint"] = done["fingerprint"]
+            _write_ledger(username, ledger)
+    storage._after_save(username)
+    return done["result"]
+
+
 def billed_hours(ledger: dict) -> float:
     return round(sum(float(s.get("hours", 0)) for s in ledger["statements"]), 2)
 
@@ -429,6 +535,7 @@ def billing_summary(client: dict, ledger: dict) -> dict:
         "paid":            paid_total(client),
         "amount_due":      amount_due(client, ledger),
         "billed_hours":    billed_hours(ledger),
+        "covered_through": ledger["covered_through"],
         "statements":      [json.loads(json.dumps(s)) for s in reversed(ledger["statements"])],
     }
 
