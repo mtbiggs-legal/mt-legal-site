@@ -837,13 +837,149 @@ a = """\
     be handled together."""
 
 
+# Rules below checked December 2026 against FindLaw's copy of the code (current as of
+# January 2, 2024) and CTAS (small-claims limit): T.C.A. §§ 16-15-501, 25-5-101, 26-2-103,
+# 26-2-106, 26-2-114, 26-2-216, 27-5-108, 28-3-109, 28-3-110, 66-11-145. Re-check before
+# changing a number.
+[practice_areas.civil-litigation]
+name = "Civil Litigation"
+group = "more"
+title = "Civil Litigation & Small Claims Attorney in Nashville, TN"
+cta = "Sued, owed money, or facing a garnishment? Let's talk."
+tagline = """\
+    Small claims, debt lawsuits, garnishments, liens, and contract disputes, whether you \
+    are owed money or someone says you owe it."""
+case_types = ["Civil Litigation", "Contract Dispute"]
+helps = [
+    """\
+        Tells you early whether the amount at stake justifies the cost of a lawsuit, and \
+        what a win would really collect.""",
+    "Files or answers in the right court, on time, with the documents the judge will want.",
+    """\
+        Responds to garnishments and bank levies, and claims the exemptions Tennessee law \
+        gives you.""",
+    "Collects judgments you have already won, through garnishments, levies, and liens.",
+    "Works toward a settlement or payment plan when that serves you better than a trial.",
+]
+overview = """\
+    A civil case can start with an unpaid invoice, a contractor who never finished, or a \
+    notice that part of your paycheck is about to be taken. The dollar amounts may look \
+    small to a big company, but they are not small to you. MT Legal represents individuals \
+    and small businesses on both sides of these disputes."""
+focus = [
+    "Small claims in General Sessions Court, for either side",
+    "Debt collection lawsuits, including credit card and medical debt",
+    "Wage garnishments and bank levies: stopping, reducing, or enforcing them",
+    "Judgment liens on real estate, and getting paid liens released",
+    "Contractor (mechanic's) liens and unpaid construction work",
+    "Contract, property damage, deposit, and landlord-tenant disputes",
+    "Collecting a judgment, and appeals from General Sessions to Circuit Court",
+]
+local = """\
+    Tennessee's version of small claims court is General Sessions Court, which hears most \
+    civil cases up to $25,000. Larger cases go to Circuit or Chancery Court. After a \
+    General Sessions judgment, either side generally has 10 days to appeal to Circuit \
+    Court for a new trial, so call as soon as you have a decision. We appear in Davidson \
+    County and the surrounding Middle Tennessee counties."""
+
+[practice_areas.civil-litigation.story]
+heading = "Why I take the smaller cases"
+paras = [
+    """\
+        A lawsuit over a few thousand dollars can decide whether someone makes rent, keeps \
+        a truck, or covers payroll. Often one side has a lawyer who files these cases by \
+        the stack, and the other side has a court date and a lot of questions.""",
+    """\
+        I want to even that out. I will tell you plainly what the claim is worth, what it \
+        will cost to pursue or defend, and whether a lawyer makes sense for it at all. If \
+        we go forward, I prepare it like any other case headed for a courtroom.""",
+]
+
+[[practice_areas.civil-litigation.process]]
+title = "Free phone call"
+detail = """\
+    Tell me what happened and read me the dates on any court papers. Deadlines come first."""
+
+[[practice_areas.civil-litigation.process]]
+title = "Weigh the cost"
+detail = "The amount at stake, the likely expense, and the chance of actually collecting."
+
+[[practice_areas.civil-litigation.process]]
+title = "Resolve or try the case"
+detail = "A demand letter, a settlement, or a hearing with your proof ready to go."
+
+[[practice_areas.civil-litigation.process]]
+title = "After the judgment"
+detail = "Collecting what you won, or protecting your wages, bank account, and home."
+
+[[practice_areas.civil-litigation.faqs]]
+q = "How much can I sue for in small claims court in Tennessee?"
+a = """\
+    Up to $25,000 in General Sessions Court for most civil cases, not counting attorney \
+    fees and court costs. Evictions and suits to recover personal property are exceptions \
+    without that limit."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "I was served with a debt lawsuit. What should I do?"
+a = """\
+    Do not ignore it. If you miss the court date, the judge can enter a judgment against \
+    you without hearing your side. Call before that date and have the papers with you. The \
+    company still has to prove that it owns the debt, that the amount is right, and that it \
+    sued in time. For most contract debts, the time limit is six years."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "How much of my paycheck can be garnished?"
+a = """\
+    For most judgments, no more than 25% of your disposable earnings for the week, or the \
+    amount over 30 times the federal minimum hourly wage, whichever is less. Different \
+    limits apply to child support and some other debts."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "Can I stop a garnishment?"
+a = """\
+    Sometimes. You can ask the court to let you pay the judgment in installments, often \
+    called a slow pay motion. A garnishment can be put on hold while you keep up with the \
+    payments the court orders. There are limits on who can use it and how often, so get \
+    advice before you file."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "Can they take the money in my bank account?"
+a = """\
+    A creditor with a judgment can try. Tennessee residents can claim up to $10,000 in \
+    personal property as exempt, and that can include money in the bank. You have to file \
+    a list with the court to claim it, and filing late may not undo a levy that has already \
+    gone out."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "How does a lien get on my property?"
+a = """\
+    A court judgment becomes a lien on land once a certified copy is recorded with the \
+    register of deeds in the county where the land is. Contractors and suppliers can also \
+    claim liens for unpaid work. Either kind can hold up a sale or refinance until it is \
+    paid, released, or successfully challenged."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "I did the work and was not paid. How long do I have to claim a lien?"
+a = """\
+    Not long, and it depends on your role. For example, a subcontractor on a commercial job \
+    generally must send a notice of nonpayment within 90 days after the end of each month it \
+    worked. Missing a notice can cost you the lien, so call while the job is still fresh."""
+
+[[practice_areas.civil-litigation.faqs]]
+q = "I won my case. How do I collect?"
+a = """\
+    The court does not collect for you. The usual tools are wage garnishments, bank levies, \
+    and a lien on the other side's real estate. A judgment is generally enforceable for 10 \
+    years, so someone who cannot pay today may be able to pay later."""
+
+
 [practice_areas.civil-rights]
 name = "Civil Rights Litigation"
 group = "more"
 tagline = """\
     Holding government accountable when it oversteps: police misconduct, unlawful \
     searches and arrests, and violations of your constitutional rights."""
-case_types = ["Civil Rights", "Civil Litigation"]
+case_types = ["Civil Rights"]
 helps = [
     """\
         Evaluates whether your rights were violated and who can be held responsible, \
@@ -1147,71 +1283,6 @@ a = """\
     An LLC taxed as a partnership issues K-1s and passes income and depreciation \
     through to investors. We coordinate the structure with your CPA."""
 
-
-[practice_areas.family-law]
-name = "Family Law"
-group = "more"
-cta = "Talk through your family matter."
-tagline = """\
-    Divorce, custody, support, and parenting plans, with careful attention to crypto \
-    and other assets that are easy to miss."""
-case_types = [
-    "Family Law — Divorce",
-    "Family Law — Child Custody",
-    "Family Law — Other",
-]
-helps = [
-    """\
-        Explains Tennessee custody, support, and property rules before you agree to \
-        anything.""",
-    "Builds a parenting plan centered on your children's stability.",
-    "Finds and values every marital asset, including crypto and business interests.",
-    """\
-        Represents you in mediation and in court, and seeks emergency protection \
-        when it's needed.""",
-    """\
-        Updates your will, beneficiaries, and guardianship choices so your plan \
-        matches your family after a divorce, marriage, or new child.""",
-]
-focus = [
-    "Tennessee custody factors (T.C.A. § 36-6-106) and parenting plans",
-    "Child support guidelines and alimony types (T.C.A. § 36-5-121)",
-    "Multi-state jurisdiction issues under the UCCJEA and UIFSA",
-    "Domestic violence protections and emergency orders",
-    "Finding and dividing cryptocurrency and digital assets in divorce",
-    "Prenuptial and postnuptial agreements",
-]
-local = """\
-    Parents with minor children must generally complete a parenting education class \
-    and attempt mediation before a contested Tennessee divorce goes to trial."""
-
-[practice_areas.family-law.story]
-heading = "Where passion meets paper"
-paras = [
-    """\
-        Family matters are personal, and I treat them that way. Whether you are \
-        working through a divorce, a custody arrangement, or a parenting plan, you \
-        deserve a lawyer who listens \
-        first and explains every option in plain English.""",
-    """\
-        Because I have been in the crypto space since 2017, I also know where \
-        digital wealth hides in a family's finances: the wallet that never made it \
-        onto a disclosure, the exchange account an executor cannot open, the \
-        business interest nobody valued. And when a matter does go to court, I \
-        prepare it the way a trial attorney prepares every contested case.""",
-]
-
-[[practice_areas.family-law.faqs]]
-q = "How long does a Tennessee divorce take?"
-a = """\
-    There is a 60-day waiting period without children and 90 days with children. \
-    Uncontested divorces can finish shortly after; contested ones take longer."""
-
-[[practice_areas.family-law.faqs]]
-q = "Can crypto be hidden in a divorce?"
-a = """\
-    It is harder than people think. Exchange records, tax filings, and on-chain \
-    analysis often reveal it."""
 
 [practice_areas.estate-business]
 name = "Digital Asset Structuring"

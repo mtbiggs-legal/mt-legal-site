@@ -118,8 +118,8 @@ def _llms_header():
         f"> {FIRM_NAME} is a client-centered solo law practice in Nashville, Tennessee, led by "
         f"{MANAGING_PARTNER['display']}, {MANAGING_PARTNER['title']}. It pairs traditional "
         "practice (criminal defense including DUI, drug possession, probation violations and "
-        "domestic assault, orders of protection, wills and estate planning, family law, civil "
-        "rights litigation) with dedicated support for cryptocurrency and digital assets "
+        "domestic assault, orders of protection, wills and estate planning, civil litigation "
+        "including small claims, garnishments and liens, civil rights litigation) with dedicated support for cryptocurrency and digital assets "
         "(crypto estate planning and Bitcoin inheritance, digital asset structuring, stablecoins "
         "and agentic commerce, real-world asset tokenization).",
         "",
@@ -250,7 +250,6 @@ def emerging_tech():
 
 # Renamed practice areas: old URLs keep working.
 _MOVED_PRACTICE_AREAS = {
-    "civil-litigation":         "civil-rights",
     "real-estate-tokenization": "rwa-tokenization",
     "criminal-defense":         "dui-drugs-probation",
 }
@@ -266,6 +265,8 @@ _RETIRED_PRACTICE_AREAS = {"ai-emerging-tech", "defi-digital-assets"}
 def practice_area(slug):
     if slug in _RETIRED_PRACTICE_AREAS:
         return redirect(url_for("public.emerging_tech"), 301)
+    if slug == "family-law":   # no longer offered; nothing here replaces it
+        return redirect(url_for("public.index"), 301)
     if slug in _MOVED_PRACTICE_AREAS:
         return redirect(url_for("public.practice_area", slug=_MOVED_PRACTICE_AREAS[slug]), 301)
     area = PRACTICE_AREAS.get(slug)
@@ -408,8 +409,8 @@ def chat_message():
         f"practice led by {MANAGING_PARTNER['display']}. It is a client-centered firm "
         "for criminal defense (DUI, drug possession, probation violations, domestic assault), "
         "wills and estate planning, and cryptocurrency estate planning, including Bitcoin "
-        "inheritance and digital asset trusts. It also handles orders of protection, family law, "
-        "civil rights litigation, digital asset structuring, stablecoins and agentic commerce, "
+        "inheritance and digital asset trusts. It also handles orders of protection, civil litigation "
+        "(small claims, debt lawsuits, garnishments, liens, contract disputes), civil rights litigation, digital asset structuring, stablecoins and agentic commerce, "
         "and real-world asset tokenization, across Nashville and Middle Tennessee. Someone who "
         "has been arrested or has a court date coming up should call the office. It does not handle personal injury cases. The attorney is a trial attorney who has been involved in the crypto space since "
         "2017, and the firm focuses on representing individuals against bigger players. A core "

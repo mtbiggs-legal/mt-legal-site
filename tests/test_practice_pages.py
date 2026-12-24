@@ -30,17 +30,17 @@ def test_practice_page_cta_prefills_the_first_case_type(client):
 
 
 def test_practice_page_links_to_other_areas_not_itself(client):
-    resp = client.get("/practice/family-law")
+    resp = client.get("/practice/civil-litigation")
     html = resp.get_data(as_text=True)
     section = html.split("Other practice areas", 1)[1]
     for slug in PRACTICE_AREAS:
-        if slug == "family-law":
+        if slug == "civil-litigation":
             continue
         assert f"/practice/{slug}" in section
     # The "other areas" list itself must not link back to the current page
     # (the site-wide footer legitimately does, so this is scoped to that list).
     other_areas_block = section.split("</section>", 1)[0]
-    assert 'href="/practice/family-law"' not in other_areas_block
+    assert 'href="/practice/civil-litigation"' not in other_areas_block
 
 
 def test_every_practice_page_has_a_personal_note(client):
@@ -169,7 +169,7 @@ def test_footer_practice_links_point_to_practice_pages(client):
     assert "/practice/personal-injury" not in html
     assert 'href="/practice/civil-rights"' in html
     assert 'href="/practice/stablecoins"' in html
-    assert 'href="/practice/family-law"' in html
+    assert 'href="/practice/civil-litigation"' in html
 
 
 def test_intake_prefills_case_type_only_for_known_options():
@@ -233,11 +233,6 @@ def test_service_area_counties_link_to_case_search_with_county_preset(client):
     page = client.get("/case-search?county=Bedford").get_data(as_text=True)
     assert "URLSearchParams(location.search).get('county')" in page
     assert '<option value="Bedford">' in page
-
-
-def test_old_civil_litigation_url_redirects_to_civil_rights(client):
-    resp = client.get("/practice/civil-litigation")
-    assert resp.status_code == 301 and resp.headers["Location"].endswith("/practice/civil-rights")
 
 
 def test_old_real_estate_tokenization_url_redirects(client):
@@ -313,7 +308,7 @@ def test_something_else_shows_a_few_areas_and_folds_the_rest(client):
     html = client.get("/").get_data(as_text=True)
     block = html.split('class="ed-paths-more"', 1)[1].split("</section>", 1)[0]
     shown, folded = block.split('<details class="ed-more">', 1)
-    for slug in ("domestic-violence", "family-law", "civil-rights"):
+    for slug in ("domestic-violence", "civil-litigation", "civil-rights"):
         assert f'href="/practice/{slug}"' in shown
     # Every area in the menu's list appears exactly once, shown or folded.
     for slug, _label in practice_menu()[2][1]:
@@ -324,3 +319,15 @@ def test_something_else_shows_a_few_areas_and_folds_the_rest(client):
 def test_homepage_boxes_come_before_the_courthouse_quote(client):
     html = client.get("/").get_data(as_text=True)
     assert html.index("ed-paths-more") < html.index("ed-boxes--explore") < html.index("ed-quote--divider")
+
+
+def test_civil_litigation_replaced_family_law(client):
+    html = client.get("/practice/civil-litigation").get_data(as_text=True)
+    for word in ("small claims", "garnish", "lien", "$25,000"):
+        assert word in html.lower()
+    assert "/intake?case_type=Civil%20Litigation" in html
+    old = client.get("/practice/family-law")
+    assert old.status_code == 301 and old.headers["Location"].endswith("/")
+    for page in ("/", "/practice/civil-rights", "/sitemap.xml", "/llms.txt"):
+        body = client.get(page).get_data(as_text=True).lower()
+        assert "civil-litigation" in body and "family-law" not in body and "family law" not in body
