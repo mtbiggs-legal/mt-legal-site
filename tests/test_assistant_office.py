@@ -246,6 +246,7 @@ def test_a_plain_yes_to_the_shown_document_signs_it(box, monkeypatch):
     ("Greer engagement letter\n\nPlease sign this", True, False),                         # named in the subject
     ("Greer engagement letter\n\nThe fee agreement has a typo. Sign it.", False, False),
     ("Sign Greer's engagement letter. Sign Greer's fee agreement.", False, False),
+    ("Greer engagement letter\n\nThe agreement has a typo. Sign it.", False, False),
 ])
 def test_only_the_document_he_asks_to_have_signed(words, letter, fee):
     for name, ok in (("Engagement_Letter.docx", letter), ("Fee_Agreement.docx", fee)):
@@ -255,12 +256,47 @@ def test_only_the_document_he_asks_to_have_signed(words, letter, fee):
         assert (why == "") is ok and (ok or "reply yes" in why), (name, why)
 
 
+@pytest.mark.parametrize("words, greer, jones", [
+    ("Sign Greer's fee agreement. Ann Jones is coming in tomorrow.", True, False),
+    ("Ann Jones called.\n\nSign the fee agreement for Travis Greer.", True, False),
+    ("Sign the fee agreement. Greer and Ann Jones are both waiting.", False, False),
+    ("Sign the fee agreement for Greer and Ann Jones.", False, False),
+])
+def test_only_the_client_he_asks_about(make_client, words, greer, jones):
+    make_client("ajones", client_name="Ann Jones")
+    data = docx_writer.text_to_docx("x", LETTER)
+    for who, ok in (("tgreer", greer), ("ajones", jones)):
+        client_files.write(who, "Drafts", "Fee_Agreement.docx", data)
+        why = mail._blocked(ATTY, {"name": "sign_document", "input": {"client": who, "document": "Fee_Agreement.docx"}}, words)
+        assert (why == "") is ok and (ok or "reply yes" in why), (who, why)
+    client_files.write("ajones", "Motions", "Motion.pdf", _pdf(["MOTION"]))
+    act = {"name": "prepare_filing", "input": {**_filing(), "client": "ajones"}}
+    assert "reply yes" in mail._blocked(ATTY, act, "Prepare Greer's motion, serve da@court.example. Ann Jones called.")
+
+
+def test_a_client_named_only_in_an_older_email_is_not_enough():
+    _put("Fee_Agreement.docx", docx_writer.text_to_docx("x", LETTER))
+    act = {"name": "sign_document", "input": {"client": "greer", "document": "Fee_Agreement.docx"}}
+    older = "what is next for greer? sign the fee agreement"
+    assert "reply yes" in mail._blocked(ATTY, act, older, now="sign the fee agreement")
+    assert not mail._blocked(ATTY, act, older, now="sign the fee agreement", carried_on=lambda *a: True)
+
+
+def test_a_filler_word_in_a_file_name_does_not_win():
+    for name, folder in (("Fee_Agreement.docx", "Drafts"), ("fee_agreement_today.docx", "Other")):
+        _put(name, docx_writer.text_to_docx("x", LETTER), folder)
+    act = {"name": "sign_document", "input": {"client": "greer", "document": "Other/fee_agreement_today.docx"}}
+    assert "reply yes" in mail._blocked(ATTY, act, "Sign Greer's fee agreement today.")
+
+
 def test_a_filing_email_that_names_two_documents_asks():
     for name in ("Motion_to_Suppress.pdf", "Witness_Notes.pdf"):
         _put(name, _pdf(["x"]), "Motions")
     ask = lambda name, words: mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(document=name)}, words)
     only = "Prepare Greer's motion to suppress, serve da@court.example."
     assert ask("Motion_to_Suppress.pdf", only) == "" and "reply yes" in ask("Witness_Notes.pdf", only)
+    _put("Notes.pdf", _pdf(["x"]), "Motions")
+    assert "reply yes" in ask("Motions/Notes.pdf", "Prepare Greer's motion, serve da@court.example. Keep the notes private.")
     assert "reply yes" in ask("Witness_Notes.pdf", only + " Keep the witness notes private.")
 
 

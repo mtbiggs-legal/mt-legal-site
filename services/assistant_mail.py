@@ -304,14 +304,19 @@ def _asks_to_sign(now: str) -> list:
     return [s for s in parts if _ASKS_TO_SIGN.search(s) and not _OTHERS_SIGN.search(s)]
 
 
-def _names_document(attorney: str, inp: dict, now: str) -> tuple:
+def _names_another_client(attorney: str, inp: dict, now: str) -> bool:
+    mine = tools.resolve_client(attorney, inp.get("client"))["username"]
+    return any(c["username"] != mine and _names_client(attorney, c, now) for c in tools._my_clients(attorney, True))
+
+
+def _names_document(attorney: str, inp: dict, now: str, strict: bool = False) -> tuple:
     """(whether this email clearly names the document, folder/file). Every word of the file name has
-    to be in it, and no other document of the client may fit as well or be named beside it."""
+    to be in it, and no other document of the client may fit as well or be named beside it (strict: not even by one word of its own)."""
     client = tools.resolve_client(attorney, inp.get("client"))
     category, filename, _ = tools._doc(client, inp.get("document"))
     said, stem = set(re.findall(r"[a-z]{3,}", now)), _stem(filename, client)
     others = [_stem(n, client) for c, n, _ in tools._doc_files(client) if (c, n) != (category, filename)]
-    rivals = [o for o in others if stem & said <= o or (o and o <= said and not o <= stem)]
+    rivals = [o for o in others if stem & said <= o or (o and o <= said) or (strict and (o & said) - stem)]
     return bool(stem) and stem <= said and not rivals, f"{category}/{filename}"
 
 
@@ -326,7 +331,12 @@ def _signing_blocked(attorney: str, action: dict, now: str) -> str:
     if not asked or _NOT_YET.search(now):
         return "I only sign when your email plainly asks me to. If you want this one signed, reply yes."
     # Only the sentence that asks counts, so another document the email mentions can't be signed instead.
-    named, document = _names_document(attorney, inp, now if all(_SIGN_IT.search(s) for s in asked) else " ".join(asked))
+    ask = now if all(_SIGN_IT.search(s) for s in asked) else " ".join(asked)
+    named, document = _names_document(attorney, inp, ask, strict=True)
+    # The same for the client: the one that sentence names, or if it names none, the only one in the email.
+    client = tools.resolve_client(attorney, inp.get("client"))
+    if _names_another_client(attorney, inp, ask if _names_client(attorney, client, ask) else now):
+        return f"Your email names more than one client. If you want {client.get('client_name')}'s {document} signed, reply yes."
     return "" if named else f"I only sign a document you clearly name. If you mean {document}, reply yes."
 
 
@@ -399,7 +409,9 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
     if others_text and name == "set_court_reminders" and not client:
         return "I had read text written by other people, so this has to be changed in the portal chat."
     if client and (others_text or name in ALWAYS_NAMED):
-        if not _names_client(attorney, client, words) and not (carried_on and carried_on(action, client)):
+        # For a signature or a filing, an older email in the thread may be about someone else.
+        where = this_email if name in ALWAYS_NAMED else words
+        if not _names_client(attorney, client, where) and not (carried_on and carried_on(action, client)):
             return (("I had read text written by other people, and your" if others_text else "Your")
                     + " email doesn't clearly name this client. "
                     + ("If this is right, reply yes. " if name in OUTWARD else "")
@@ -409,8 +421,8 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
     if not agreed and name == "sign_document" and (why := _signing_blocked(attorney, action, this_email)):
         return why
     if name == "prepare_filing" and not agreed:
-        named, document = _names_document(attorney, inp, this_email)
-        if not named:               # the package goes where the client can see it
+        named, document = _names_document(attorney, inp, this_email, strict=True)
+        if not named or _names_another_client(attorney, inp, this_email):      # the package goes where the client can see it
             return f"The client can see a filing package, so I need the document named. If you mean {document}, reply yes."
     if name == "prepare_filing" and not agreed and (new := _new_service_address(attorney, inp, words)):
         return f"The service address {new[:120]} isn't on the client's file, so it has to be written in your own email."
