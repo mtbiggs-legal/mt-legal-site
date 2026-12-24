@@ -1812,13 +1812,21 @@ details[open] > .ed-box-body,
   .nav-menu-panel a { padding: .65rem .9rem; font-size: .95rem; }
 }
 
-/* Phones: one row of links. The firm name already goes home, and Emerging Tech
-   moves into the menu. */
-.nav-menu-phone { display: none !important; }
+/* Phones: one row of links, then one row of buttons. The firm name already goes
+   home, Emerging Tech and Blog move into the menu, and Client Login moves up
+   beside the links so the phone number keeps its place. */
+.nav-menu-phone, .main-nav > .nav-link--phone { display: none !important; }
 .main-nav { align-items: center; }
 @media (max-width: 700px) {
-  .main-nav > .nav-link--wide { display: none; }
-  .nav-menu-phone { display: block !important; }
+  .main-nav > .nav-link--wide, .header-portals > .portal-pill { display: none; }
+  .nav-menu-phone, .main-nav > .nav-link--phone { display: block !important; }
+  .main-nav { gap: .5rem clamp(.7rem, 4vw, 1.15rem); }
+}
+@media (max-width: 350px) {   /* the smallest phones */
+  .main-nav { gap: .5rem .65rem; }
+  .main-nav .nav-link { font-size: .78rem; }
+  .header-portals { gap: .5rem .8rem; }
+  .site-header .header-cta { font-size: .74rem; padding-left: .8rem; padding-right: .8rem; }
 }
 
 /* ── Homepage: the three ways in ──────────────────────────────────────────── */

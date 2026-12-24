@@ -295,3 +295,13 @@ def test_questions_are_pop_out_boxes(client, slug):
     faq = html.split('id="faq"', 1)[1].split("</section>", 1)[0]
     assert "ed-boxes--pop" in faq
     assert faq.count("<details") == len(PRACTICE_AREAS[slug]["faqs"])
+
+
+def test_phone_banner_keeps_blog_and_client_login_reachable(client):
+    html = client.get("/").get_data(as_text=True)
+    header = html.split('class="site-header"', 1)[1].split("</header>", 1)[0]
+    menu = header.split('id="practice-menu"', 1)[1].split('class="nav-link', 1)[0]
+    assert 'class="nav-menu-phone"><a href="/blog' in menu
+    # One Client Login for wide screens, one for phones; CSS shows only one.
+    assert header.count(">Client Login</a>") == 2
+    assert header.count("nav-link--phone") == 1

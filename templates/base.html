@@ -150,7 +150,8 @@
                   {% for slug, label in links %}
                   <li><a href="{{ site_link('public.practice_area', slug=slug) }}">{% if label == heading %}Arrested or Charged: Start Here{% else %}{{ label }}{% endif %}</a></li>
                   {% endfor %}
-                  {% if loop.last %}<li class="nav-menu-phone"><a href="{{ site_link('public.emerging_tech') }}">Emerging Tech</a></li>{% endif %}
+                  {% if loop.last %}<li class="nav-menu-phone"><a href="{{ site_link('public.emerging_tech') }}">Emerging Tech</a></li>
+                  <li class="nav-menu-phone"><a href="{{ site_link('blog.index') }}">Blog</a></li>{% endif %}
                 </ul>
               </div>
               {% endfor %}
@@ -158,7 +159,8 @@
           </div>
           <a href="{{ site_link('public.meet_the_firm') }}" class="nav-link {% if request.endpoint == 'public.meet_the_firm' %}active{% endif %}">Meet Madison</a>
           <a href="{{ site_link('public.emerging_tech') }}" class="nav-link nav-link--wide {% if request.endpoint == 'public.emerging_tech' %}active{% endif %}">Emerging Tech</a>
-          <a href="{{ site_link('blog.index') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('blog.') %}active{% endif %}">Blog</a>
+          <a href="{{ site_link('blog.index') }}" class="nav-link nav-link--wide {% if request.endpoint and request.endpoint.startswith('blog.') %}active{% endif %}">Blog</a>
+          {% if portal_link('/client-login') %}<a href="{{ portal_link('/client-login') }}" class="nav-link nav-link--phone">Client Login</a>{% endif %}
         </nav>
         <div class="header-portals">
           {% if portal_link('/client-login') %}<a href="{{ portal_link('/client-login') }}"   class="portal-pill">Client Login</a>{% endif %}
