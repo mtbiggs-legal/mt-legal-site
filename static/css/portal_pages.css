@@ -1854,8 +1854,23 @@ details[open] > .ed-box-body,
 .ed-path--urgent .ed-call-btn { background: var(--bg); color: var(--ink); }
 .ed-path--urgent .ed-call-btn:hover { background: var(--tint); }
 .ed-call-btn, .ed-book-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; text-decoration: none; white-space: nowrap; }
-.ed-paths-more { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 1.5rem 0 0; font-size: .87rem; color: var(--muted); }
-.ed-paths-more a { color: var(--ink-2); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.ed-paths-more { font-size: .87rem; color: var(--muted); }
+.ed-more-label { margin: 0 0 .7rem; }
+.ed-more-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; }
+.ed-more-grid a {
+  display: flex; align-items: center; min-height: 3rem; padding: .55rem 1rem; line-height: 1.35;
+  background: var(--paper); border: 1px solid #D3CDBF; color: var(--ink-2); text-decoration: none;
+  transition: background .2s ease, border-color .2s ease, transform .2s ease;
+}
+.ed-more-grid a:hover, .ed-more-grid a:focus-visible { background: var(--tint); border-color: var(--accent); transform: translateY(-2px); }
+.ed-more > summary { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: .4rem; cursor: pointer; list-style: none; color: var(--ink-2); font-weight: 600; }
+.ed-more > summary::-webkit-details-marker { display: none; }
+.ed-more > summary::after { content: "+"; font-size: 1.1rem; color: var(--accent); }
+.ed-more[open] > summary::after { content: "\2212"; }
+.ed-more-close, .ed-more[open] .ed-more-open { display: none; }
+.ed-more[open] .ed-more-close { display: inline; }
+.ed-more[open] > .ed-more-grid { margin-top: .35rem; }
+@media (max-width: 900px) { .ed-more-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 900px) { .ed-paths { grid-template-columns: 1fr; } .ed-path { padding: 1.6rem 1.5rem; } }
 
 /* ── Practice pages: call or book ─────────────────────────────────────────── */
@@ -1960,4 +1975,52 @@ body:has(.ed-pop-shade.is-on) #chat-widget { visibility: hidden; }
   .ed-path:not(:has(> [open])):hover, a.ed-box:hover, .ed-boxes > details.ed-box:not([open]):hover,
   .ed-grid > a.ed-cell:hover, a.ed-layer--link:hover, .ed-call-btn:hover:not(:active),
   .ed-book-btn:hover:not(:active), .ed-cta-btn:hover:not(:active) { transform: none; }
+}
+
+/* ── Homepage cards: three separate cards on a woven ground ───────────────────
+   Texture and motion are CSS only: no images and no script to download. */
+.ed-paths-band {
+  display: flow-root;   /* the cards rise out of the band, over the photo */
+  background:
+    linear-gradient(to bottom, transparent 55%, var(--bg)),
+    repeating-linear-gradient(45deg, rgba(125,110,76,.09) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgba(125,110,76,.09) 0 1px, transparent 1px 6px),
+    var(--tint);
+}
+.ed-paths { --path-gap: 1.9rem; grid-template-columns: 1.14fr 1fr 1fr; gap: var(--path-gap); background: none; border: 0; box-shadow: none; }
+.ed-path { padding: 1.75rem 1.7rem 1.8rem; border: 1px solid #D3CDBF; border-top: 3px solid var(--accent); box-shadow: 0 16px 34px rgba(20,24,31,.2); }
+.ed-paths > .ed-path:nth-child(2) { background: var(--paper); }
+.ed-path h2 { font-size: 1.32rem; }
+.ed-paths > .ed-path--urgent { border-color: #39414F; border-top-color: var(--accent-lt); }
+.ed-paths-more { margin-top: 2.75rem; }
+@media (min-width: 901px) {
+  .ed-path-pop[open] > .ed-box-body { width: calc(100% + var(--path-gap)); }   /* spans the gap and the next card */
+}
+/* The cards start on a stagger and drift into line as the page scrolls. Uses
+   `translate`, so the hover lift (`transform`) still works on top of it. */
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .ed-path { animation: path-drift linear both; animation-timeline: scroll(root); animation-range: 0 340px; }
+    .ed-path:nth-child(2) { --drift: -18px; }
+    .ed-path:nth-child(3) { --drift: -36px; }
+  }
+}
+@keyframes path-drift { from { translate: 0 var(--drift, 0px); } to { translate: 0 0; } }
+@media (max-width: 900px) {
+  .ed-paths { --path-gap: 1.25rem; grid-template-columns: 1fr; }
+  .ed-paths-more { margin-top: 2rem; }
+}
+/* Phones: swipe between the cards; the next one always shows at the edge. */
+@media (max-width: 700px) {
+  .ed-paths {
+    --path-gap: .9rem; display: flex; align-items: stretch; margin: 0 -1.5rem; padding: .75rem 1.5rem 2.25rem;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 1.5rem; scrollbar-width: none;
+  }
+  .ed-paths::-webkit-scrollbar { display: none; }
+  .ed-paths:has([open]) { align-items: flex-start; }
+  .ed-path { flex: 0 0 86%; scroll-snap-align: start; padding: 1.5rem 1.35rem; }
+  .ed-path:has(> [open]) { transform: translateY(-3px); }
+  /* Cards waiting off to the side must not stay hidden by the scroll reveal. */
+  .rv-on .ed-path.rv:not(.rv-done) { opacity: 1; transform: none; }
+  .ed-paths-more { margin-top: .25rem; }
 }

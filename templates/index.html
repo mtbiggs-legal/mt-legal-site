@@ -33,6 +33,7 @@
 
 <!-- ── The three ways in; everything else is in the Practice Areas menu ─────── -->
 {% set estate_intake = site_link('intake.intake') ~ '?case_type=' ~ ('Estate Planning' | urlencode) %}
+<div class="ed-paths-band">
 <section class="ed-section ed-section--tight ed-section--overlap" id="practice">
   <div class="ed-paths">
     {# The whole card opens its pop-out (site.js); the buttons stay on top of it. #}
@@ -74,10 +75,24 @@
     {{ path('tennessee-cryptocurrency-estate-planning-attorney', 'I want to protect and pass on my crypto.',
             'Bitcoin inheritance plans and digital asset trusts that keep your keys yours.') }}
   </div>
-  <p class="ed-paths-more">Something else?
-    {% for slug, label in practice_menu[2][1] %}<a href="{{ site_link('public.practice_area', slug=slug) }}">{{ label }}</a>{% endfor %}
-    <a href="{{ site_link('intake.intake') }}">Not sure? Ask us</a></p>
+  {# The first few areas show; "See more" opens the rest of the menu's list. #}
+  {% set more = dict(practice_menu[2][1]) %}
+  {% set common = ["domestic-violence", "family-law", "civil-rights"] %}
+  <div class="ed-paths-more">
+    <p class="ed-more-label">Something else?</p>
+    <div class="ed-more-grid">
+      {% for slug in common if slug in more %}<a href="{{ site_link('public.practice_area', slug=slug) }}">{{ more[slug] }}</a>{% endfor %}
+      <a href="{{ site_link('intake.intake') }}">Not sure? Ask us</a>
+    </div>
+    <details class="ed-more">
+      <summary><span class="ed-more-open">See more</span><span class="ed-more-close">See less</span></summary>
+      <div class="ed-more-grid">
+        {% for slug, label in more.items() if slug not in common %}<a href="{{ site_link('public.practice_area', slug=slug) }}">{{ label }}</a>{% endfor %}
+      </div>
+    </details>
+  </div>
 </section>
+</div>
 <script nonce="{{ csp_nonce() }}">
 // Phones: the opening paragraph shows its first sentence; tapping it reveals the rest.
 (function () {

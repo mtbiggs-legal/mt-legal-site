@@ -305,3 +305,16 @@ def test_phone_banner_keeps_blog_and_client_login_reachable(client):
     # One Client Login for wide screens, one for phones; CSS shows only one.
     assert header.count(">Client Login</a>") == 2
     assert header.count("nav-link--phone") == 1
+
+
+def test_something_else_shows_a_few_areas_and_folds_the_rest(client):
+    from blueprints.practice_areas import practice_menu
+    html = client.get("/").get_data(as_text=True)
+    block = html.split('class="ed-paths-more"', 1)[1].split("</section>", 1)[0]
+    shown, folded = block.split('<details class="ed-more">', 1)
+    for slug in ("domestic-violence", "family-law", "civil-rights"):
+        assert f'href="/practice/{slug}"' in shown
+    # Every area in the menu's list appears exactly once, shown or folded.
+    for slug, _label in practice_menu()[2][1]:
+        assert block.count(f'href="/practice/{slug}"') == 1
+    assert "See more" in folded and folded.count("<a ") == len(practice_menu()[2][1]) - 3
