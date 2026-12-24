@@ -474,7 +474,7 @@
 <section class="ed-section ed-section--tight" style="padding-top:0">
   <div class="ed-boxes ed-boxes--compact">
     {% for slug, area in all_areas.items() %}
-    <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-box"><h3>{{ area.name }}</h3></a>
+    <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-box"><h3>{{ area.menu or area.name }}</h3></a>
     {% endfor %}
   </div>
 </section>

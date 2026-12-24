@@ -24,7 +24,7 @@ def test_unknown_practice_area_404s(client):
 
 
 def test_practice_page_cta_prefills_the_first_case_type(client):
-    resp = client.get("/practice/dui-drugs-probation")
+    resp = client.get("/practice/nashville-dui-attorney")
     html = resp.get_data(as_text=True)
     assert "/intake?case_type=Criminal%20Defense%20%E2%80%94%20DUI" in html
 
@@ -82,8 +82,78 @@ def test_homepage_practice_grid_links_to_dedicated_pages(client):
     html = client.get("/").get_data(as_text=True)
     for slug in PRACTICE_AREAS:
         assert f'href="/practice/{slug}"' in html
-    # The old pattern (every card linking straight to /intake) is gone.
-    assert "ed-num" not in html.split('id="practice"', 1)[1].split("</section>", 1)[0]
+
+
+CRIMINAL = [s for s, a in PRACTICE_AREAS.items() if a["group"] == "criminal"]
+PLANNING = [s for s, a in PRACTICE_AREAS.items() if a["group"] == "planning"]
+
+
+def test_homepage_leads_with_three_ways_in(client):
+    html = client.get("/").get_data(as_text=True)
+    paths = html.split('class="ed-paths"', 1)[1].split('class="ed-paths-more"', 1)[0]
+    assert paths.count("<h2>") == 3
+    assert "arrested or charged" in paths and "will or estate plan" in paths and "my crypto" in paths
+    # Calling comes first for an arrest; planning books a call with the case type set.
+    assert paths.index("tel:+1") < paths.index("nashville-estate-planning-attorney")
+    assert paths.count("/intake?case_type=Estate%20Planning") == 2
+
+
+def test_other_practice_areas_stay_in_the_menu(client):
+    from blueprints.practice_areas import practice_menu
+    html = client.get("/").get_data(as_text=True)
+    menu = html.split('id="practice-menu"', 1)[1].split("</nav>", 1)[0]
+    for slug in PRACTICE_AREAS:
+        assert f'href="/practice/{slug}"' in menu, slug
+    assert sum(len(links) for _, links in practice_menu()) == len(PRACTICE_AREAS)
+
+
+@pytest.mark.parametrize("slug", CRIMINAL)
+def test_criminal_pages_put_the_phone_first(client, slug):
+    html = client.get(f"/practice/{slug}").get_data(as_text=True)
+    head = html.split('class="ed-page-head"', 1)[1].split("</section>", 1)[0]
+    assert head.index('href="tel:+1') < head.index("/intake?case_type=Criminal%20Defense")
+    assert 'class="call-bar"' in html
+
+
+@pytest.mark.parametrize("slug", PLANNING)
+def test_planning_pages_put_booking_first(client, slug):
+    html = client.get(f"/practice/{slug}").get_data(as_text=True)
+    head = html.split('class="ed-page-head"', 1)[1].split("</section>", 1)[0]
+    assert head.index("/intake?case_type=Estate%20Planning") < head.index('href="tel:+1')
+    assert 'class="call-bar"' not in html
+
+
+@pytest.mark.parametrize("slug,title", [
+    ("nashville-dui-attorney", "Nashville DUI Attorney"),
+    ("nashville-domestic-assault-attorney", "Nashville Domestic Assault Attorney"),
+    ("nashville-probation-violation-attorney", "Nashville Probation Violation Attorney"),
+    ("murfreesboro-criminal-defense-attorney", "Murfreesboro Criminal Defense Attorney"),
+    ("nashville-estate-planning-attorney", "Nashville Estate Planning Attorney"),
+    ("tennessee-cryptocurrency-estate-planning-attorney", "Tennessee Cryptocurrency Estate Planning"),
+])
+def test_landing_pages_are_titled_and_in_the_sitemap(client, slug, title):
+    html = client.get(f"/practice/{slug}").get_data(as_text=True)
+    assert f"<title>{title}" in html and "Attorney</h1>" in html
+    assert f"/practice/{slug}</loc>" in client.get("/sitemap.xml").get_data(as_text=True)
+
+
+def test_every_practice_page_title_and_description_is_different(client):
+    import re
+    seen = set()
+    for slug in PRACTICE_AREAS:
+        html = client.get(f"/practice/{slug}").get_data(as_text=True)
+        seen.add((re.search("<title>(.*?)</title>", html).group(1),
+                  re.search('name="description" content="([^"]*)"', html).group(1)))
+    assert len(seen) == len(PRACTICE_AREAS)
+    assert len({t for t, _ in seen}) == len({d for _, d in seen}) == len(PRACTICE_AREAS)
+
+
+def test_murfreesboro_page_does_not_claim_an_office_there(client):
+    html = client.get("/practice/murfreesboro-criminal-defense-attorney").get_data(as_text=True)
+    assert "Do you have an office in Murfreesboro?" in html and "No. Our office is in downtown Nashville" in html
+    assert '"serviceType"' in html
+    service = html.split('"@type": "Service"', 1)[1].split("}, {", 1)[0]
+    assert "Rutherford County" in service and "Davidson County" not in service
 
 
 def test_homepage_practice_cards_have_no_numbers(client):
@@ -204,3 +274,24 @@ def test_criminal_sub_types_use_the_criminal_portal_prompts():
         assert prompts.issuespot_prompt(t) == prompts.ISSUESPOT_PROMPTS["Criminal Defense"]
         assert prompts.draft_prompt(t).startswith(prompts.DRAFT_PROMPTS["Criminal Defense"])
 
+
+def test_homepage_cards_pop_out_and_keep_their_buttons_outside(client):
+    html = client.get("/").get_data(as_text=True)
+    paths = html.split('class="ed-paths"', 1)[1].split('class="ed-paths-more"', 1)[0]
+    cards = paths.split('<details class="ed-path-pop">')[1:]
+    assert len(cards) == 3
+    for card in cards:
+        popout, buttons = card.split("</details>", 1)
+        assert 'class="ed-box-body"' in popout
+        # A closed card must still show its call or booking button.
+        assert "btn " not in popout and "btn " in buttons
+    for slug in CRIMINAL:
+        assert f'href="/practice/{slug}"' in cards[0]
+
+
+@pytest.mark.parametrize("slug", PRACTICE_AREAS)
+def test_questions_are_pop_out_boxes(client, slug):
+    html = client.get(f"/practice/{slug}").get_data(as_text=True)
+    faq = html.split('id="faq"', 1)[1].split("</section>", 1)[0]
+    assert "ed-boxes--pop" in faq
+    assert faq.count("<details") == len(PRACTICE_AREAS[slug]["faqs"])

@@ -193,7 +193,7 @@ def test_nav_has_blog_link(client):
     assert 'href="/blog"' in client.get("/").get_data(as_text=True)
 
 
-def test_estate_posts_say_estate_planning_and_link_to_family_planning(client):
+def test_estate_posts_say_estate_planning_and_link_to_the_estate_page(client):
     p = published(title="Will or Trust", area="estate-business")
     index = client.get("/blog").get_data(as_text=True)
     # The site footer lists every practice page, so check the blog's own labels.
@@ -201,8 +201,8 @@ def test_estate_posts_say_estate_planning_and_link_to_family_planning(client):
     assert any("Estate Planning" in l for l in labels)
     assert not any("Digital Asset Structuring" in l for l in labels)
     page = client.get(f"/blog/{p['slug']}").get_data(as_text=True)
-    assert "Learn more about Estate &amp; Family Planning" in page
-    assert 'href="/practice/family-law"' in page
+    assert "Learn more about Wills &amp; Estate Planning" in page
+    assert 'class="blog-more"><a href="/practice/nashville-estate-planning-attorney"' in page
     assert ">Learn more about Digital Asset Structuring" not in page
 
 

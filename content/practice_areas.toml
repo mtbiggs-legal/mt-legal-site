@@ -6,6 +6,15 @@
 # shared.py and templates/intake.html): the first one pre-selects the intake
 # form's Case Type field when a visitor clicks through.
 #
+# Every area has a group: "criminal", "planning" or "more" (the menu, footer and
+# homepage headings; see GROUPS in blueprints/practice_areas.py). Optional:
+#   menu       a shorter name for menus and link lists
+#   title      the search-result title (default: "<name> Attorney in Nashville, TN")
+#   cta        heading of the closing band
+#   call_first true puts the phone number ahead of the form, with a call bar on phones
+#   county     the one county this page serves, for search engines
+#   local_heading  heading over "local" (default "In Middle Tennessee")
+#
 # Optional sections, rendered by templates/practice_area.html only when present:
 #   story      Madison's personal note: heading, paras
 #   overview   a paragraph under the page head
@@ -21,151 +30,54 @@
 # the next line, so keep the space before each backslash.
 
 
-[practice_areas.estate-business]
-name = "Digital Asset Structuring"
-tagline = """\
-    Trusts, entities, and access plans built for digital assets, so what you own \
-    today and what you'll own next reach the right people."""
-case_types = ["Estate Planning"]
-helps = [
-    """\
-        Inventories everything you own, from wallets and tokenized interests to \
-        royalties and online accounts, so nothing is lost.""",
-    """\
-        Places assets in trusts that avoid probate and pass to your family privately \
-        and quickly.""",
-    """\
-        Gives your executor legal authority and a secure path to digital assets, \
-        without exposing your keys today.""",
-    """\
-        Keeps the plan current as you acquire new kinds of assets, marry, have \
-        children, or start a business.""",
-]
-overview = """\
-    Most estate plans were written for a house, a bank account, and a retirement \
-    fund. Today's families also hold digital assets that can vanish if no one has \
-    the keys or the legal authority to reach them. We plan for what you have and for \
-    what is coming."""
-focus = [
-    "Wills, trusts, and probate-avoidance strategies",
-    "Business entity formation and succession planning",
-    "Fiduciary and guardian appointments",
-    "Digital-asset and cryptocurrency inheritance",
-    "Powers of attorney and incapacity plans",
-]
-
-[practice_areas.estate-business.story]
-heading = "Where passion meets paper"
-paras = [
-    """\
-        I have been involved in the crypto space since 2017, through bull runs, \
-        crashes, exchange collapses, and the long build in between. Over that time I \
-        have seen how easily digital wealth can disappear: a lost seed phrase, a \
-        hardware wallet nobody knows how to open, an exchange account an executor \
-        has no authority to reach.""",
-    """\
-        This is where my passion meets paper. I write estate plans as someone who \
-        actually holds and uses these assets, so the documents match how your keys, \
-        wallets, and accounts really work, and your family is not left at the mercy \
-        of a platform's support desk. Your keys stay yours. The plan makes sure the \
-        right people can reach them when it matters.""",
-]
-
-[[practice_areas.estate-business.process]]
-title = "Asset inventory"
-detail = """\
-    Traditional and digital assets alike: where they are, how they're held, and who \
-    can reach them."""
-
-[[practice_areas.estate-business.process]]
-title = "Goals conversation"
-detail = "Who should inherit, who should decide, and what you want to protect against."
-
-[[practice_areas.estate-business.process]]
-title = "Plan documents"
-detail = """\
-    Will, trusts, powers of attorney, healthcare directives, and digital access \
-    instructions."""
-
-[[practice_areas.estate-business.process]]
-title = "Funding the plan"
-detail = "Retitling property and accounts into trusts, the step most plans skip."
-
-[[practice_areas.estate-business.process]]
-title = "Periodic review"
-detail = "A check-in when the law changes or your assets do."
-
-[[practice_areas.estate-business.faqs]]
-q = "What happens to my crypto when I die?"
-a = """\
-    If no one can access your keys, it may be lost for good. A crypto estate plan \
-    documents access without exposing keys while you're alive."""
-
-[[practice_areas.estate-business.faqs]]
-q = "Can a trust own tokenized real estate?"
-a = """\
-    Yes. A trust can hold LLC interests or digital securities, as long as the \
-    token's transfer rules and investor whitelist allow the trust as a holder."""
-
-[[practice_areas.estate-business.faqs]]
-q = "Do I need a will if I have a trust?"
-a = """\
-    Yes. A short 'pour-over' will catches anything left outside the trust and names \
-    guardians for minor children."""
-
-[[practice_areas.estate-business.faqs]]
-q = "Should my small business be an LLC?"
-a = """\
-    Usually. An LLC separates business and personal liability. We'll also look at \
-    Tennessee franchise and excise tax and whether an S-election makes sense."""
-
+# ── Criminal defense ─────────────────────────────────────────────────────────
 
 [practice_areas.dui-drugs-probation]
-name = "DUI, Drug Possession & Probation Violations"
+name = "Criminal Defense"
+group = "criminal"
+call_first = true
+title = "Criminal Defense Attorney in Nashville, TN"
+cta = "Arrested or charged? Let's talk."
 tagline = """\
-    Defense for DUI, drug possession, and probation violation charges in \
-    Davidson, Rutherford, and surrounding Middle Tennessee courts."""
+    If you or someone you love has been arrested or charged in Nashville or Middle \
+    Tennessee, the first days matter. Start here."""
 case_types = [
-    "Criminal Defense — DUI",
+    "Criminal Defense",
     "Criminal Defense — Drug Possession",
+    "Criminal Defense — DUI",
     "Criminal Defense — Probation Violation",
+    "Criminal Defense — Domestic Violence",
 ]
 helps = [
     """\
-        Reviews the traffic stop, the search, and the testing for problems that can \
-        keep evidence out of court.""",
+        Explains the charge, the court date, and the bond conditions in plain English, \
+        to you and, with your permission, to your family.""",
     """\
-        Handles the license side of a DUI, including implied-consent issues, \
-        restricted licenses, and ignition interlock.""",
+        Reviews the stop, the search, and the testing for problems that can keep \
+        evidence out of court.""",
     """\
         Pursues diversion, treatment-based options, or reduced charges where the law \
         allows, and trial when it doesn't.""",
-    """\
-        Stands beside you at a probation violation hearing and argues for keeping \
-        you at home, at work, and with your family.""",
+    "Looks ahead to your job, your license, and your record, not just the next court date.",
 ]
 overview = """\
-    A DUI, a possession charge, or a probation violation warrant can put your \
-    license, your job, and your freedom at risk all at once. These cases move \
-    quickly, often starting in General Sessions Court within days of an arrest, and \
-    the early decisions shape everything that follows. MT Legal builds each defense \
-    from the evidence up: the reason for the stop, how the search was done, how the \
-    test was given, and what the State can actually prove."""
+    A criminal charge can put your license, your job, and your freedom at risk all at \
+    once. These cases often start in General Sessions Court within days of an arrest, \
+    and the early decisions shape everything that follows. MT Legal builds each \
+    defense from the evidence up: the reason for the stop, how the search was done, \
+    and what the State can actually prove."""
 focus = [
-    "DUI defense, including first and repeat offenses",
-    "Implied-consent violations, restricted licenses, and ignition interlock",
-    "Breath and blood test challenges and field sobriety testing",
+    "DUI, implied-consent violations, and driving on a revoked license",
     "Simple possession, casual exchange, and possession with intent charges",
+    "Domestic assault charges",
+    "Probation violation warrants and hearings",
     "Suppression of evidence from unlawful stops and searches",
-    "Probation violation hearings, for technical and new-offense violations",
     "Judicial diversion, pretrial diversion, and expungement eligibility",
 ]
 local = """\
-    Most Nashville DUI and drug cases begin in Davidson County General Sessions \
-    Court, where bond, preliminary hearings, and many misdemeanor resolutions \
-    happen. A probation violation warrant usually goes back to the court that \
-    imposed the sentence. We also appear in Rutherford, Williamson, Wilson, and \
-    Sumner County courts."""
+    Most Nashville criminal cases begin in Davidson County General Sessions Court, \
+    where bond, preliminary hearings, and many misdemeanor resolutions happen. We also \
+    appear in Rutherford, Williamson, Wilson, and Sumner County courts."""
 
 [practice_areas.dui-drugs-probation.story]
 heading = "Where passion meets the courtroom"
@@ -179,10 +91,9 @@ paras = [
         have spent more than five years defending people in Nashville's criminal \
         courts.""",
     """\
-        A DUI or possession charge is often someone's first time in a courtroom, \
-        and a probation violation can feel like the system has already decided. \
-        Neither is the end of the story. I read the discovery myself, I stand \
-        beside you in court myself, and you can reach me directly.""",
+        A criminal charge is often someone's first time in a courtroom, and it can \
+        feel like the system has already decided. It hasn't. I read the discovery \
+        myself, I stand beside you in court myself, and you can reach me directly.""",
 ]
 
 [[practice_areas.dui-drugs-probation.process]]
@@ -208,12 +119,18 @@ detail = """\
     it."""
 
 [[practice_areas.dui-drugs-probation.faqs]]
-q = "Will I lose my license after a DUI arrest?"
+q = "Someone I love was just arrested. What should I do?"
 a = """\
-    A DUI conviction in Tennessee generally carries a license revocation, and \
-    refusing a test can carry a separate one. In many cases a restricted license is \
-    available, often with an ignition interlock device, so you can keep driving to \
-    work, school, and court."""
+    Find out where they are being held, what the charge is, and whether bond has been \
+    set. Tell them not to discuss what happened with anyone but a lawyer, including on \
+    jail phones, which are usually recorded. Then call us."""
+
+[[practice_areas.dui-drugs-probation.faqs]]
+q = "Should I explain my side to the police?"
+a = """\
+    Talk with a lawyer first. You can be polite, give your name, and say that you want \
+    a lawyer before answering questions. Facts that seem helpful can be used against \
+    you later."""
 
 [[practice_areas.dui-drugs-probation.faqs]]
 q = "Can a drug possession charge be dismissed?"
@@ -224,14 +141,6 @@ a = """\
     charge and your record."""
 
 [[practice_areas.dui-drugs-probation.faqs]]
-q = "What happens at a probation violation hearing?"
-a = """\
-    The judge decides whether you violated the terms of your probation and, if so, \
-    what happens next. That can range from continuing probation with new conditions \
-    to serving some or all of the original sentence. The State's burden is lower \
-    than at trial, so preparation matters."""
-
-[[practice_areas.dui-drugs-probation.faqs]]
 q = "Can my charge be expunged in Tennessee?"
 a = """\
     Often, yes. Dismissed charges, completed diversion, and many eligible \
@@ -239,68 +148,653 @@ a = """\
     offense and your record."""
 
 
-[practice_areas.domestic-violence]
-name = "Domestic Violence & Orders of Protection"
+[practice_areas.nashville-dui-attorney]
+name = "Nashville DUI Attorney"
+menu = "DUI"
+group = "criminal"
+call_first = true
+title = "Nashville DUI Attorney"
+cta = "Charged with DUI? Call before your first court date."
 tagline = """\
-    Defense for domestic assault charges, and representation for people seeking \
-    or answering an order of protection in Middle Tennessee."""
-case_types = ["Criminal Defense — Domestic Violence", "Order of Protection"]
+    A DUI arrest puts your license, your job, and your record on the line. Get a \
+    defense that starts with the evidence, from the traffic stop to the test."""
+case_types = ["Criminal Defense — DUI"]
 helps = [
+    "Reviews why you were stopped and whether the officer had a lawful reason.",
     """\
-        Explains bond conditions and no-contact orders so nothing is violated while \
-        the case is pending.""",
+        Tests the State's evidence: roadside exercises, breath machine records, blood \
+        draws, and video.""",
     """\
-        Investigates what actually happened: messages, call logs, photos, \
-        witnesses, and prior history.""",
+        Handles the license side alongside the criminal case, including implied-consent \
+        issues, restricted licenses, and ignition interlock.""",
     """\
-        Prepares for the order of protection hearing, whether you are asking for \
-        protection or responding to a petition.""",
-    """\
-        Plans for the effects that reach beyond the case: firearms, housing, \
-        custody, and immigration.""",
+        Tells you plainly what a plea would cost you, so you can weigh it against \
+        going to trial.""",
 ]
 overview = """\
-    A domestic violence accusation can change where you live, when you see your \
-    children, and whether you can own a firearm, often before a court has heard a \
-    single fact. An order of protection can do the same on a fast timeline. MT Legal \
-    represents people charged with domestic assault and people on either side of an \
-    order of protection hearing, and treats each case with the care its consequences \
-    demand."""
+    Tennessee treats DUI differently from most first offenses. A conviction carries \
+    mandatory jail time and the loss of your license, it does not qualify for judicial \
+    diversion, and it generally cannot be expunged. That makes the work done before any \
+    plea the most important work in the case."""
 focus = [
-    "Domestic assault and aggravated domestic assault charges",
-    "Bond conditions, no-contact orders, and alleged violations",
+    "First-offense and repeat DUI charges",
+    "Breath and blood test challenges",
+    "Field sobriety exercises and officer video",
+    "Implied-consent violations and test refusals",
+    "Restricted licenses and ignition interlock",
+    "DUI by drugs, including prescription medication",
+]
+local_heading = "In Nashville courts"
+local = """\
+    A Nashville DUI usually begins in Davidson County General Sessions Court. Cases \
+    that aren't resolved there can go to the grand jury and on to Criminal Court. Your \
+    paperwork lists your first court date. Don't miss it: a missed date can lead to a \
+    new warrant."""
+
+[practice_areas.nashville-dui-attorney.story]
+heading = "Why I look at everything"
+paras = [
+    """\
+        A DUI report can read like the case is already over. Then you watch the \
+        video, read the testing records, and look at the reason for the stop, and there \
+        are often real questions to ask. I read the discovery myself and I watch the \
+        video myself, because that is where a defense starts.""",
+]
+
+[[practice_areas.nashville-dui-attorney.process]]
+title = "Free phone call"
+detail = "We talk through the arrest, your court date, and your license."
+
+[[practice_areas.nashville-dui-attorney.process]]
+title = "Get the evidence"
+detail = "Video, test records, and reports, requested early and reviewed closely."
+
+[[practice_areas.nashville-dui-attorney.process]]
+title = "Protect your ability to drive"
+detail = "Restricted license and interlock options, where you're eligible."
+
+[[practice_areas.nashville-dui-attorney.process]]
+title = "Resolve or try the case"
+detail = "You get an honest read on every option, and you make the decision."
+
+[[practice_areas.nashville-dui-attorney.faqs]]
+q = "Will I go to jail for a first DUI in Tennessee?"
+a = """\
+    A first DUI conviction carries at least 48 consecutive hours in jail, and more when \
+    the alcohol level is high. A charge is not a conviction, and what happens depends on \
+    the evidence and the facts of your case."""
+
+[[practice_areas.nashville-dui-attorney.faqs]]
+q = "Will I lose my license after a DUI arrest?"
+a = """\
+    A first DUI conviction generally means losing your license for one year, and \
+    refusing a test can carry a separate loss of your license. In many cases a \
+    restricted license is available, often with an ignition interlock device, so you \
+    can keep driving to work, school, and court."""
+
+[[practice_areas.nashville-dui-attorney.faqs]]
+q = "I refused the breath or blood test. What now?"
+a = """\
+    A refusal is handled separately from the DUI charge and can cost you your license \
+    even if the DUI is dismissed. The rules have changed recently, so ask about it \
+    early."""
+
+[[practice_areas.nashville-dui-attorney.faqs]]
+q = "Can a DUI be expunged in Tennessee?"
+a = """\
+    A DUI conviction generally cannot be expunged. If the charge is dismissed or you \
+    are found not guilty, expungement may be available."""
+
+
+[practice_areas.nashville-probation-violation-attorney]
+name = "Nashville Probation Violation Attorney"
+menu = "Probation Violations"
+group = "criminal"
+call_first = true
+title = "Nashville Probation Violation Attorney"
+cta = "Facing a violation warrant? Call now."
+tagline = """\
+    A probation violation warrant can put you back in custody quickly. Get a lawyer \
+    beside you before you face the judge."""
+case_types = ["Criminal Defense — Probation Violation"]
+helps = [
+    "Finds out what the warrant alleges and which court issued it.",
+    "Helps you plan how to address the warrant, and asks for a bond where one is available.",
+    """\
+        Gathers what the judge needs to see: work records, treatment progress, payments, \
+        and people who will speak for you.""",
+    "Argues for keeping you at home, at work, and with your family.",
+]
+overview = """\
+    A violation hearing is not a new trial. There is no jury, and the State only has to \
+    show that a violation more likely than not happened. But you have the right to a \
+    lawyer and to present evidence, and the judge often has choices short of sending \
+    you to serve the sentence."""
+focus = [
+    "Violation warrants based on a new arrest",
+    "Failed or missed drug screens",
+    "Missed appointments, classes, or community service",
+    "Unpaid court costs, fees, and restitution",
+    "Violations of no-contact conditions",
+    "Reinstating or modifying probation",
+]
+local_heading = "In Nashville courts"
+local = """\
+    A probation violation usually goes back to the court that imposed the sentence. In \
+    Davidson County that means General Sessions Court or Criminal Court. If you were \
+    sentenced in another county, the hearing is held there, and we appear in courts \
+    across Middle Tennessee."""
+
+[practice_areas.nashville-probation-violation-attorney.story]
+heading = "Why this hearing matters to me"
+paras = [
+    """\
+        A probation violation can feel like the system has already decided. It hasn't. \
+        One bad month shouldn't erase the work, the payments, and the progress that came \
+        before it. My job is to make sure the judge sees the whole record, not just the \
+        line in the warrant.""",
+]
+
+[[practice_areas.nashville-probation-violation-attorney.process]]
+title = "Call before you do anything else"
+detail = "Before you turn yourself in or talk with your probation officer about the allegation."
+
+[[practice_areas.nashville-probation-violation-attorney.process]]
+title = "Read the warrant"
+detail = "What is alleged, what the State can prove, and what the judge is allowed to do."
+
+[[practice_areas.nashville-probation-violation-attorney.process]]
+title = "Build your side"
+detail = "Proof of work, treatment, payments, and family responsibilities."
+
+[[practice_areas.nashville-probation-violation-attorney.process]]
+title = "Hearing or agreement"
+detail = "We negotiate where it helps and present your case to the judge where it doesn't."
+
+[[practice_areas.nashville-probation-violation-attorney.faqs]]
+q = "Will I have to serve my whole sentence?"
+a = """\
+    Not always. Depending on the violation, a judge may continue your probation, change \
+    the conditions, order a shorter time in custody, or order the original sentence \
+    served. Preparation matters, because the judge usually has discretion."""
+
+[[practice_areas.nashville-probation-violation-attorney.faqs]]
+q = "What is a technical violation?"
+a = """\
+    Breaking a rule of probation without a serious new charge, such as a missed \
+    appointment. For felony probation, Tennessee law limits how much custody a judge can \
+    order for technical violations, starting with a short period and increasing with each \
+    one. Some violations, such as absconding, don't count as technical."""
+
+[[practice_areas.nashville-probation-violation-attorney.faqs]]
+q = "Can I get a bond on a violation warrant?"
+a = """\
+    Sometimes. Some warrants come with a bond amount and others don't. A lawyer can ask \
+    the court to set one."""
+
+[[practice_areas.nashville-probation-violation-attorney.faqs]]
+q = "I was arrested on a new charge while on probation. What happens?"
+a = """\
+    You may face two cases: the new charge and the violation. They affect each other, and \
+    what you say in one can be used in the other, so they should be planned together."""
+
+
+[practice_areas.nashville-domestic-assault-attorney]
+name = "Nashville Domestic Assault Attorney"
+menu = "Domestic Assault"
+group = "criminal"
+call_first = true
+title = "Nashville Domestic Assault Attorney"
+cta = "Accused of domestic assault? Call before you make contact."
+tagline = """\
+    Defense for people accused of domestic assault. One night can change where you \
+    live and when you see your children, before a court has heard your side."""
+case_types = ["Criminal Defense — Domestic Violence"]
+helps = [
+    """\
+        Explains your bond conditions and no-contact order, so nothing is violated while \
+        the case is pending.""",
+    """\
+        Investigates what actually happened: messages, call logs, photos, 911 \
+        recordings, and witnesses.""",
+    "Asks the court to change conditions that keep you from home, work, or your children.",
+    "Plans for what reaches beyond the case: firearms, housing, custody, and immigration.",
+]
+overview = """\
+    In Tennessee, "domestic" covers more than spouses. It can include people you date \
+    or used to date, live with or used to live with, and relatives by blood or \
+    marriage. The charge often comes with a no-contact order, and a conviction can \
+    affect your right to have a firearm. The case deserves a careful defense from the \
+    first day."""
+focus = [
+    "Domestic assault and aggravated domestic assault",
+    "Bond conditions and no-contact orders",
+    "Alleged violations of an order or a bond condition",
+    "Self-defense and false or exaggerated accusations",
+    "Firearm consequences",
+    "Defending against a related order of protection",
+]
+local_heading = "In Nashville courts"
+local = """\
+    Domestic assault charges in Davidson County begin in General Sessions Court. After a \
+    domestic assault arrest, Tennessee law generally requires a 12-hour hold before \
+    release unless an official finds that the person is not a threat. A related order of \
+    protection is a separate civil case with its own hearing date."""
+
+[practice_areas.nashville-domestic-assault-attorney.story]
+heading = "Why the whole story matters"
+paras = [
+    """\
+        Domestic cases are some of the most personal in any courthouse. Behind every file \
+        is a household, often children, and a set of facts that rarely fits neatly into a \
+        police report. I have seen how quickly one night can lead to an arrest, a \
+        no-contact order, and a family split apart before anyone has been heard. My job \
+        is to make sure the court hears the whole story.""",
+]
+
+[[practice_areas.nashville-domestic-assault-attorney.process]]
+title = "Follow the conditions"
+detail = "We go over exactly what you can and cannot do, starting with contact."
+
+[[practice_areas.nashville-domestic-assault-attorney.process]]
+title = "Save the evidence"
+detail = "Messages, call logs, photos, and witnesses, collected before they disappear."
+
+[[practice_areas.nashville-domestic-assault-attorney.process]]
+title = "Prepare the defense"
+detail = "What the State can prove, what it can't, and every option in between."
+
+[[practice_areas.nashville-domestic-assault-attorney.process]]
+title = "Plan for what comes next"
+detail = "Home, children, firearms, work, and record relief where it's available."
+
+[[practice_areas.nashville-domestic-assault-attorney.faqs]]
+q = "Can the alleged victim drop the charges?"
+a = """\
+    Not on their own. Once charges are filed, the State decides whether to go forward, \
+    though the alleged victim's wishes can matter in how the case is resolved."""
+
+[[practice_areas.nashville-domestic-assault-attorney.faqs]]
+q = "They texted me first. Can I answer?"
+a = """\
+    Not if a no-contact condition or order is in place, even if they reach out first. \
+    Answering can lead to a new arrest or a revoked bond. Save the message and call your \
+    lawyer."""
+
+[[practice_areas.nashville-domestic-assault-attorney.faqs]]
+q = "Will I lose my gun rights?"
+a = """\
+    A conviction can cost you them. Federal law generally prohibits firearm possession \
+    after a domestic violence conviction, and Tennessee courts order people convicted of \
+    domestic assault to give up their firearms. Ask before you agree to any plea."""
+
+[[practice_areas.nashville-domestic-assault-attorney.faqs]]
+q = "When can I go home?"
+a = """\
+    It depends on your bond conditions. If they bar you from the home, you must stay away \
+    until the court changes them. We can ask the court to do that."""
+
+
+[practice_areas.murfreesboro-criminal-defense-attorney]
+name = "Murfreesboro Criminal Defense Attorney"
+menu = "Murfreesboro & Rutherford County"
+group = "criminal"
+call_first = true
+title = "Murfreesboro Criminal Defense Attorney | Rutherford County"
+cta = "Court date in Murfreesboro? Let's talk."
+county = "Rutherford"
+tagline = """\
+    Criminal defense in Rutherford County courts, from an attorney who once worked \
+    inside the courthouse as a deputy clerk."""
+case_types = ["Criminal Defense"]
+helps = [
+    "Explains which court your case is in, what the next date is for, and what to bring.",
+    "Reviews the stop, the search, and the evidence before you decide anything.",
+    """\
+        Appears with you in Murfreesboro, so you aren't facing the courtroom alone.""",
+    "Looks for diversion, reduced charges, or dismissal, and prepares for trial when needed.",
+]
+overview = """\
+    Rutherford County cases move through their own courts and their own clerk's office. \
+    Whether you live in Murfreesboro, Smyrna, or La Vergne, attend MTSU, or were stopped \
+    on I-24 on the way through, a charge here is heard here."""
+focus = [
+    "DUI and traffic-stop cases",
+    "Drug possession charges",
+    "Domestic assault charges",
+    "Probation violations in Rutherford County courts",
+    "Charges against MTSU students",
+    "Theft, assault, and other misdemeanor and felony charges",
+]
+local_heading = "In Rutherford County courts"
+local = """\
+    Misdemeanors and the first stage of felony cases, including preliminary hearings, are \
+    heard in Rutherford County General Sessions Court. Cases presented to the grand jury \
+    move to Circuit Court. The clerk's criminal office is at 116 West Lytle Street in \
+    Murfreesboro. Check your paperwork for your own courtroom, date, and time. Our office \
+    is in Nashville, and we come to you in court."""
+
+[practice_areas.murfreesboro-criminal-defense-attorney.story]
+heading = "Where I learned the courthouse"
+paras = [
+    """\
+        I know Rutherford County from the inside. I earned my degree at MTSU, and before \
+        law school I spent two years as a deputy court clerk in the county's criminal \
+        court, watching cases move from filing to disposition. During law school I \
+        interned with the Rutherford County District Attorney's Office.""",
+    """\
+        Then I chose the defense table. I have seen this process from the clerk's window \
+        and from the prosecution's side, and I use both when I prepare a defense.""",
+]
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.process]]
+title = "Free phone call"
+detail = "Tell us the charge and the court date. There's no need to drive to Nashville to start."
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.process]]
+title = "First court date"
+detail = "We explain what will happen, and what won't, before you walk in."
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.process]]
+title = "Review and negotiate"
+detail = "We go through the evidence and discuss the case with the State."
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.process]]
+title = "Resolve or try the case"
+detail = "You hear every option in plain English, and the decision is yours."
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.faqs]]
+q = "Do you have an office in Murfreesboro?"
+a = """\
+    No. Our office is in downtown Nashville, and we appear in Rutherford County courts. \
+    Consultations are by phone, so you can start from wherever you are."""
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.faqs]]
+q = "Which court will my case be in?"
+a = """\
+    Most cases start in General Sessions Court. A felony that moves past that stage goes \
+    to the grand jury and then to Circuit Court. Your citation or warrant shows where to \
+    appear first."""
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.faqs]]
+q = "I'm an MTSU student. Will this affect school?"
+a = """\
+    It can. A school may have its own disciplinary process, separate from court. Ask us \
+    before you make a statement to the school, because it may affect the criminal case."""
+
+[[practice_areas.murfreesboro-criminal-defense-attorney.faqs]]
+q = "I live out of town and was arrested on I-24. Do I have to come back?"
+a = """\
+    Usually for at least some dates. Never skip one without a lawyer's advice. Call us \
+    early and we'll tell you what your court requires."""
+
+
+# ── Estate and crypto planning ───────────────────────────────────────────────
+
+[practice_areas.nashville-estate-planning-attorney]
+name = "Nashville Estate Planning Attorney"
+menu = "Wills & Estate Planning"
+group = "planning"
+title = "Nashville Estate Planning Attorney | Wills & Trusts"
+cta = "Start your will or estate plan."
+tagline = """\
+    Wills, trusts, and powers of attorney in plain English, so the people you love \
+    aren't left guessing."""
+case_types = ["Estate Planning"]
+helps = [
+    "Helps you decide whether a will is enough or a trust makes sense.",
+    "Names the people who would raise your children, manage your money, and speak for you.",
+    "Puts powers of attorney and healthcare documents in place before they're needed.",
+    "Checks that beneficiary forms and property titles match the plan.",
+]
+overview = """\
+    An estate plan isn't only for the wealthy, and it isn't only about death. It decides \
+    who cares for your children, who can pay your bills if you're in the hospital, and \
+    who receives what you've worked for. Without one, Tennessee law makes those choices \
+    for you."""
+focus = [
+    "Wills and pour-over wills",
+    "Revocable living trusts",
+    "Guardians for minor children",
+    "Financial powers of attorney",
+    "Healthcare powers of attorney and advance directives",
+    "Updates after a marriage, a divorce, a new child, or a move to Tennessee",
+]
+local_heading = "Under Tennessee law"
+local = """\
+    If you die without a will, state law decides who inherits. A surviving spouse with \
+    children doesn't automatically receive everything: the estate is shared between them. \
+    A Tennessee will generally has to be signed by you and by two witnesses, in each \
+    other's presence. Small signing mistakes can cause big problems, so we walk you \
+    through it."""
+
+[practice_areas.nashville-estate-planning-attorney.story]
+heading = "Where passion meets paper"
+paras = [
+    """\
+        A good plan is a gift to the people you love. It spares them a fight, a guess, \
+        or a trip to court at the worst possible time. I listen first, explain every \
+        option in plain English, and write documents your family can actually use.""",
+]
+
+[[practice_areas.nashville-estate-planning-attorney.process]]
+title = "Free phone call"
+detail = "Your family, what you own, and what worries you."
+
+[[practice_areas.nashville-estate-planning-attorney.process]]
+title = "Choose the plan"
+detail = "A clear recommendation and a written fee agreement before any paid work begins."
+
+[[practice_areas.nashville-estate-planning-attorney.process]]
+title = "Review and sign"
+detail = "You read the drafts, ask questions, and sign with the right witnesses."
+
+[[practice_areas.nashville-estate-planning-attorney.process]]
+title = "Finish the details"
+detail = "Accounts, deeds, and beneficiary forms lined up with the plan."
+
+[[practice_areas.nashville-estate-planning-attorney.faqs]]
+q = "Do I need a trust, or is a will enough?"
+a = """\
+    It depends on what you own and what you want to happen. A will can name guardians and \
+    say who receives what, but it usually goes through probate. A trust can avoid probate \
+    for the assets placed in it, keep matters private, and manage money for children."""
+
+[[practice_areas.nashville-estate-planning-attorney.faqs]]
+q = "What happens if I die without a will in Tennessee?"
+a = """\
+    State law decides. With a spouse and children, the spouse receives one-third or a \
+    child's share, whichever is larger, and the children share the rest. With a spouse \
+    and no children, the spouse generally receives everything. Unmarried partners are \
+    not included."""
+
+[[practice_areas.nashville-estate-planning-attorney.faqs]]
+q = "Is a handwritten will valid?"
+a = """\
+    It can be in Tennessee, if the signature and all the important terms are in your own \
+    handwriting. But they are easier to challenge and often leave things out."""
+
+[[practice_areas.nashville-estate-planning-attorney.faqs]]
+q = "Do I need a will if I have a trust?"
+a = """\
+    Yes. A short 'pour-over' will catches anything left outside the trust and names \
+    guardians for minor children."""
+
+
+[practice_areas.tennessee-cryptocurrency-estate-planning-attorney]
+name = "Tennessee Cryptocurrency Estate Planning Attorney"
+menu = "Crypto Estate Planning & Bitcoin Inheritance"
+group = "planning"
+title = "Tennessee Cryptocurrency Estate Planning & Bitcoin Inheritance"
+cta = "Protect your crypto and pass it on."
+tagline = """\
+    Bitcoin inheritance plans and digital asset trusts, so your family can reach what \
+    you own without anyone holding your keys today."""
+case_types = ["Estate Planning"]
+helps = [
+    "Lists what you hold and where, from hardware wallets to exchange accounts.",
+    "Gives your executor or trustee clear legal authority over digital assets.",
+    "Matches the documents to how your wallets, keys, and backups really work.",
+    "Plans for a lost key, an incapacity, or a death, without exposing your keys now.",
+]
+overview = """\
+    Bitcoin has no support desk to call and no court that can reset a lost key. If your \
+    family doesn't know what you own or how to reach it, it may be gone for good. If you \
+    share the recovery phrase too early, someone can take it. A good plan solves both \
+    problems: the law says who may act, and the wallet design makes sure they can."""
+focus = [
+    "Bitcoin and cryptocurrency inheritance plans",
+    "Revocable trusts that hold digital assets",
+    "Multisignature wallets and successor trustees",
+    "Executor and trustee authority over digital assets",
+    "Exchange accounts, hardware wallets, NFTs, and tokenized assets",
+    "Updating an existing will or trust to cover crypto",
+]
+local_heading = "Under Tennessee law"
+local = """\
+    Tennessee has adopted the Revised Uniform Fiduciary Access to Digital Assets Act, \
+    which sets rules for when an executor, trustee, or agent can reach your online \
+    accounts. Your own written directions matter. Without them, a platform's terms of \
+    service can decide. The law helps with accounts a company controls. It can't recover \
+    a private key that no one has."""
+
+[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.story]
+heading = "Where passion meets paper"
+paras = [
+    """\
+        I have been involved in the crypto space since 2017, through bull runs, \
+        crashes, exchange collapses, and the long build in between. Over that time I \
+        have seen how easily digital wealth can disappear: a lost seed phrase, a \
+        hardware wallet nobody knows how to open, an exchange account an executor \
+        has no authority to reach.""",
+    """\
+        This is where my passion meets paper. I write estate plans as someone who \
+        actually holds and uses these assets, so the documents match how your keys, \
+        wallets, and accounts really work, and your family is not left at the mercy \
+        of a platform's support desk. Your keys stay yours. The plan makes sure the \
+        right people can reach them when it matters.""",
+]
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.structures]]
+name = "Will with digital asset powers"
+summary = """\
+    Names who receives your crypto and gives your executor authority over it. Simple, but \
+    it usually goes through probate."""
+fits = "Smaller holdings, or a first plan"
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.structures]]
+name = "Digital asset trust"
+summary = """\
+    You stay in control as trustee, and a successor steps in if you die or can't act. Terms \
+    stay private, and assets held in the trust can avoid probate."""
+fits = "Larger holdings, or beneficiaries who need guidance"
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.structures]]
+name = "Trust with a multisig wallet"
+summary = """\
+    More than one key is needed to move funds, and the trust says who may use each one. A \
+    single lost or stolen key doesn't have to mean a total loss."""
+fits = "Long-term bitcoin holders who keep their own keys"
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.process]]
+title = "Free phone call"
+detail = "What you hold in general terms. Never send us, or anyone, your keys or seed phrase."
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.process]]
+title = "Design the plan"
+detail = "Who inherits, who acts, and how the keys and backups are kept."
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.process]]
+title = "Sign and fund it"
+detail = "Documents signed, and assets moved or assigned so the plan actually controls them."
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.process]]
+title = "Keep it current"
+detail = "A review when you change wallets, custody, or family plans."
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.faqs]]
+q = "What happens to my bitcoin when I die?"
+a = """\
+    It stays on the blockchain, but if no one can access your keys, it may be lost for \
+    good. An inheritance plan documents access without exposing your keys while you're \
+    alive."""
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.faqs]]
+q = "Should I put my seed phrase in my will?"
+a = """\
+    No. A will generally becomes a public court record once it's filed for probate, and \
+    anyone with the phrase can take the assets. The will or trust should give authority, \
+    and the access instructions should be kept separately and securely."""
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.faqs]]
+q = "Can a trust own bitcoin?"
+a = """\
+    Yes. The trust document should say so clearly, give the trustee authority over digital \
+    assets, and match how the wallet is actually set up."""
+
+[[practice_areas.tennessee-cryptocurrency-estate-planning-attorney.faqs]]
+q = "Can you recover stolen crypto or a lost seed phrase?"
+a = """\
+    No. This page is about planning. No lawyer can recreate a lost key, and be careful \
+    with anyone who promises to recover stolen coins for an upfront fee."""
+
+
+# ── More practice areas ──────────────────────────────────────────────────────
+
+[practice_areas.domestic-violence]
+name = "Orders of Protection"
+group = "more"
+call_first = true
+title = "Order of Protection Attorney in Nashville, TN"
+cta = "Order of protection hearing coming up? Let's talk."
+tagline = """\
+    Representation for people seeking or answering an order of protection in Middle \
+    Tennessee."""
+case_types = ["Order of Protection"]
+helps = [
+    "Explains what a temporary order does and what happens at the hearing.",
+    """\
+        Gathers what the judge needs: messages, call logs, photos, witnesses, and prior \
+        history.""",
+    """\
+        Prepares you for the hearing, whether you are asking for protection or \
+        responding to a petition.""",
+    "Plans for the effects that reach beyond the order: firearms, housing, and custody.",
+]
+overview = """\
+    An order of protection can change where you live, when you see your children, and \
+    whether you can have a firearm, and it moves on a fast timeline. MT Legal represents \
+    people on either side of these hearings, and treats each case with the care its \
+    consequences demand."""
+focus = [
     "Temporary (ex parte) and extended orders of protection",
-    "Order of protection hearings for petitioners and respondents",
-    "Firearm surrender and restrictions tied to orders and convictions",
+    "Hearings for petitioners and respondents",
+    "Firearm surrender and restrictions tied to orders",
+    "Extending, changing, or ending an existing order",
     "Coordination with related divorce, custody, and housing matters",
 ]
 local = """\
-    In Davidson County, domestic violence charges and order of protection petitions \
-    are heard in General Sessions Court. Tennessee law generally calls for a hearing \
-    within 15 days after a temporary order of protection is served, so preparation \
-    has to start right away. We also appear in Rutherford, Williamson, Wilson, and \
-    Sumner County courts."""
+    In Davidson County, order of protection petitions are heard in General Sessions \
+    Court. Tennessee law generally calls for a hearing within 15 days after a temporary \
+    order of protection is served, so preparation has to start right away. We also appear \
+    in Rutherford, Williamson, Wilson, and Sumner County courts."""
 
 [practice_areas.domestic-violence.story]
 heading = "Where passion meets the courtroom"
 paras = [
     """\
-        Domestic cases are some of the most personal in any courthouse. Behind every \
-        file is a household, often children, and a set of facts that rarely fits \
-        neatly into a police report. In Middle Tennessee's criminal courts I have \
-        seen how quickly one night can lead to an arrest, a no-contact order, and a \
-        family split apart before anyone has been heard.""",
+        These are some of the most personal cases in any courthouse. Behind every \
+        petition is a household, often children, and a set of facts that rarely fits \
+        neatly onto a form.""",
     """\
-        My job is to make sure the court hears the whole story. Whether you have been \
-        accused or you need protection, I will tell you plainly where you stand, move \
-        quickly to gather the evidence, and stand beside you at every hearing.""",
+        My job is to make sure the court hears the whole story. Whether you need \
+        protection or have been accused, I will tell you plainly where you stand, move \
+        quickly to gather the evidence, and stand beside you at the hearing.""",
 ]
 
 [[practice_areas.domestic-violence.process]]
 title = "Act quickly"
-detail = """\
-    Hearing dates and bond conditions come fast. The sooner we talk, the more \
-    options you have."""
+detail = "Hearing dates come fast. The sooner we talk, the more options you have."
 
 [[practice_areas.domestic-violence.process]]
 title = "Gather the facts"
@@ -314,12 +808,6 @@ detail = """\
     Testimony, exhibits, and the questions the other side is likely to ask, \
     worked through ahead of time."""
 
-[[practice_areas.domestic-violence.process]]
-title = "Plan for what comes next"
-detail = """\
-    Custody, housing, firearms, and record relief, so the outcome works for the \
-    rest of your life."""
-
 [[practice_areas.domestic-violence.faqs]]
 q = "What is an order of protection?"
 a = """\
@@ -329,29 +817,29 @@ a = """\
     order is entered."""
 
 [[practice_areas.domestic-violence.faqs]]
-q = "Can I contact the other person while the case is pending?"
+q = "I'm in danger right now. What should I do?"
 a = """\
-    Not if a no-contact condition or order is in place, even if they reach out \
-    first. Violating it can lead to new charges or revoked bond, so ask your lawyer \
-    before any contact."""
+    Call 911. For confidential support and safety planning, the National Domestic \
+    Violence Hotline is open at all hours at 1-800-799-7233. A lawyer can help with the \
+    court order once you are safe."""
 
 [[practice_areas.domestic-violence.faqs]]
-q = "Can the alleged victim drop the charges?"
+q = "Can I contact the other person while the order is in place?"
 a = """\
-    Not on their own. Once charges are filed, the State decides whether to go \
-    forward, though the alleged victim's wishes can matter in how the case is \
-    resolved."""
+    Not if the order says no contact, even if they reach out first. Violating it can lead \
+    to an arrest and new charges, so ask your lawyer before any contact."""
 
 [[practice_areas.domestic-violence.faqs]]
-q = "Does a domestic violence conviction affect gun rights?"
+q = "I was also charged with domestic assault. Is that the same case?"
 a = """\
-    Yes. Federal law generally prohibits firearm possession after a domestic \
-    violence conviction, and Tennessee law restricts firearms while an order of \
-    protection is in effect."""
+    No. The criminal charge and the order of protection are separate, with different \
+    hearings and different rules. What you say in one can affect the other, so they should \
+    be handled together."""
 
 
 [practice_areas.civil-rights]
 name = "Civil Rights Litigation"
+group = "more"
 tagline = """\
     Holding government accountable when it oversteps: police misconduct, unlawful \
     searches and arrests, and violations of your constitutional rights."""
@@ -426,6 +914,7 @@ a = """\
 
 [practice_areas.stablecoins]
 name = "Stablecoins & Agentic Commerce"
+group = "more"
 tagline = """\
     Issue, accept, or build on stablecoins under the new federal framework, and set \
     the rules for AI agents that pay and get paid on your behalf."""
@@ -538,75 +1027,9 @@ a = """\
     must be reported, even when the gain is near zero."""
 
 
-[practice_areas.family-law]
-name = "Estate & Family Planning"
-tagline = """\
-    Divorce, custody, and parenting plans, plus the wills, trusts, and guardianships \
-    that protect your family for the long run."""
-case_types = [
-    "Family Law — Divorce",
-    "Family Law — Child Custody",
-    "Family Law — Other",
-    "Estate Planning",
-]
-helps = [
-    """\
-        Explains Tennessee custody, support, and property rules before you agree to \
-        anything.""",
-    "Builds a parenting plan centered on your children's stability.",
-    "Finds and values every marital asset, including crypto and business interests.",
-    """\
-        Represents you in mediation and in court, and seeks emergency protection \
-        when it's needed.""",
-    """\
-        Updates your will, beneficiaries, and guardianship choices so your plan \
-        matches your family after a divorce, marriage, or new child.""",
-]
-focus = [
-    "Tennessee custody factors (T.C.A. § 36-6-106) and parenting plans",
-    "Child support guidelines and alimony types (T.C.A. § 36-5-121)",
-    "Multi-state jurisdiction issues under the UCCJEA and UIFSA",
-    "Domestic violence protections and emergency orders",
-    "Finding and dividing cryptocurrency and digital assets in divorce",
-    "Wills, trusts, and guardianship nominations for minor children",
-    "Powers of attorney and healthcare directives",
-    "Prenuptial and postnuptial agreements",
-]
-local = """\
-    Parents with minor children must generally complete a parenting education class \
-    and attempt mediation before a contested Tennessee divorce goes to trial."""
-
-[practice_areas.family-law.story]
-heading = "Where passion meets paper"
-paras = [
-    """\
-        Family matters are personal, and I treat them that way. Whether you are \
-        working through a divorce or a custody arrangement, or putting a will and \
-        guardianship in place for your children, you deserve a lawyer who listens \
-        first and explains every option in plain English.""",
-    """\
-        Because I have been in the crypto space since 2017, I also know where \
-        digital wealth hides in a family's finances: the wallet that never made it \
-        onto a disclosure, the exchange account an executor cannot open, the \
-        business interest nobody valued. And when a matter does go to court, I \
-        prepare it the way a trial attorney prepares every contested case.""",
-]
-
-[[practice_areas.family-law.faqs]]
-q = "How long does a Tennessee divorce take?"
-a = """\
-    There is a 60-day waiting period without children and 90 days with children. \
-    Uncontested divorces can finish shortly after; contested ones take longer."""
-
-[[practice_areas.family-law.faqs]]
-q = "Can crypto be hidden in a divorce?"
-a = """\
-    It is harder than people think. Exchange records, tax filings, and on-chain \
-    analysis often reveal it."""
-
-
 [practice_areas.rwa-tokenization]
 name = "Real World Assets & Tokenization"
+group = "more"
 tagline = """\
     Turn real-world assets, from Nashville real estate to loans and revenue streams, \
     into compliant digital securities."""
@@ -725,10 +1148,144 @@ a = """\
     through to investors. We coordinate the structure with your CPA."""
 
 
+[practice_areas.family-law]
+name = "Family Law"
+group = "more"
+cta = "Talk through your family matter."
+tagline = """\
+    Divorce, custody, support, and parenting plans, with careful attention to crypto \
+    and other assets that are easy to miss."""
+case_types = [
+    "Family Law — Divorce",
+    "Family Law — Child Custody",
+    "Family Law — Other",
+]
+helps = [
+    """\
+        Explains Tennessee custody, support, and property rules before you agree to \
+        anything.""",
+    "Builds a parenting plan centered on your children's stability.",
+    "Finds and values every marital asset, including crypto and business interests.",
+    """\
+        Represents you in mediation and in court, and seeks emergency protection \
+        when it's needed.""",
+    """\
+        Updates your will, beneficiaries, and guardianship choices so your plan \
+        matches your family after a divorce, marriage, or new child.""",
+]
+focus = [
+    "Tennessee custody factors (T.C.A. § 36-6-106) and parenting plans",
+    "Child support guidelines and alimony types (T.C.A. § 36-5-121)",
+    "Multi-state jurisdiction issues under the UCCJEA and UIFSA",
+    "Domestic violence protections and emergency orders",
+    "Finding and dividing cryptocurrency and digital assets in divorce",
+    "Prenuptial and postnuptial agreements",
+]
+local = """\
+    Parents with minor children must generally complete a parenting education class \
+    and attempt mediation before a contested Tennessee divorce goes to trial."""
+
+[practice_areas.family-law.story]
+heading = "Where passion meets paper"
+paras = [
+    """\
+        Family matters are personal, and I treat them that way. Whether you are \
+        working through a divorce, a custody arrangement, or a parenting plan, you \
+        deserve a lawyer who listens \
+        first and explains every option in plain English.""",
+    """\
+        Because I have been in the crypto space since 2017, I also know where \
+        digital wealth hides in a family's finances: the wallet that never made it \
+        onto a disclosure, the exchange account an executor cannot open, the \
+        business interest nobody valued. And when a matter does go to court, I \
+        prepare it the way a trial attorney prepares every contested case.""",
+]
+
+[[practice_areas.family-law.faqs]]
+q = "How long does a Tennessee divorce take?"
+a = """\
+    There is a 60-day waiting period without children and 90 days with children. \
+    Uncontested divorces can finish shortly after; contested ones take longer."""
+
+[[practice_areas.family-law.faqs]]
+q = "Can crypto be hidden in a divorce?"
+a = """\
+    It is harder than people think. Exchange records, tax filings, and on-chain \
+    analysis often reveal it."""
+
+[practice_areas.estate-business]
+name = "Digital Asset Structuring"
+group = "more"
+tagline = """\
+    LLCs, trusts, and ownership structures for people and businesses that hold or \
+    build with digital assets."""
+case_types = ["Other"]
+helps = [
+    "Chooses who or what should own the assets: you, an LLC, a trust, or a mix.",
+    "Separates business risk from personal holdings.",
+    "Writes down who controls the keys, who can approve a transfer, and what happens in a dispute.",
+    "Keeps the structure current as you add partners, assets, or new lines of business.",
+]
+overview = """\
+    Who holds the keys and who legally owns the asset aren't always the same person. \
+    When partners, a business, or a family share digital assets, that gap can turn into a \
+    dispute. The right structure puts ownership, control, and responsibility in writing."""
+focus = [
+    "LLC formation and operating agreements for digital-asset holders",
+    "Key control and signing authority among partners",
+    "Trusts and LLCs that work together",
+    "Business succession planning",
+    "Ownership of tokenized interests, royalties, and online accounts",
+]
+
+[practice_areas.estate-business.story]
+heading = "Where passion meets paper"
+paras = [
+    """\
+        I have been involved in the crypto space since 2017, and I actually hold and use \
+        these assets. So I ask the practical questions first: who has the keys, who can \
+        move the funds, and what happens if one of you walks away.""",
+]
+
+[[practice_areas.estate-business.process]]
+title = "Asset inventory"
+detail = "What you hold, how it's held, and who can reach it today."
+
+[[practice_areas.estate-business.process]]
+title = "Choose the structure"
+detail = "LLC, trust, or both, weighed against cost, taxes, and how you actually operate."
+
+[[practice_areas.estate-business.process]]
+title = "Put it in writing"
+detail = "Formation documents, operating agreements, and key-control terms."
+
+[[practice_areas.estate-business.process]]
+title = "Periodic review"
+detail = "A check-in when the law changes or your assets do."
+
+[[practice_areas.estate-business.faqs]]
+q = "Can a trust own tokenized real estate?"
+a = """\
+    Yes. A trust can hold LLC interests or digital securities, as long as the \
+    token's transfer rules and investor whitelist allow the trust as a holder."""
+
+[[practice_areas.estate-business.faqs]]
+q = "Should my small business be an LLC?"
+a = """\
+    Usually. An LLC separates business and personal liability. We'll also look at \
+    Tennessee franchise and excise tax and whether an S-election makes sense."""
+
+[[practice_areas.estate-business.faqs]]
+q = "Is this the same as crypto estate planning?"
+a = """\
+    They overlap. Structuring is about who owns and controls assets now. Estate planning \
+    is about who takes over if you die or can't act. Many clients need both."""
+
+
 # Emerging Tech hub (/emerging-tech): the practice areas it links into, and
 # the expandable "what's changing" briefings underneath them.
 [emerging_tech]
-areas = ["estate-business", "stablecoins", "rwa-tokenization"]
+areas = ["tennessee-cryptocurrency-estate-planning-attorney", "estate-business", "stablecoins", "rwa-tokenization"]
 
 [[emerging_tech.topics]]
 label = "AI"

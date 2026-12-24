@@ -68,8 +68,8 @@
     window.fetch = window.apiFetch;
   })();
   </script>
-  <title>{% block title %}{{ firm_name }} | Nashville Blockchain, Digital Assets &amp; Criminal Defense Attorney{% endblock %}</title>
-  <meta name="description" content="{% block meta_description %}{{ firm_name }} is a client-centered Nashville law firm with dedicated support for DeFi and digital-asset operations, backed by courtroom litigation experience. Digital asset structuring, stablecoins and agentic commerce, and real-world asset tokenization, plus DUI and drug defense, domestic violence and orders of protection, civil rights, and estate and family planning across Middle Tennessee. Schedule a consultation.{% endblock %}" />
+  <title>{% block title %}{{ firm_name }} | Nashville Criminal Defense, Estate &amp; Crypto Planning Attorney{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Arrested or charged? Need a will? Want to protect your crypto? {{ firm_name }} is a client-centered Nashville law firm for criminal defense, estate planning, and digital assets across Middle Tennessee. Free 30-minute phone consultation.{% endblock %}" />
   <link rel="canonical" href="{{ request.base_url }}" />
   <!-- Let Google show full-size image previews of these pages in search -->
   <meta name="robots" content="max-image-preview:large" />
@@ -113,7 +113,7 @@
     "founder": {"@type": "Person", "@id": {{ (site_link('public.meet_the_firm', _external=True) ~ '#person') | tojson }}, "name": {{ partner.display | tojson }}, "jobTitle": {{ partner.title | tojson }}},
     "address": {"@type": "PostalAddress", {% if firm_address|length > 1 %}"streetAddress": {{ firm_address[:-1] | join(', ') | tojson }}, {% endif %}{% if firm_postal_code %}"postalCode": {{ firm_postal_code | tojson }}, {% endif %}"addressLocality": "Nashville", "addressRegion": "TN", "addressCountry": "US"},
     "areaServed": [{% for c in service_counties %}{"@type": "AdministrativeArea", "name": {{ (c ~ " County, Tennessee") | tojson }}}{% if not loop.last %}, {% endif %}{% endfor %}],
-    "knowsAbout": ["Decentralized finance (DeFi)", "Digital asset structuring", "Stablecoins and agentic commerce", "Real-world asset tokenization", "Crypto tax", "Criminal defense", "DUI defense", "Domestic violence defense", "Orders of protection", "Civil rights litigation", "Estate and family planning"]
+    "knowsAbout": ["Criminal defense", "DUI defense", "Probation violations", "Domestic assault defense", "Orders of protection", "Estate planning", "Cryptocurrency estate planning", "Bitcoin inheritance", "Digital asset trusts", "Digital asset structuring", "Decentralized finance (DeFi)", "Stablecoins and agentic commerce", "Real-world asset tokenization", "Crypto tax", "Family law", "Civil rights litigation"]
   }
   </script>
   <!-- Fonts are needed for the first paint; fetch them alongside the CSS. -->
@@ -136,15 +136,34 @@
         <a href="{{ site_link('public.why_nashville') }}" class="firm-name-sub firm-name-sub--link">Nashville &middot; Middle Tennessee</a>
       </div>
       <div class="mobile-nav-collapse">
-        <nav class="main-nav">
-          <a href="{{ site_link('public.index') }}" class="nav-link {% if request.endpoint == 'public.index' %}active{% endif %}">Home</a>
+        <nav class="main-nav" aria-label="Main">
+          <a href="{{ site_link('public.index') }}" class="nav-link nav-link--wide {% if request.endpoint == 'public.index' %}active{% endif %}">Home</a>
+          {# The Practice Areas menu (opened and closed in site.js). #}
+          <div class="nav-menu" data-nav-menu>
+            <button type="button" class="nav-link nav-menu-btn {% if request.endpoint == 'public.practice_area' %}active{% endif %}"
+                    aria-expanded="false" aria-controls="practice-menu">Practice Areas</button>
+            <div class="nav-menu-panel" id="practice-menu" hidden>
+              {% for heading, links in practice_menu %}
+              <div>
+                <p class="nav-menu-head">{{ heading }}</p>
+                <ul>
+                  {% for slug, label in links %}
+                  <li><a href="{{ site_link('public.practice_area', slug=slug) }}">{% if label == heading %}Arrested or Charged: Start Here{% else %}{{ label }}{% endif %}</a></li>
+                  {% endfor %}
+                  {% if loop.last %}<li class="nav-menu-phone"><a href="{{ site_link('public.emerging_tech') }}">Emerging Tech</a></li>{% endif %}
+                </ul>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
           <a href="{{ site_link('public.meet_the_firm') }}" class="nav-link {% if request.endpoint == 'public.meet_the_firm' %}active{% endif %}">Meet Madison</a>
-          <a href="{{ site_link('public.emerging_tech') }}" class="nav-link {% if request.endpoint == 'public.emerging_tech' %}active{% endif %}">Emerging Tech</a>
+          <a href="{{ site_link('public.emerging_tech') }}" class="nav-link nav-link--wide {% if request.endpoint == 'public.emerging_tech' %}active{% endif %}">Emerging Tech</a>
           <a href="{{ site_link('blog.index') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('blog.') %}active{% endif %}">Blog</a>
         </nav>
         <div class="header-portals">
           {% if portal_link('/client-login') %}<a href="{{ portal_link('/client-login') }}"   class="portal-pill">Client Login</a>{% endif %}
           <a href="{{ site_link('intake.intake') }}"       class="header-cta">Schedule Consultation</a>
+          {% if app_kind != 'portal' %}<a href="{{ firm_tel }}" class="header-call"><span class="visually-hidden">Call </span>{{ firm_phone }}</a>{% endif %}
         </div>
       </div>
     </div>
@@ -168,13 +187,9 @@
       <div>
         <h5>Practice</h5>
         <ul>
-          <li><a href="{{ site_link('public.practice_area', slug='estate-business') }}">Digital Asset Structuring</a></li>
-          <li><a href="{{ site_link('public.practice_area', slug='dui-drugs-probation') }}">DUI, Drugs &amp; Probation</a></li>
-          <li><a href="{{ site_link('public.practice_area', slug='domestic-violence') }}">Domestic Violence &amp; Orders of Protection</a></li>
-          <li><a href="{{ site_link('public.practice_area', slug='civil-rights') }}">Civil Rights Litigation</a></li>
-          <li><a href="{{ site_link('public.practice_area', slug='stablecoins') }}">Stablecoins &amp; Agentic Commerce</a></li>
-          <li><a href="{{ site_link('public.practice_area', slug='family-law') }}">Estate &amp; Family Planning</a></li>
-          <li><a href="{{ site_link('public.practice_area', slug='rwa-tokenization') }}">Real World Assets &amp; Tokenization</a></li>
+          {% for heading, links in practice_menu %}{% for slug, label in links %}
+          <li><a href="{{ site_link('public.practice_area', slug=slug) }}">{{ label }}</a></li>
+          {% endfor %}{% endfor %}
         </ul>
       </div>
       <div>
@@ -188,7 +203,7 @@
       <div>
         <h5>Contact</h5>
         <ul>
-          <li><a href="tel:+1{{ firm_phone | replace('-', '') }}">{{ firm_phone }}</a></li>
+          <li><a href="{{ firm_tel }}">{{ firm_phone }}</a></li>
           <li><a href="https://www.google.com/maps/search/?api=1&amp;query={{ firm_address | join(', ') | urlencode }}" target="_blank" rel="noopener">{% for line in firm_address %}{{ line | replace('Suite ', 'Suite\u00a0') }}{% if not loop.last %}<br>{% endif %}{% endfor %}</a></li>
           <li><a href="{{ site_link('intake.intake') }}">Book a free consultation</a></li>
           <li><a href="{{ site_link('public.meet_the_firm') }}">Meet Madison</a></li>

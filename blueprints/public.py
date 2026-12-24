@@ -23,7 +23,7 @@ from shared import (
 from services.storage import _load_page_visits, _save_page_visits, write_json
 from blueprints.email_service import send_lead_email
 from blueprints.practice_areas import (
-    PRACTICE_AREAS, EMERGING_TECH_AREAS, EMERGING_TECH_TOPICS,
+    PRACTICE_AREAS, EMERGING_TECH_AREAS, EMERGING_TECH_TOPICS, other_areas,
 )
 
 log = logging.getLogger(__name__)
@@ -117,11 +117,11 @@ def _llms_header():
         "",
         f"> {FIRM_NAME} is a client-centered solo law practice in Nashville, Tennessee, led by "
         f"{MANAGING_PARTNER['display']}, {MANAGING_PARTNER['title']}. It pairs traditional "
-        "practice (DUI, drug possession and probation violation defense, domestic violence "
-        "and orders of protection, civil rights litigation, estate and family planning) "
-        "with dedicated support for DeFi and digital-asset operations "
-        "(digital asset structuring, stablecoins and agentic commerce, real-world asset "
-        "tokenization).",
+        "practice (criminal defense including DUI, drug possession, probation violations and "
+        "domestic assault, orders of protection, wills and estate planning, family law, civil "
+        "rights litigation) with dedicated support for cryptocurrency and digital assets "
+        "(crypto estate planning and Bitcoin inheritance, digital asset structuring, stablecoins "
+        "and agentic commerce, real-world asset tokenization).",
         "",
         "- Service area: Nashville and Middle Tennessee ("
         + ", ".join(SERVICE_COUNTIES) + " counties).",
@@ -280,7 +280,7 @@ def practice_area(slug):
         "photo": partner_photo_filename(),
     }
     return render_template("practice_area.html", area=area, slug=slug,
-                           attorney=attorney, all_areas=PRACTICE_AREAS)
+                           attorney=attorney, other_areas=other_areas(slug))
 
 
 def _field(data: dict, key: str, limit: int) -> str:
@@ -406,12 +406,12 @@ def chat_message():
     system = (
         f"You are a helpful legal assistant for {FIRM_NAME}, a Nashville, Tennessee law "
         f"practice led by {MANAGING_PARTNER['display']}. It is a client-centered firm "
-        "with dedicated support for DeFi and digital-asset operations: digital asset "
-        "structuring, stablecoins and agentic commerce, and real-world asset tokenization. "
-        "It also provides traditional practice: DUI, drug possession and probation "
-        "violation defense, domestic violence and orders of protection, civil rights "
-        "litigation, and estate and family planning, across Nashville and Middle "
-        "Tennessee. It does not handle personal injury cases. The attorney is a trial attorney who has been involved in the crypto space since "
+        "for criminal defense (DUI, drug possession, probation violations, domestic assault), "
+        "wills and estate planning, and cryptocurrency estate planning, including Bitcoin "
+        "inheritance and digital asset trusts. It also handles orders of protection, family law, "
+        "civil rights litigation, digital asset structuring, stablecoins and agentic commerce, "
+        "and real-world asset tokenization, across Nashville and Middle Tennessee. Someone who "
+        "has been arrested or has a court date coming up should call the office. It does not handle personal injury cases. The attorney is a trial attorney who has been involved in the crypto space since "
         "2017, and the firm focuses on representing individuals against bigger players. A core "
         "belief of the firm is that client representation and decentralization share one idea: protecting the individual, their privacy, and their "
         "fundamental rights from overreaching power. You help answer "

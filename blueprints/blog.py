@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 from flask import Blueprint, Response, abort, make_response, redirect, render_template, request, url_for
 
 from services import blog, videos
-from blueprints.practice_areas import PRACTICE_AREAS
+from blueprints.practice_areas import PRACTICE_AREAS, menu_name
 from shared import FIRM_NAME, require_auth, public
 
 blog_bp = Blueprint("blog", __name__)
@@ -82,7 +82,7 @@ def post(slug):
                            faq=blog.faq_entries(blocks) if p.get("format") == "qa" else [],
                            area_name=blog.area_label(p.get("area")),
                            area_page=blog.area_page(p.get("area")),
-                           area_page_name=PRACTICE_AREAS.get(blog.area_page(p.get("area")), {}).get("name", ""),
+                           area_page_name=menu_name(PRACTICE_AREAS.get(blog.area_page(p.get("area"))) or {"name": ""}),
                            format_label=FORMAT_LABELS.get(p.get("format"), "Article"))
 
 

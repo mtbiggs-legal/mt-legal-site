@@ -29,7 +29,7 @@
   <div class="ed-boxes ed-boxes--areas ed-boxes--titles">
     {% for slug, area in areas.items() %}
     <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-box">
-      <h3>{{ area.name }}</h3>
+      <h3>{{ area.menu or area.name }}</h3>
     </a>
     {% endfor %}
   </div>

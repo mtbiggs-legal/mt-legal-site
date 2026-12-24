@@ -173,26 +173,23 @@ document.addEventListener("click", function (e) {
   if (phone.addEventListener) phone.addEventListener("change", apply);
 })();
 
-// Pop-out boxes (.ed-boxes--pop): on wider screens an opened box's content
+// Pop-out boxes (.ed-boxes--pop, and the homepage's .ed-path cards): on wider screens an opened box's content
 // floats beside it (right, else left, else centred below) and a shade dims
 // the page. Clicking the shade or pressing Escape closes it.
 (function () {
-  var groups = document.querySelectorAll(".ed-boxes--pop");
-  if (!groups.length) return;
+  var boxes = Array.prototype.slice.call(
+    document.querySelectorAll(".ed-boxes--pop > details, .ed-path > details"));
+  if (!boxes.length) return;
   var shade = document.createElement("div");
   shade.className = "ed-pop-shade";
   shade.setAttribute("aria-hidden", "true");
   document.body.appendChild(shade);
   var wide = window.matchMedia("(min-width: 701px)");
-  var boxes = [];
-  groups.forEach(function (g) {
-    boxes = boxes.concat(Array.prototype.slice.call(g.querySelectorAll(":scope > details")));
-  });
   function place(box) {
     box.classList.remove("pops-left", "pops-center");
     var body = box.querySelector(".ed-box-body");
     if (!body) return;
-    var r = box.getBoundingClientRect();
+    var r = (box.closest(".ed-path") || box).getBoundingClientRect();
     var w = body.offsetWidth + 16;
     var vw = document.documentElement.clientWidth;
     if (r.right + w <= vw) return;
@@ -209,6 +206,12 @@ document.addEventListener("click", function (e) {
     b.addEventListener("toggle", function () {
       if (b.open) boxes.forEach(function (o) { if (o !== b) o.open = false; });
       sync();
+      // Bring a panel that opened past the edge of the screen into view.
+      var body = b.querySelector(".ed-box-body");
+      if (b.open && wide.matches && body) {
+        var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        body.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+      }
     });
   });
   shade.addEventListener("click", closeAll);
@@ -227,7 +230,7 @@ document.addEventListener("click", function (e) {
   // Groups whose children arrive one at a time, and the gap between them.
   var STAGGERED = [
     [".ed-hero-text", 160], [".ed-page-head", 120],
-    ["#practice .ed-grid", 140],
+    [".ed-paths", 140],
     [".ed-grid", 90], [".ed-boxes", 90], [".ed-layers", 90],
   ];
   var SINGLE = ".ed-subhead, .ed-overview, .ed-quote, .ed-cta";
@@ -404,4 +407,37 @@ document.addEventListener("click", function (e) {
     if (btn) open(btn);
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+})();
+
+// The Practice Areas menu in the banner: opens on click, closes on Escape, an
+// outside click, or when the keyboard focus leaves it.
+(function () {
+  var menu = document.querySelector("[data-nav-menu]");
+  if (!menu) return;
+  var btn = menu.querySelector("button");
+  var panel = menu.querySelector(".nav-menu-panel");
+  var shade = document.createElement("div");   // dims the page, as the pop-out boxes do
+  shade.className = "ed-pop-shade";
+  shade.setAttribute("aria-hidden", "true");
+  document.body.appendChild(shade);
+  function setOpen(open) {
+    if (open) {
+      // Fit the panel between the banner and the bottom of the screen.
+      var bottom = document.querySelector(".site-header").getBoundingClientRect().bottom;
+      panel.style.maxHeight = "calc(100dvh - " + bottom + "px)";
+    }
+    panel.hidden = !open;
+    shade.classList.toggle("is-on", open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  btn.addEventListener("click", function () { setOpen(panel.hidden); });
+  document.addEventListener("click", function (e) { if (!menu.contains(e.target)) setOpen(false); });
+  menu.addEventListener("focusout", function (e) {
+    if (e.relatedTarget && !menu.contains(e.relatedTarget)) setOpen(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !panel.hidden) { setOpen(false); btn.focus(); }
+  });
+  // Scrolling the page means the visitor has moved on.
+  window.addEventListener("scroll", function () { if (!panel.hidden) setOpen(false); }, { passive: true });
 })();

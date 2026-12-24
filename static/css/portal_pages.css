@@ -1779,3 +1779,177 @@ details[open] > .ed-box-body,
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+
+/* ── Banner: Practice Areas menu and phone number ─────────────────────────── */
+.nav-menu-btn { background: none; border: 0; border-bottom: 1px solid transparent; cursor: pointer; }
+.nav-menu-btn::after {
+  content: ""; display: inline-block; width: .38em; height: .38em; margin-left: .5em;
+  border-right: 1px solid currentColor; border-bottom: 1px solid currentColor;
+  transform: translateY(-.2em) rotate(45deg);
+}
+.nav-menu-btn[aria-expanded="true"]::after { transform: rotate(225deg); }
+.nav-menu-panel {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 5;   /* hangs from the fixed banner */
+  display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: center;
+  overflow-y: auto; overscroll-behavior: contain; background: var(--paper);
+  border-bottom: 1px solid #D3CDBF; box-shadow: 0 28px 60px rgba(20,24,31,.34), 0 8px 18px rgba(20,24,31,.16);
+  animation: nav-menu-in .2s ease-out;
+}
+@keyframes nav-menu-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.nav-menu-panel > div { padding: 1.75rem 1.1rem 2rem; }
+.nav-menu-panel > div:nth-child(even) { background: var(--tint); }
+.nav-menu-panel[hidden] { display: none; }
+.nav-menu-head { font-family: var(--font-display); font-size: 1.05rem; color: var(--ink); margin: 0 0 .4rem; padding: 0 .9rem; }
+.nav-menu-panel ul { list-style: none; margin: 0; padding: 0; }
+.nav-menu-panel a { display: block; padding: .5rem .9rem; font-size: .87rem; color: var(--ink-2); text-decoration: none; transition: background .15s, color .15s; }
+.nav-menu-panel a:hover, .nav-menu-panel a:focus-visible { color: var(--ink); background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
+.nav-menu-panel > div:nth-child(even) a:hover, .nav-menu-panel > div:nth-child(even) a:focus-visible { background: var(--paper); }
+.header-call { color: var(--bg); font-size: .9rem; font-weight: 500; text-decoration: none; white-space: nowrap; padding: .3rem 0; }
+.header-call:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 700px) {
+  .nav-menu-panel { grid-template-columns: 1fr; }
+  .nav-menu-panel > div { padding: 1.1rem .6rem 1.2rem; }
+  .nav-menu-panel a { padding: .65rem .9rem; font-size: .95rem; }
+}
+
+/* Phones: one row of links. The firm name already goes home, and Emerging Tech
+   moves into the menu. */
+.nav-menu-phone { display: none !important; }
+.main-nav { align-items: center; }
+@media (max-width: 700px) {
+  .main-nav > .nav-link--wide { display: none; }
+  .nav-menu-phone { display: block !important; }
+}
+
+/* ── Homepage: the three ways in ──────────────────────────────────────────── */
+/* A shorter skyline, so the first call button is on the first screen. */
+.ed-hero--home.ed-hero--layered { min-height: clamp(460px, 66vh, 640px); }
+@media (max-width: 700px) {
+  .ed-hero--home.ed-hero--layered { min-height: 400px; }
+  .ed-hero--home.ed-hero--layered:has([data-lede-fold]) .ed-hero-text { padding-top: 2.75rem; }
+}
+.ed-paths {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+  background: #D3CDBF; border: 1px solid #D3CDBF; box-shadow: 0 18px 40px rgba(20,24,31,.18);
+}
+.ed-path { position: relative; display: flex; flex-direction: column; background: var(--paper); padding: 2rem 1.9rem; }
+.ed-path h2 { font-size: 1.45rem; line-height: 1.25; margin: 0 0 .8rem; }
+.ed-path summary p { font-size: .92rem; line-height: 1.65; color: var(--muted); margin: 0 0 1.5rem; }
+.ed-path-actions { position: relative; margin-top: auto; align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.4rem; }
+.ed-path-more { color: var(--ink); font-size: .87rem; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.ed-path--urgent { background: var(--ink); }
+.ed-path--urgent summary h2 { color: var(--bg); }
+.ed-path--urgent summary p { color: rgba(247,245,240,.78); }
+.ed-path--urgent .ed-path-more { color: var(--bg); }
+.ed-call-btn, .ed-book-btn { background: var(--ink); color: var(--bg); }
+.ed-call-btn:hover, .ed-book-btn:hover { background: var(--ink-2); color: var(--bg); }
+.ed-path--urgent .ed-call-btn { background: var(--bg); color: var(--ink); }
+.ed-path--urgent .ed-call-btn:hover { background: var(--tint); }
+.ed-call-btn, .ed-book-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; text-decoration: none; white-space: nowrap; }
+.ed-paths-more { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 1.5rem 0 0; font-size: .87rem; color: var(--muted); }
+.ed-paths-more a { color: var(--ink-2); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+@media (max-width: 900px) { .ed-paths { grid-template-columns: 1fr; } .ed-path { padding: 1.6rem 1.5rem; } }
+
+/* ── Practice pages: call or book ─────────────────────────────────────────── */
+.ed-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.5rem; margin-top: 1.6rem; }
+.ed-cta-actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+.ed-cta-actions .btn { display: inline-flex; align-items: center; min-height: 46px; text-decoration: none; }
+.ed-cta-btn--line { background: transparent; color: var(--bg); border: 1px solid rgba(247,245,240,.45); }
+.ed-cta-btn--line:hover { background: var(--ink-2); color: var(--bg); }
+.call-bar { display: none; }
+@media (max-width: 700px) {
+  .call-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; gap: 1px;
+    background: #39414F; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -6px 20px rgba(20,24,31,.25);
+  }
+  .call-bar a {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-height: 56px;
+    background: var(--ink); color: var(--bg); font-size: .92rem; text-decoration: none; white-space: nowrap;
+  }
+  .call-bar .call-bar-main { flex: 1.7; background: var(--bg); color: var(--ink); font-weight: 600; font-size: 1.02rem; }
+  body:has(.call-bar) { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  body:has(.call-bar) #chat-widget { bottom: 5rem; }
+}
+
+/* ── Homepage cards: click anywhere on the card and its details pop out ───── */
+.ed-hero--home { isolation: isolate; }   /* keeps the hero's own layers under the cards */
+.ed-section--overlap:has(> .ed-paths) { z-index: auto; }   /* so an open card can rise above the shade */
+.ed-paths > .ed-path:nth-child(2) { background: var(--tint); }
+.ed-path-pop > summary { list-style: none; cursor: pointer; padding-right: 1.6rem; }
+.ed-path-pop > summary::-webkit-details-marker { display: none; }
+.ed-path-pop > summary::before { content: ""; position: absolute; inset: 0; }   /* the whole card is the target */
+.ed-path-pop > summary::after {
+  content: "+"; position: absolute; top: 1.6rem; right: 1.5rem;
+  font-size: 1.3rem; line-height: 1; color: var(--accent); transition: transform .15s;
+}
+.ed-path--urgent .ed-path-pop > summary::after { color: var(--accent-lt); }
+.ed-path-pop[open] > summary::after { transform: rotate(45deg); }
+.ed-path-pop > summary:focus-visible { outline: none; }
+.ed-path-pop > summary:focus-visible::before { outline: 2px solid var(--accent); outline-offset: -5px; }
+.ed-path-pop > .ed-box-body { position: relative; z-index: 1; background: var(--paper); color: var(--ink); cursor: pointer; }
+.ed-path-pop .ed-points { grid-template-columns: 1fr; }
+.ed-path-links { list-style: none; margin: 1rem 0 0; padding: 0; border-top: 1px solid var(--rule); }
+.ed-path-links a {
+  display: block; padding: .7rem .8rem; border-bottom: 1px solid var(--rule);
+  font-size: .9rem; color: var(--ink); text-decoration: none; transition: background .15s;
+}
+.ed-path-links a:hover, .ed-path-links a:focus-visible { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
+.ed-path:has(> [open]) { z-index: 95; background: var(--tint); box-shadow: 0 18px 40px rgba(20,24,31,.28); }
+.ed-path--urgent:has(> [open]) { background: var(--ink-2); }
+@media (min-width: 701px) {
+  /* Beside the card and level with its foot, so it grows up over the photo. */
+  .ed-path-pop[open] > .ed-box-body {
+    position: absolute; bottom: 0; left: 100%; width: 100%;
+    border: 1px solid #D3CDBF; border-top: 3px solid var(--ink);
+    box-shadow: 0 28px 60px rgba(20,24,31,.34), 0 8px 18px rgba(20,24,31,.16);
+    animation: ed-pop-in .2s ease-out;
+  }
+  .ed-path-pop[open].pops-left > .ed-box-body { left: auto; right: 100%; }
+  .ed-path-pop[open].pops-center > .ed-box-body { left: 0; top: 100%; bottom: auto; }
+}
+@media (max-width: 700px) {
+  .ed-path { transition: transform .25s ease, box-shadow .25s ease, filter .25s ease; }
+  .ed-path:has(> [open]) { z-index: 2; transform: translateY(-3px) scale(1.02); }
+  .ed-paths:has([open]) > .ed-path:not(:has(> [open])) { filter: brightness(.84) saturate(.85); }
+  .ed-path-pop > .ed-box-body { margin: 0 -.5rem 1.5rem; padding: 1.2rem 1.1rem 1.3rem; }
+}
+
+/* The chat bubble steps aside while a pop-out or the menu is open. */
+body:has(.ed-pop-shade.is-on) #chat-widget { visibility: hidden; }
+
+/* Practice pages: questions as pop-out boxes. */
+.ed-boxes--questions h3 { margin: 0; line-height: 1.4; }
+@media (min-width: 701px) { .ed-boxes--questions > .ed-box > summary { box-sizing: border-box; height: 100%; } }   /* fill the row when questions differ in length */
+.ed-boxes-note { margin: .9rem 0 0; font-size: .8rem; color: var(--faint); }
+
+/* ── Depth: a box under the pointer changes tone and lifts off the page ───── */
+.ed-call-btn, .ed-book-btn, .ed-cta-btn { transition: background .15s, transform .18s ease, box-shadow .18s ease; }
+.ed-call-btn:active, .ed-book-btn:active, .ed-cta-btn:active { transform: translateY(1px); box-shadow: none; }
+.call-bar a { transition: background .15s; }
+.call-bar a:active { background: var(--ink-2); }
+.call-bar .call-bar-main:active { background: var(--tint); }
+@media (hover: hover) and (min-width: 701px) {
+  a.ed-box, .ed-boxes > details.ed-box, .ed-grid > a.ed-cell, .ed-path, .ed-layer {
+    transition: background .15s, border-color .15s, transform .2s ease, box-shadow .2s ease;
+  }
+  a.ed-box:hover, .ed-boxes > details.ed-box:not([open]):hover, .ed-grid > a.ed-cell:hover,
+  .ed-path:not(:has(> [open])):hover, a.ed-layer--link:hover {
+    position: relative; z-index: 3; transform: translateY(-4px);
+    box-shadow: 0 18px 34px rgba(20,24,31,.2), 0 4px 10px rgba(20,24,31,.1);
+  }
+  .ed-paths > .ed-path:not(:has(> [open])):hover { background: var(--bg); }
+  .ed-paths > .ed-path--urgent:not(:has(> [open])):hover { background: var(--ink-2); }
+  /* Always-open layers shift tone but stay put: there is nothing to click. */
+  .ed-layers > .ed-layer:hover { background: var(--bg); box-shadow: 0 10px 24px rgba(20,24,31,.1); }
+  .ed-call-btn:hover:not(:active), .ed-book-btn:hover:not(:active), .ed-cta-btn:hover:not(:active) {
+    transform: translateY(-2px); box-shadow: 0 8px 18px rgba(20,24,31,.28);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-menu-panel, .ed-path-pop[open] > .ed-box-body { animation: none; }
+  .ed-path, a.ed-box, .ed-boxes > details.ed-box, .ed-grid > a.ed-cell, .ed-layer,
+  .ed-call-btn, .ed-book-btn, .ed-cta-btn { transition: none; }
+  .ed-path:not(:has(> [open])):hover, a.ed-box:hover, .ed-boxes > details.ed-box:not([open]):hover,
+  .ed-grid > a.ed-cell:hover, a.ed-layer--link:hover, .ed-call-btn:hover:not(:active),
+  .ed-book-btn:hover:not(:active), .ed-cta-btn:hover:not(:active) { transform: none; }
+}

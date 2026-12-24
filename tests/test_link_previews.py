@@ -50,7 +50,7 @@ def test_firm_markup_has_contact_details_and_id(client):
 def test_practice_page_marks_up_service_and_breadcrumbs(client):
     blocks = list(_flat(_json_ld(client.get("/practice/domestic-violence").get_data(as_text=True))))
     service = next(b for b in blocks if b["@type"] == "Service")
-    assert service["name"] == "Domestic Violence & Orders of Protection"
+    assert service["name"] == "Orders of Protection"
     assert service["provider"]["@id"] == "http://localhost/#firm"
     crumbs = next(b for b in blocks if b["@type"] == "BreadcrumbList")["itemListElement"]
     assert [c["position"] for c in crumbs] == [1, 2]

@@ -42,6 +42,7 @@ from services import blog_scheduler, email_review_scheduler, firm_admin_schedule
 
 from blueprints.auth            import auth_bp            # noqa: E402
 from blueprints.public          import public_bp          # noqa: E402
+from blueprints.practice_areas  import practice_menu      # noqa: E402
 from blueprints.intake          import intake_bp          # noqa: E402
 from blueprints.research        import research_bp        # noqa: E402
 from blueprints.drafting        import drafting_bp        # noqa: E402
@@ -205,6 +206,8 @@ def create_app(kind: str = "all") -> Flask:
             "partner_photo":    shared.partner_photo_filename(),
             "service_counties": shared.SERVICE_COUNTIES,
             "firm_phone":       shared.FIRM_PHONE_DISPLAY,
+            "firm_tel":         "tel:+1" + shared.FIRM_PHONE_DISPLAY.replace("-", ""),
+            "practice_menu":    practice_menu(),
             "firm_address":     [p.strip() for p in shared.FIRM_ADDRESS.split(";") if p.strip()],
             "firm_postal_code": (re.findall(r"\b\d{5}\b", shared.FIRM_ADDRESS.split(";")[-1]) or [""])[-1],
             "firm_email":       shared.FIRM_EMAIL_DISPLAY,

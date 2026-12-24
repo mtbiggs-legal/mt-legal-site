@@ -38,9 +38,9 @@ POST_LOCK = threading.RLock()
 
 
 # The estate topics are stored under the estate-business slug, but readers see
-# them as estate planning and are sent to the Estate & Family Planning page.
+# them as estate planning and are sent to the estate planning page.
 ESTATE_LABEL = "Estate Planning"
-ESTATE_PAGE = "family-law"
+ESTATE_PAGE = "nashville-estate-planning-attorney"
 
 
 # Posts retired after going live. Their files stay on the server's disk, but
@@ -53,8 +53,8 @@ RETIRED = {
 }
 
 
-# Criminal-defense posts keep their area, but the criminal practice is now two
-# pages; the general posts (arrests, DUI) link to the DUI and drug page.
+# Criminal-defense posts link to the main Criminal Defense page, which leads to
+# the DUI, probation, domestic assault and Murfreesboro pages.
 CRIMINAL_LABEL = "Criminal Defense"
 CRIMINAL_PAGE = "dui-drugs-probation"
 

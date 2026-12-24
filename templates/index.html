@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ firm_name }} | Nashville Blockchain, Digital Assets &amp; Criminal Defense Attorney{% endblock %}
+{% block title %}{{ firm_name }} | Nashville Criminal Defense, Estate &amp; Crypto Planning Attorney{% endblock %}
 
 {% block styles %}
 <link rel="preload" as="image" type="image/webp" fetchpriority="high"
@@ -31,18 +31,52 @@
   </div>
 </section>
 
-<!-- ── Practice areas: each box opens its own page ─────────────────────────── -->
+<!-- ── The three ways in; everything else is in the Practice Areas menu ─────── -->
+{% set estate_intake = site_link('intake.intake') ~ '?case_type=' ~ ('Estate Planning' | urlencode) %}
 <section class="ed-section ed-section--tight ed-section--overlap" id="practice">
-  <div class="ed-grid ed-grid--titles ed-grid--four ed-grid--checker4">
-    {% for slug, area in areas.items() %}
-    <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-cell">
-      <h3>{{ area.name }}</h3>
-    </a>
-    {% endfor %}
-    <a href="{{ site_link('intake.intake') }}" class="ed-cell">
-      <h3>Not sure where your matter fits?</h3>
-    </a>
+  <div class="ed-paths">
+    {# The whole card opens its pop-out (site.js); the buttons stay on top of it. #}
+    {% macro path(slug, title, line, urgent=False) %}
+    {% set area = areas[slug] %}
+    <div class="ed-path{% if urgent %} ed-path--urgent{% endif %}">
+      <details class="ed-path-pop">
+        <summary><h2>{{ title }}</h2><p>{{ line }}</p></summary>
+        <div class="ed-box-body">
+          {% if urgent %}
+          <p class="ed-box-intro">{{ area.faqs[0].q }}</p>
+          <p>{{ area.faqs[0].a }}</p>
+          <ul class="ed-path-links">
+            {% for s, label in practice_menu[0][1] if s != slug %}<li><a href="{{ site_link('public.practice_area', slug=s) }}">{{ label }}</a></li>{% endfor %}
+          </ul>
+          {% else %}
+          <p class="ed-box-intro">How it works</p>
+          <ul class="ed-points">
+            {% for step in area.process %}<li><b>{{ step.title }}.</b> {{ step.detail }}</li>{% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </details>
+      <div class="ed-path-actions">
+        {% if urgent %}
+        <a href="{{ firm_tel }}" class="btn ed-call-btn">Call {{ firm_phone }}</a>
+        <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-path-more">What to do now</a>
+        {% else %}
+        <a href="{{ estate_intake }}" class="btn ed-book-btn">Book a free call</a>
+        <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-path-more">Read more</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endmacro %}
+    {{ path('dui-drugs-probation', 'I or someone I love has been arrested or charged.',
+            'DUI, drugs, domestic assault, probation violations, and other criminal charges.', urgent=True) }}
+    {{ path('nashville-estate-planning-attorney', 'I need a will or estate plan.',
+            'Wills, trusts, guardians for your children, and powers of attorney.') }}
+    {{ path('tennessee-cryptocurrency-estate-planning-attorney', 'I want to protect and pass on my crypto.',
+            'Bitcoin inheritance plans and digital asset trusts that keep your keys yours.') }}
   </div>
+  <p class="ed-paths-more">Something else?
+    {% for slug, label in practice_menu[2][1] %}<a href="{{ site_link('public.practice_area', slug=slug) }}">{{ label }}</a>{% endfor %}
+    <a href="{{ site_link('intake.intake') }}">Not sure? Ask us</a></p>
 </section>
 <script nonce="{{ csp_nonce() }}">
 // Phones: the opening paragraph shows its first sentence; tapping it reveals the rest.
@@ -212,13 +246,16 @@
   </div>
 </section>
 
-<!-- ── Closing CTA: the whole band is the link ──────────────────────────────── -->
-<a href="{{ site_link('intake.intake') }}" class="ed-cta ed-cta--link">
+<!-- ── Closing CTA: call or write ──────────────────────────────────────────── -->
+<section class="ed-cta">
   <div>
     <h2>Tell us what happened.</h2>
     <p>Start with a free 30-minute phone consultation.</p>
   </div>
-  <span class="btn ed-cta-btn">Start your intake</span>
-</a>
+  <div class="ed-cta-actions">
+    <a href="{{ firm_tel }}" class="btn ed-cta-btn">Call {{ firm_phone }}</a>
+    <a href="{{ site_link('intake.intake') }}" class="btn ed-cta-btn ed-cta-btn--line">Start your intake</a>
+  </div>
+</section>
 
 {% endblock %}

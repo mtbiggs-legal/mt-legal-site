@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ area.name }} Attorney in Nashville, TN | {{ firm_name }}{% endblock %}
+{% block title %}{{ area.title or area.name ~ ' Attorney in Nashville, TN' }} | {{ firm_name }}{% endblock %}
 {% block meta_description %}{{ area.tagline }} {{ firm_name }}, {{ partner.display }}, Nashville, Tennessee. Free 30-minute phone consultation.{% endblock %}
 
 {% block styles %}
@@ -16,7 +16,7 @@
   "description": {{ area.tagline | tojson }},
   "url": {{ request.base_url | tojson }},
   "provider": {"@type": "LegalService", "@id": {{ (site_link('public.index', _external=True) ~ '#firm') | tojson }}, "name": {{ firm_name | tojson }}},
-  "areaServed": [{% for c in service_counties %}{"@type": "AdministrativeArea", "name": {{ (c ~ " County, Tennessee") | tojson }}}{% if not loop.last %}, {% endif %}{% endfor %}]
+  "areaServed": [{% for c in ([area.county] if area.county else service_counties) %}{"@type": "AdministrativeArea", "name": {{ (c ~ " County, Tennessee") | tojson }}}{% if not loop.last %}, {% endif %}{% endfor %}]
 }, {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -41,14 +41,25 @@
 {% endblock %}
 
 {% block hero %}
+{% set intake_url = site_link('intake.intake') ~ '?case_type=' ~ (area.case_types[0] | urlencode) %}
 <section class="ed-page-head">
-  <span class="eyebrow eyebrow--rule">Practice Area &middot; Nashville &amp; Middle Tennessee</span>
+  <span class="eyebrow eyebrow--rule">{% if area.county %}{{ area.county }} County, Tennessee{% else %}Nashville &amp; Middle Tennessee{% endif %}</span>
   <h1>{{ area.name }}</h1>
   <p>{{ area.tagline }}</p>
+  <div class="ed-head-actions">
+    {% if area.call_first %}
+    <a href="{{ firm_tel }}" class="btn ed-call-btn">Call {{ firm_phone }}</a>
+    <a href="{{ intake_url }}" class="ed-path-more">Or ask for a call back</a>
+    {% else %}
+    <a href="{{ intake_url }}" class="btn ed-call-btn">Book a free 30-minute call</a>
+    <a href="{{ firm_tel }}" class="ed-path-more">Or call {{ firm_phone }}</a>
+    {% endif %}
+  </div>
 </section>
 {% endblock %}
 
 {% block content %}
+{% set intake_url = site_link('intake.intake') ~ '?case_type=' ~ (area.case_types[0] | urlencode) %}
 
 {% if area.overview %}
 <section class="ed-section ed-section--tight">
@@ -102,8 +113,8 @@
     <section class="ed-layer" data-mobile-collapse>
       <header class="ed-layer-head">
         <span class="ed-box-label">Local</span>
-        <h2>In Middle Tennessee</h2>
-        <p>How these matters play out in local courts.</p>
+        <h2>{{ area.local_heading or 'In Middle Tennessee' }}</h2>
+        <p>What to know about how it works here.</p>
       </header>
       <div class="ed-layer-body"><p class="ed-layer-text">{{ area.local }}</p></div>
     </section>
@@ -143,21 +154,6 @@
     </section>
     {% endif %}
 
-    {% if area.faqs %}
-    <section class="ed-layer" id="faq" data-mobile-collapse>
-      <header class="ed-layer-head">
-        <span class="ed-box-label">Questions</span>
-        <h2>Common questions</h2>
-        <p>General information, not legal advice for your situation.</p>
-      </header>
-      <div class="ed-layer-body">
-        <dl class="ed-qa">
-          {% for f in area.faqs %}<dt>{{ f.q }}</dt><dd>{{ f.a }}</dd>{% endfor %}
-        </dl>
-      </div>
-    </section>
-    {% endif %}
-
     <a href="{{ site_link('public.meet_the_firm') }}" class="ed-layer ed-layer--link">
       <header class="ed-layer-head">
         <span class="ed-box-label">Your attorney</span>
@@ -189,23 +185,55 @@
 </section>
 {% endif %}
 
-<!-- ── Closing CTA: the whole band is the link ──────────────────────────────── -->
-<a href="{{ site_link('intake.intake') }}?case_type={{ area.case_types[0] | urlencode }}" class="ed-cta ed-cta--link">
+{% if area.faqs %}
+<!-- ── Common questions: each opens as a pop-out box ───────────────────────── -->
+<section class="ed-section ed-section--tight" id="faq" style="padding-top:0">
+  <h2 class="ed-subhead">Common questions</h2>
+  <div class="ed-boxes ed-boxes--pop ed-boxes--questions">
+    {% for f in area.faqs %}
+    <details class="ed-box">
+      <summary><h3>{{ f.q }}</h3></summary>
+      <div class="ed-box-body"><p>{{ f.a }}</p></div>
+    </details>
+    {% endfor %}
+  </div>
+  <p class="ed-boxes-note">General information, not legal advice for your situation.</p>
+</section>
+{% endif %}
+
+<!-- ── Closing CTA ─────────────────────────────────────────────────────────── -->
+<section class="ed-cta">
   <div>
-    <h2>Discuss your {{ area.name }} matter.</h2>
+    <h2>{{ area.cta or 'Discuss your ' ~ area.name ~ ' matter.' }}</h2>
     <p>Start with a free 30-minute phone consultation.</p>
   </div>
-  <span class="btn ed-cta-btn">Start your intake</span>
-</a>
+  <div class="ed-cta-actions">
+    {% if area.call_first %}
+    <a href="{{ firm_tel }}" class="btn ed-cta-btn">Call {{ firm_phone }}</a>
+    <a href="{{ intake_url }}" class="btn ed-cta-btn ed-cta-btn--line">Ask for a call back</a>
+    {% else %}
+    <a href="{{ intake_url }}" class="btn ed-cta-btn">Book a free call</a>
+    <a href="{{ firm_tel }}" class="btn ed-cta-btn ed-cta-btn--line">Call {{ firm_phone }}</a>
+    {% endif %}
+  </div>
+</section>
 
 <!-- ── Other practice areas ────────────────────────────────────────────────── -->
 <section class="ed-section ed-section--tight">
   <h2 class="ed-subhead">Other practice areas</h2>
   <div class="ed-grid ed-grid--four ed-grid--compact">
-    {% for s, a in all_areas.items() if s != slug %}
-    <a href="{{ site_link('public.practice_area', slug=s) }}" class="ed-cell"><h3>{{ a.name }}</h3></a>
+    {% for s, label in other_areas %}
+    <a href="{{ site_link('public.practice_area', slug=s) }}" class="ed-cell"><h3>{{ label }}</h3></a>
     {% endfor %}
   </div>
 </section>
+
+{% if area.call_first %}
+<!-- Phones: the number stays on screen while reading. -->
+<div class="call-bar">
+  <a href="{{ firm_tel }}" class="call-bar-main">Call {{ firm_phone }}</a>
+  <a href="{{ intake_url }}">Call me back</a>
+</div>
+{% endif %}
 
 {% endblock %}
