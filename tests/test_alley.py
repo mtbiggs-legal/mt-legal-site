@@ -1,12 +1,31 @@
-from datetime import date, timedelta
+from datetime import datetime, date, timedelta
 import json
 
 import pytest
 import shared
-from services import alley as a, assistant_tools as tools, storage
+from services import alley as a, assistant_tools as tools, jobs, storage
 
 BASE="/portal/attorney/alley"
 USER="Endocide"
+
+
+def test_desk_clock():
+    job=jobs.find("morning_brief")
+    assert not jobs.due(job,datetime(2027,1,1,6,29),{})
+    assert jobs.due(job,datetime(2027,1,1,6,30),{})
+    assert jobs.due(job,datetime(2027,1,1,8,15),{})
+    assert not jobs.due(job,datetime(2027,1,1,12),{})
+    assert not jobs.due(job,datetime(2027,1,1,23),{})
+    assert not jobs.due(job,datetime(2027,1,1,6,31),{"morning_brief":{"last_date":"2027-01-01"}})
+
+
+def test_morning(make_client,monkeypatch):
+    from services import briefing
+    make_client(next_court_date=str(date.today()))
+    monkeypatch.setattr(briefing,"_attorney",lambda:USER)
+    monkeypatch.setattr(briefing,"deliver",briefing.render)
+    subject,body,_=a.morning()
+    assert "Morning briefing" in subject and "Test Client" in body
 
 
 @pytest.mark.parametrize("v",["today","court","revenue","register","search","packet","closeout"])

@@ -85,7 +85,7 @@ def test_hour_minus_one_turns_a_job_off(runner, monkeypatch):
 
 
 def test_the_real_jobs_are_registered():
-    assert {j.name for j in jobs.JOBS} == {"court_reminders", "court_dates", "overnight_review", "daily_summary"}
+    assert {j.name for j in jobs.JOBS} == {"morning_brief", "court_reminders", "court_dates", "overnight_review", "daily_summary"}
 
 
 # ── Overnight document review ────────────────────────────────────────────────
@@ -273,7 +273,7 @@ def test_job_routes(attorney_session, monkeypatch):
     started = []
     monkeypatch.setattr(jobs, "run_job", lambda job, now=None: started.append(job.name))
     d = attorney_session.get("/portal/attorney/jobs/status").get_json()
-    assert {j["name"] for j in d["jobs"]} == {"court_reminders", "court_dates", "overnight_review", "daily_summary"}
+    assert {j["name"] for j in d["jobs"]} == {"morning_brief", "court_reminders", "court_dates", "overnight_review", "daily_summary"}
     assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "nope"}).status_code == 400
     assert attorney_session.post("/portal/attorney/jobs/run", json={"name": "daily_summary"}).get_json()["success"]
 
@@ -282,3 +282,17 @@ def test_job_routes_require_attorney(client, client_session):
     for c in (client, client_session):
         assert c.get("/portal/attorney/jobs/status").status_code in (302, 401, 403, 404)
         assert c.post("/portal/attorney/jobs/run", json={"name": "daily_summary"}).status_code in (302, 401, 403, 404)
+
+
+def test_morning_delivery_once(day, monkeypatch):
+    from services import gmail
+    shared.GMAIL_TOKEN_FILE.write_text("{}")
+    sent = []
+    monkeypatch.setattr(gmail, "get_service", lambda: "svc")
+    monkeypatch.setattr(gmail, "send_to_self", lambda svc, subject, text, html: sent.append(subject))
+    monkeypatch.setattr(jobs, "JOBS", [jobs.find("morning_brief")])
+    monkeypatch.setattr(shared, "JOBS_AUTO", True)
+    for hour, minute in [(6,29),(6,30),(6,35),(11,0),(23,30)]:
+        jobs.tick(datetime(2027,1,1,hour,minute))
+    assert len(sent) == 1 and "Morning briefing" in sent[0]
+    assert jobs.status()[0]["last_result"]["via"] == "gmail"
