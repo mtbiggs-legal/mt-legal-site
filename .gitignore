@@ -33,3 +33,11 @@ flask.log
 
 # Visual brainstorming session files
 .superpowers/
+
+# Local records and job state
+gmail-token.json
+email-review/
+pending-intake/
+db/
+locks/
+*.bak
