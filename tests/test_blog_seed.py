@@ -132,3 +132,10 @@ def test_real_run_refuses_when_seed_posts_exist(monkeypatch, tmp_path, capsys):
     assert generate_launch_posts.main([]) == 1
     assert "already has post files" in capsys.readouterr().err
     assert generate_launch_posts.main(["--dry-run"]) == 0
+
+
+def test_civil_litigation_section_links_to_its_practice_page():
+    assert "civil-litigation" in blog.BLOG_AREAS
+    assert "civil-litigation" in blog.ROTATION
+    assert blog.area_label("civil-litigation") == "Civil Litigation"
+    assert blog.area_page("civil-litigation") == "civil-litigation"

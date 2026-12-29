@@ -21,10 +21,11 @@ from blueprints.practice_areas import PRACTICE_AREAS
 from services import indexnow
 from services.storage import read_json, write_json
 
-BLOG_AREAS = ("criminal-defense", "stablecoins", "rwa-tokenization", "civil-rights", "estate-business")
+BLOG_AREAS = ("criminal-defense", "stablecoins", "rwa-tokenization", "civil-rights",
+              "civil-litigation", "estate-business")
 FORMATS = ("article", "qa", "tips")
 ROTATION = ("criminal-defense", "stablecoins", "civil-rights", "estate-business",
-            "criminal-defense", "rwa-tokenization", "civil-rights", "estate-business")
+            "criminal-defense", "rwa-tokenization", "civil-litigation", "estate-business")
 REVIEW_WINDOW = timedelta(hours=48)
 REVIEW_TOKEN_MAX_AGE = 7 * 24 * 3600  # seconds; read at call time
 

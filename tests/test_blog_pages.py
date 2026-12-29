@@ -230,3 +230,19 @@ def test_retired_post_redirects_or_404s(client):
         else:
             assert resp.status_code == 404
 
+
+
+def test_debt_post_sits_under_civil_litigation_and_links_its_page(client, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setattr(shared, "BLOG_SEED_DIR", Path(__file__).resolve().parents[1] / "blog_seed")
+    blog.seed_from_repo()
+    slug = "sued-over-debt-in-tennessee-garnishment-liens-and-what-an-attorney-can-do"
+    index = client.get("/blog?area=civil-litigation").get_data(as_text=True)
+    assert "Sued Over Debt in Tennessee" in index
+    assert "DUI in Tennessee" not in index
+    assert "Civil Litigation" in client.get("/blog").get_data(as_text=True)
+    resp = client.get(f"/blog/{slug}")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert 'href="/practice/civil-litigation"' in html
+    assert "Wage garnishment" in html

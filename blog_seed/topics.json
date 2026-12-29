@@ -268,5 +268,59 @@
     "area": "estate-business",
     "title": "Choosing an executor and trustee for a plan that includes digital assets",
     "used": false
+  },
+  {
+    "id": "civil-litigation-01",
+    "area": "civil-litigation",
+    "title": "Sued over debt in Tennessee: garnishment, liens and what an attorney can do",
+    "used": true
+  },
+  {
+    "id": "civil-litigation-02",
+    "area": "civil-litigation",
+    "title": "What to do when you are served with a civil warrant in General Sessions Court",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-03",
+    "area": "civil-litigation",
+    "title": "How much of your paycheck can be garnished in Tennessee?",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-04",
+    "area": "civil-litigation",
+    "title": "Small claims in Tennessee: how to sue for up to $25,000 in General Sessions",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-05",
+    "area": "civil-litigation",
+    "title": "Judgment liens: how a court judgment can hold up the sale of your home",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-06",
+    "area": "civil-litigation",
+    "title": "Contractor liens in Tennessee: deadlines for getting paid for your work",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-07",
+    "area": "civil-litigation",
+    "title": "You won your case. Now how do you collect the judgment?",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-08",
+    "area": "civil-litigation",
+    "title": "Car repossession in Tennessee: your rights before and after the sale",
+    "used": false
+  },
+  {
+    "id": "civil-litigation-09",
+    "area": "civil-litigation",
+    "title": "Appealing a General Sessions judgment: the 10-day deadline",
+    "used": false
   }
 ]
