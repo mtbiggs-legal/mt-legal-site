@@ -513,3 +513,26 @@ def report(atty, view="brief", client="", query="", category="", start="", end="
     if len(body)>42000:
         raise t.ToolError("Too much detail. Narrow your query or use the desk in the portal.")
     return body
+
+
+def morning():
+    from services import briefing
+    today = nashville_today()
+    atty = briefing._attorney()
+    data = overview(atty,today)
+    events = json.loads(t.get_schedule(atty,str(today),str(today)))["events"]
+    sections = [("Today · check the source calendar",[" · ".join(filter(None,[e["time"], e["type"],e["client"],e["matter"]])) for e in events] or ["No entries returned."]),
+                ("Court through "+str(today+timedelta(days=2)), [f"{i['next_court_date']} {i['time']} · {i['client']} · {i['court']} · {i['case_no']}" for i in data["court"]]),
+                ("Upcoming deadlines", [" · ".join(d) for d in data["dates"]]),
+                ("Follow-ups",[i["due"]+" · "+i["who"]+" · "+i["about"] for i in data["follow"]]),
+                ("Review", [name+" · "+reason for name,_,reason in data["alerts"]]),
+                ("Intake and time", [f"{data['intakes']} pending forms · {len(data['gaps'])} possible time gaps. Review in the portal."])]
+    s=data["score"]
+    if today.year==YEAR:
+        sections.append(("2027 · recorded to date", [f"Modeled fees ${s['gross']:,.2f} · portal payments ${s['payments']:,.2f} · fee goal ${TARGET:,}"]))
+        if today.weekday()==4:
+            sections.append(("Friday review", [f"Consultations this week {s['weekly_consults']} / 4", f"Appointed hours this week {s['weekly']} / 15 · expenses YTD ${s['expenses']:,.2f}",
+                *[f"{k} · {s['counts'][k]} / {v}" for k,v in GOALS.items()],
+                f"Annualized fees ${s['projected']:,} · remaining collections goal ${s['cash_gap']:,.2f}"]))
+    return briefing.deliver(dict(morning=True,date=str(today),sections=[(h,lines) for h,lines in sections if lines],
+                                 counts={"reviews":len(data["alerts"])}))

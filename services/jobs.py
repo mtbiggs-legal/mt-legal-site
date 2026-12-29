@@ -33,7 +33,8 @@ class Job:
     name: str
     title: str
     hour: Callable[[], int]           # read at call time (settings, tests)
-    run: Callable[[], dict]           # returns a small summary for the status
+    run: Callable[[], dict]
+    minute: int = 0
 
 
 def _review():
@@ -56,7 +57,13 @@ def _court_reminders():
     return court_reminders.send_due()
 
 
+def _morning():
+    from services import alley
+    return alley.morning()
+
+
 JOBS = [
+    Job("morning_brief", "Alley morning briefing", lambda: 6, _morning, 30),
     Job("court_reminders", "Court date reminders to clients", lambda: 9, _court_reminders),
     Job("court_dates", "Court dates to Google Calendar", lambda: 6, _court_dates),
     Job("overnight_review", "Overnight document review", lambda: shared.DOC_REVIEW_HOUR, _review),
@@ -90,7 +97,10 @@ def _stamp(now: datetime) -> str:
 
 def due(job: Job, now: datetime, state: dict) -> bool:
     hour = int(job.hour())
-    if not (0 <= hour <= 23) or now.hour < hour:
+    if not (0 <= hour <= 23) or (now.hour,now.minute) < (hour,job.minute):
+        return False
+    # A late deployment must not send a stale morning email.
+    if job.name == "morning_brief" and now.hour >= 12:
         return False
     s = state.get(job.name) or {}
     today = now.date().isoformat()
@@ -141,11 +151,14 @@ def tick(now: datetime | None = None) -> None:
     """Run every job that is due, one after another. Never raises."""
     if not shared.JOBS_AUTO:
         return
+    from zoneinfo import ZoneInfo
+    morning_now = now or datetime.now(ZoneInfo("America/Chicago")).replace(tzinfo=None)
     now = now or datetime.now()
     for job in JOBS:
         try:
-            if due(job, now, load_state()):
-                run_job(job, now)
+            clock = morning_now if job.name == "morning_brief" else now
+            if due(job, clock, load_state()):
+                run_job(job, clock)
         except Exception:
             log.exception("Job check failed for %s", job.name)
 
@@ -157,7 +170,7 @@ def status() -> list:
         s = state.get(job.name) or {}
         hour = int(job.hour())
         out.append({"name": job.name, "title": job.title,
-                    "hour": hour if 0 <= hour <= 23 else None,
+                    "minute": job.minute, "hour": hour if 0 <= hour <= 23 else None,
                     "last_date": s.get("last_date", ""), "last_finished": s.get("last_finished", ""),
                     "last_result": s.get("last_result") or {}, "last_error": s.get("last_error", ""),
                     "running": job.name in _running})

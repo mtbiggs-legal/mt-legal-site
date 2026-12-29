@@ -204,11 +204,14 @@ def build(now: datetime | None = None, mail: bool = True) -> dict:
 def render(b: dict) -> tuple:
     """(subject, text, html) for a built summary."""
     d = date.fromisoformat(b["date"])
-    c = b["counts"]
+    c = {"tomorrow":0,"tasks":0,"waiting":0,**b["counts"]}
     subject = (f"Daily summary, {d:%a} {d:%b} {d.day}: {c['tomorrow']} tomorrow, "
                f"{c['tasks']} task{'s' * (c['tasks'] != 1)} due, "
                f"{c['waiting']} waiting for a reply")
     intro = f"End of day, {d:%A}, {d:%B} {d.day}."
+    if b.get("morning"):
+        subject = f"Alley · Morning briefing · {d:%a %b %d}"
+        intro = f"Good morning. Here is your {d:%A} briefing."
     text = [intro, ""]
     parts = [f"<p style=\"margin:0 0 14px\">{intro}</p>"]
     for heading, lines in b["sections"]:
@@ -250,6 +253,16 @@ def send(now: datetime | None = None) -> dict:
     if service is None and shared.GMAIL_TOKEN_FILE.exists():
         b["sections"].append(("Gmail", ["The Gmail sign-in has expired, so email and texts aren't in this "
                                         "summary. Open the portal's Inbox and click Connect Gmail."]))
+    return deliver(b,service,read_at)
+
+
+def deliver(b, service=None, read_at=""):
+    from services import gmail
+    if b.get("morning") and shared.GMAIL_TOKEN_FILE.exists():
+        try:
+            service = gmail.get_service()
+        except gmail.GmailError:
+            log.warning("Gmail unavailable for morning briefing. Using firm email fallback.")
     subject, text, body = render(b)
     if service:
         gmail.send_to_self(service, subject, text, body)
