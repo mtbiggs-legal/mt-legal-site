@@ -159,7 +159,7 @@ ALLOWED = frozenset({
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee",
     "sign_document", "file_email_attachment", "set_court_reminders", "approve_intake", "issue_statement",
     "prepare_filing", "edit_time_entry", "add_lead", "edit_lead", "send_scheduling_link",
-    "add_follow_up", "update_follow_up", "block_court_time", "move_calendar_event", "update_collection"})
+    "add_follow_up", "update_follow_up", "block_court_time", "move_calendar_event", "update_collection", "record_desk_item"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
 NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
                           "add_calendar_event", "remove_calendar_event", "move_calendar_event", "draft_email",
@@ -264,7 +264,7 @@ def is_instruction(msg_id: str) -> bool:
 def _client_of(attorney: str, action: dict) -> dict | None:
     """The client an action is about, or None if it names none."""
     inp = action["input"]
-    if action["name"] in ("set_court_reminders", "send_scheduling_link") and not inp.get("client"):
+    if action["name"] in ("set_court_reminders", "send_scheduling_link", "record_desk_item") and not inp.get("client"):
         return None
     return tools.resolve_client(attorney, inp.get("client"))
 
@@ -282,6 +282,7 @@ _PLAIN = frozenset("""draft signed sign signature please send final copy documen
 # kind, or hand it over whole ("take care of this"). A stranger's letter asking for it isn't an order.
 _HAND_OVER = r"handle|take care of|deal with|go ahead|yes|do (?:it|this|that|these|what)|as (?:he|she|they) asks?"
 _ORDERS = {
+    "record_desk_item": r"desk|register|track|assignment|relationship|opportunity|expense|campaign|appointment hours|log contact|jail visit",
     "send_client_message": r"send|tell|let|message|remind|reply|respond|answer|ask|forward|notify|update|text|inform|share|pass|say|write|email",
     "send_for_signature": r"sign|signed|signature|send",
     "record_payment": r"paid|pays?|payments?|receipt|check|deposit|record|cash|venmo|zelle|money",
@@ -964,6 +965,12 @@ def _finish(service, state: dict, msg_id: str, clock=time.time) -> None:
     """Write the report, then send it. An unsent report is kept and tried again."""
     entry = state["mail"][msg_id]
     if entry["status"] == "started":
+        try:
+            from services import alley
+            alley.retain_unfinished(shared.MANAGING_PARTNER["username"], msg_id, entry)
+        except Exception:
+            log.exception("Could not register incomplete order")
+            entry.setdefault("notes", []).append("Desk unavailable. Check this order manually.")
         entry.update(status="finished", report=_report(entry))
         for k in ("actions", "documents", "steps", "reply", "notes", "trying", "problem"):
             entry.pop(k, None)                   # the chat and the report hold these now

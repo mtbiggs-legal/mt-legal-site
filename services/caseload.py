@@ -60,7 +60,7 @@ def _is_criminal(case: dict) -> bool:
     return "criminal" in case["case_type"].lower()
 
 
-def cases_for(client: dict, include_closed: bool = False) -> list:
+def cases_for(client: dict, include_closed: bool = False, *, identify_current=False) -> list:
     """A client's cases: the current matter from the record, others from the matters table."""
     from services import matters
     rows = {m["id"]: m for m in matters.saved(client["username"])}
@@ -69,7 +69,8 @@ def cases_for(client: dict, include_closed: bool = False) -> list:
               bool(client.get("archived")) or bool(current and current["status"] == "closed"))]
     found += [(m, m.get("charges"), m.get("charge_level"), m.get("legal_issue") or m.get("title", ""),
                bool(client.get("archived")) or m["status"] == "closed") for m in rows.values()]
-    return [{"client": client.get("client_name") or client["username"], "username": client["username"],
+    return [{**({"current": src is client} if identify_current else {}),
+             "client": client.get("client_name") or client["username"], "username": client["username"],
              "case_no": src.get("case_no") or "", "case_type": src.get("case_type") or "",
              "charges": str(ch or ""), "charge_level": str(level or ""), "issue": str(issue or ""),
              "county": src.get("county") or "", "court": src.get("court") or "",

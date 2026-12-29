@@ -1794,6 +1794,18 @@ ACTION_TOOLS = {
 # Signing, attachments, reminders, intakes, statements and filings (services/assistant_office.py
 # imports this module, so it comes last).
 from services import assistant_desk, assistant_inbox, assistant_office  # noqa: E402
+from services import alley
+
+DATA_TOOLS["alley_desk"] = (alley.report,
+    "Attorney-only operations. brief for contact and activity gaps. court for the next three docket days including today. marketing for lead sources, consultations, signed fees and spend by inquiry date (start/end YYYY-MM-DD, default year to date). Fees are not receipts or profit. revenue for 2027 register projections vs portal payments. register for internal items and revisions. packet or closeout requires client. search requires exact query across accessible indexed files (optional client). Never infer outcomes from matches.",
+    _schema({"view":{"type":"string","enum":["brief","register","packet","closeout","search","revenue","court","marketing"]},
+             "start":{"type":"string"},"end":{"type":"string"},
+             "query":{"type":"string"},"category":{"type":"string","enum":list(shared.DOCS_CATEGORIES)},"client":_CLIENT},["view"]))
+ACTION_TOOLS["record_desk_item"] = (alley.prepare, alley.save, "Update internal desk",
+    "Record an internal assignment, professional relationship, marketing or operating expense, opportunity or compensable appointment hours. For edits supply existing id and revision from register. on is activity or engagement date, due is next step. Only log Contact when explicitly told the client was contacted or an attempt was made. Use consult for completed consultations. Look up relationships and opportunities before updating them. amount is private fee or expense. Never enter inferred hours. Status choices by kind: "+json.dumps(alley.STAGES),
+    _schema({**{k:{"type":"string"} for k in ("label","source","kind","note","on","due","consult","status","id","revision")},
+             "track":{"type":"string","enum":[*alley.GOALS,"Other"]},"client":_CLIENT,
+             "amount":{"type":"number"},"hours":{"type":"number"}},["kind","label","status"]))
 DATA_TOOLS.update(assistant_desk.DATA_TOOLS)
 DATA_TOOLS.update(assistant_office.DATA_TOOLS)
 DATA_TOOLS.update(assistant_inbox.DATA_TOOLS)      # the firm mailbox, read only
