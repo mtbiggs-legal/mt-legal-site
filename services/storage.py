@@ -467,6 +467,16 @@ def _apply_payment(username, amount_paid, method, reference):
             "method":       method,
             "reference":    reference,
         })
+        # Keep the payment ledger and the attorney's client notes in sync.
+        # This shares the payment transaction and duplicate check above, so a
+        # webhook plus browser confirmation creates only one payment note.
+        client.setdefault("billing_log", []).append({
+            "date":     datetime.now().strftime("%Y-%m-%d"),
+            "hours":    0,
+            "note":     f"Payment processed: ${cents / 100:.2f} via {method.title()}.",
+            "type":     "payment",
+            "category": "Payment",
+        })
         rate_cents = to_cents(shared.HOURLY_RATE)
         client["hours_paid"] = round(sum(payment_cents(p) for p in payments) / rate_cents, 2) \
             if rate_cents else 0
