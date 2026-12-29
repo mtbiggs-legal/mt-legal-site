@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import threading
+import unicodedata
 import time
 from datetime import date, datetime, timedelta
 
@@ -335,12 +336,12 @@ def set_handled(msg_id: str, handled: bool) -> bool:
 
 # ── A review run ──────────────────────────────────────────────────────────────
 
-def client_index(clients=None) -> dict:
-    """Clients by email address, phone number and name, matched locally."""
+def client_index(clients=None, archived: bool = False) -> dict:
+    """Clients by email address, phone number and name, matched locally. Past clients only if asked."""
     index = {"email": {}, "phone": {}, "name": {}}
     try:
         for c in (storage.all_clients() if clients is None else clients):
-            if c.get("archived"):
+            if c.get("archived") and not archived:
                 continue
             for kind, key in (("email", str(c.get("email") or "").strip().lower()),
                               ("phone", phone_key(c.get("phone"))),
@@ -368,6 +369,49 @@ def _received_date(msg: dict, fallback: date) -> date:
     return datetime.fromtimestamp(ms / 1000).date() if ms else fallback
 
 
+# Taken out before the _NEAR_SIGN_IN check only: whole phone numbers and statute citations (39-17-418).
+_NOT_CODES = re.compile(r"(?<!\d)(?:(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}"
+                        r"|\d{1,2}-\d{1,2}-\d{3,4})(?![\d-])")
+_CODE_NUMBER = r"(?<!\d)(?!(?:19|20)\d\d(?!\d))(?:\d{4,8}|\d{3,4}[ -]\d{3,4})(?!\d)"
+_NEAR_SIGN_IN = re.compile(
+    _CODE_NUMBER + r".{0,40}\b(?:to (?:sign|log)[ -]?in|to verify|verify your)\b"
+    r"|\b(?:to (?:sign|log)[ -]?in|to verify|verify your)\b.{0,40}" + _CODE_NUMBER, re.I)
+_SECRET = re.compile(
+    r"\b(?:verification|verify|security|sign[ -]?in|log[ -]?in|access|authentication|authenticator|authorization"
+    r"|confirmation|one[ -]?time|two[ -]?step|2[ -]?step|two[ -]?factor|2fa|backup|recovery|temporary)"
+    r"[ -](?:code|passcode|password|link|pin|phrase)s?\b"
+    r"|\b(?:otp|2fa|two[ -]factor|magic link|seed phrase|password reset)\b"
+    r"|\b(?:reset|recover|change|forgot|forgotten|set|create|choose|new|temporary)\b.{0,40}\bpassword"
+    r"|(?<!zip )(?<!area )\bcode\b(?: is| below)?[ :#-]{1,3}(?:\d{4,8}|\d{3}[ -]\d{3})\b"
+    r"|(?<!zip )(?<!area )\bcode(?: is[ :#–—-]{1,3}| below[ :#–—-]{1,3}| ?[:#–—-]{1,2} ?)"
+    r"(?!\d{1,2}-\d{1,2}-\d{3,4}(?![a-z0-9-]))(?=[a-z-]{0,9}\d)[a-z0-9]{2,8}(?:-[a-z0-9]{2,8})?\b"
+    r"|\b(?:\d{4,8}|\d{3}[ -]\d{3}) is your\b.{0,40}\bcode\b"
+    r"|\b(?:enter|use|type)\b.{0,30}\bcode\b.{0,40}\b(?:\d{4,8}|\d{3}[ -]\d{3})\b", re.I)
+_SECRET_LINK = re.compile(r"reset|verif|magic|one-?time|otp|passw", re.I)
+# A web address written without https://, such as example.com/path.
+BARE_LINK = re.compile(r"(?<![a-z0-9.@-])((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24})(?::\d{1,5})?[/?#]\S", re.I)
+_MEETING = re.compile(r"\bmeeting id\b[ :#]{0,3}\d[\d ]{7,14}", re.I)
+_MAX_SCAN = 500_000              # longer than this is treated as secret, not scanned
+
+
+def looks_secret(*parts) -> bool:
+    """Whether an email looks like a sign-in code or password mail, which the assistant
+    never sees. Leans toward yes. A passcode right after a meeting ID (a Zoom hearing) is
+    fine. Anyone can send an email, so every pattern here must stay fast on hostile text."""
+    raw = unicodedata.normalize("NFKC", "\n".join(str(p or "") for p in parts))
+    if len(raw) > _MAX_SCAN:
+        return True
+    raw = "".join(ch for ch in raw if ch.isspace() or unicodedata.category(ch) != "Cf")
+    text = " ".join(raw.split())
+    # Numbers come out before the lines are joined, so a "phone number" can't be made of two lines' digits.
+    if _SECRET.search(text) or _NEAR_SIGN_IN.search(" ".join(_NOT_CODES.sub(" (number) ", raw).split())):
+        return True
+    if any(("://" in word or BARE_LINK.search(word)) and _SECRET_LINK.search(word) for word in text.split(" ")):
+        return True
+    return any(not _MEETING.search(text[max(0, m.start() - 60):m.start()])
+               for m in re.finditer(r"\bpasscode\b", text, re.I))
+
+
 def _record(msg: dict, result: dict, matched: bool, now: datetime) -> dict:
     return {
         "id":             msg["id"],
@@ -382,6 +426,7 @@ def _record(msg: dict, result: dict, matched: bool, now: datetime) -> dict:
         "matched_client": matched,
         "client_unverified": bool(msg.get("client_address_unverified")),
         "sender_verified": bool(msg.get("sender_verified")),
+        "secret":         looks_secret(msg.get("subject"), msg.get("body")),
         "reviewed_at":    now.isoformat(timespec="seconds"),
         "handled":        False,
         "labeled":        False,

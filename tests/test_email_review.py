@@ -359,7 +359,7 @@ def test_token_is_written_owner_only_and_replaces_old(monkeypatch):
     shared.GMAIL_TOKEN_FILE.write_text("old")
     creds = types.SimpleNamespace(to_json=lambda: '{"token": "new"}')
     gmail.save_token(creds)
-    assert b"new" not in shared.GMAIL_TOKEN_FILE.read_bytes()             # encrypted on the disk
+    assert b'"' not in shared.GMAIL_TOKEN_FILE.read_bytes()               # encrypted on the disk, not JSON
     assert gmail._load_token() == {"token": "new"}
     assert not shared.GMAIL_TOKEN_FILE.with_name("gmail-token.json.tmp").exists()
     if os.name != "nt":                      # Windows ignores POSIX mode bits

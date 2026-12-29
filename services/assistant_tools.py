@@ -1765,8 +1765,9 @@ ACTION_TOOLS = {
 
 # Signing, attachments, reminders, intakes, statements and filings (services/assistant_office.py
 # imports this module, so it comes last).
-from services import assistant_office  # noqa: E402
+from services import assistant_inbox, assistant_office  # noqa: E402
 DATA_TOOLS.update(assistant_office.DATA_TOOLS)
+DATA_TOOLS.update(assistant_inbox.DATA_TOOLS)      # the firm mailbox, read only
 ACTION_TOOLS.update(assistant_office.ACTION_TOOLS)
 
 

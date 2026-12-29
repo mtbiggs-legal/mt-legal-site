@@ -351,7 +351,7 @@ def test_every_lookup_is_classified():
     others = {"get_schedule", "get_client_details", "get_attention_items", "get_client_timeline", "list_documents",
               "read_document", "search_documents", "get_discovery_review", "list_leads", "read_draft",
               "caseload_report", "check_time_entries", "build_pdf_packet", "get_matter_checklist",
-              "read_email_attachment", "get_loose_ends"}
+              "read_email_attachment", "get_loose_ends", "list_inbox", "read_inbox_message"}
     assert mail.OWN_TEXT_TOOLS | others == set(tools.DATA_TOOLS) and not mail.OWN_TEXT_TOOLS & others
 
 

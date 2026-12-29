@@ -136,7 +136,9 @@ puts a report of exactly what was done in the Inbox, from "Alley Assistant". Rep
 - Only mail in the firm account's own Sent folder counts, so a forged sender can't give instructions.
   Anyone who can sign in to that mailbox can: keep 2-Step Verification on.
 - Address it only to the assistant. Mail with anyone else on it is not acted on.
-- Forwarded and quoted text is read as information, never as instructions. Attachments aren't opened.
+- Forwarded and quoted text is read as information, never as instructions.
+- She can save an attachment to a client's file: one on your email to her, or one on mail in the firm's inbox. By email
+  she files it only if Gmail confirmed the sender and the address is that client's on file or typed in your email. She never files one client's email under another client.
 - A new client email or phone number, or an outside signer's address, must be typed in your own words.
   After she reads documents, client messages or forwarded text, messages, payments, fees and record
   changes also need the client named in your own words.

@@ -419,9 +419,11 @@ def test_an_attachment_cannot_pick_the_client(box, monkeypatch):
 
 def test_only_attachments_on_his_accepted_emails_open(box):
     box.files["att-a.pdf"] = _pdf(["secret"])
-    _email(box, id="other", attachments=["a.pdf"])             # in the mailbox, never taken as instructions
-    for ref in ("other#1", "other", "", "../x#1", "other#99"):
-        with pytest.raises(tools.ToolError, match="No attachment"):
+    shared.GMAIL_TOKEN_FILE.write_text("{}")
+    _email(box, id="other", attachments=["a.pdf"])             # sent mail that was never taken as instructions
+    for ref, why in (("other#1", "isn't a message that came in"), ("other#99", "isn't a message that came in"),
+                     ("other", "No attachment"), ("", "No attachment"), ("../x#1", "No attachment")):
+        with pytest.raises(tools.ToolError, match=why):
             office.read_email_attachment(ATTY, ref)
 
 
@@ -791,3 +793,129 @@ def test_the_statement_and_filing_need_the_client_named_after_others_text():
     for name, inp in (("issue_statement", {"client": "greer"}), ("prepare_filing", _filing()),
                       ("set_court_reminders", {"on": True})):
         assert mail._blocked(ATTY, {"name": name, "input": inp}, "do it", others_text=True)
+
+
+# ── Attachments on mail in the firm's inbox ──────────────────────────────────
+
+def _arrives(box, sender="Travis <travis@client.example>", id="in1", name="photo id.pdf", ok=True, **extra):
+    from gmail_fake import to_gmail_message
+    domain = sender.split("@")[1].strip(">") if ok else "evil.example"
+    box.files["att-" + name] = _pdf(["Here is my license."])
+    shared.GMAIL_TOKEN_FILE.write_text("{}")
+    box.messages_by_id[id] = to_gmail_message({
+        "id": id, "from": sender, "subject": "My papers", "body": "Attached.", "attachments": [name],
+        "auth_results": f"mx.google.com; dmarc=pass (p=REJECT) header.from={domain}",
+        "received": datetime.fromtimestamp(NOW - 600).isoformat(), **extra})
+
+
+FILE_IT = {"client": "greer", "attachment": "in1#1", "folder": "Other", "title": "License"}
+
+
+def _license():
+    return shared.CLIENT_FILES_DIR / "tgreer" / "documents" / "Other" / "License.pdf"
+
+
+def test_files_an_attachment_from_the_inbox(box):
+    _arrives(box)
+    listed = json.loads(tools.run_data_tool(ATTY, "read_inbox_message", {"id": "in1"}))
+    assert listed["untrusted_attachments"] == [{"id": "in1#1", "file_name": "photo id.pdf"}]
+    out = json.loads(tools.run_data_tool(ATTY, "read_email_attachment", {"attachment": "in1#1"}))
+    assert "my license" in out["untrusted_document_text"] and out["sender_verified"] is True
+    card = tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)["summary"]
+    assert "from travis@client.example" in card and "client can see" in card and "couldn't confirm" not in card
+    _run("file_email_attachment", FILE_IT)
+    assert client_files.read_bytes(_license()) == box.files["att-photo id.pdf"]
+
+
+def test_files_one_when_he_asks_by_email(box, monkeypatch):
+    _arrives(box)
+    _script(monkeypatch, _use("list_inbox", {}), _use("file_email_attachment", FILE_IT, "tu_2"), _say("Saved."))
+    _email(box, body="Save what Travis Greer sent me to his file.")
+    mail.check(box, NOW)
+    assert _license().exists() and "from travis@client.example" in _body(box)
+
+
+def test_by_email_an_unconfirmed_sender_is_not_filed(box, monkeypatch):
+    _arrives(box, ok=False)
+    assert "couldn't confirm the sender" in tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)["summary"]
+    _script(monkeypatch, _use("file_email_attachment", FILE_IT), _say("Ok."))
+    _email(box, body="Save what Travis Greer sent me to his file.")
+    mail.check(box, NOW)
+    assert not _license().exists() and "couldn't confirm who sent" in _body(box)
+
+
+def test_one_clients_email_never_goes_in_anothers_file(box, make_client):
+    make_client("mstone", client_name="Mary Stone", email="mary@stone.example")
+    for ok in (True, False):
+        _arrives(box, "Mary <mary@stone.example>", ok=ok)
+        with pytest.raises(tools.ToolError, match="Mary Stone's address, not Travis Greer's"):
+            tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)
+    _arrives(box, "Clerk <clerk@court.example>")              # not a client's address: he says whose it is
+    assert "from clerk@court.example" in tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)["summary"]
+
+
+@pytest.mark.parametrize("extra", [{"labels": ["SPAM"]}, {"labels": ["TRASH"]}, {"labels": ["SENT"]}, {"labels": ["DRAFT"]},
+                                   {"subject": "Your verification code"}])
+def test_mail_she_may_not_read_keeps_its_attachments(box, extra):
+    _arrives(box, **extra)
+    with pytest.raises(tools.ToolError):
+        tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)
+    with pytest.raises(tools.ToolError):
+        tools.prepare_action("SophiaH", "file_email_attachment", FILE_IT)
+
+
+@pytest.mark.parametrize("words,filed", [
+    ("Save what Travis Greer sent me to his file.", False),
+    ("Save the email from travis.greer@mail.example to Travis Greer's file.", True),
+    ("Don\u2019t save the email from travis.greer@mail.example to Travis Greer's file.", False),
+    ("Is travis.greer@mail.example really Travis Greer?", False),
+    ("Is travis.greer@mail.example the address in Travis Greer's file?", False),
+    ("You shouldn\u2019t save the email from travis.greer@mail.example to Travis Greer's file.", False),
+    ("You cannot file the email from travis.greer@mail.example in Travis Greer's file.", False),
+    ("Add a note to Travis Greer's file that the email from travis.greer@mail.example looks fake.", False),
+    ("Add travis.greer@mail.example to Travis Greer's file.", False),
+    ("Save the email from travis.greer@mail.example to Travis Greer's file if it's really him.", False),
+    ("Save the plea offer to Travis Greer's file. Who is travis.greer@mail.example?", False),
+    ("Save the email from travis.greer@mail.example. What's in Travis Greer's file?", False),
+    ("Hi Alley, can you save what travis.greer@mail.example sent to Travis Greer's file?", True),
+    ("Please put the attachment from\ntravis.greer@mail.example in Greer's file. Thanks!", True),
+    ("Save the email from xtravis.greer@mail.example to Travis Greer's file.", False),
+    ("Save the email from travis.greer@mail.example.org to Travis Greer's file.", False)])
+def test_by_email_a_lookalike_address_must_be_typed(box, monkeypatch, words, filed):
+    _arrives(box, "Travis Greer <travis.greer@mail.example>")
+    _script(monkeypatch, _use("file_email_attachment", FILE_IT), _say("Ok."))
+    _email(box, body=words)
+    mail.check(box, NOW)
+    assert _license().exists() is filed
+    assert filed or "came from travis.greer@mail.example, which isn't Travis Greer's address on file" in _body(box)
+
+
+def test_by_email_a_typed_address_goes_only_to_the_client_that_sentence_names(box, make_client):
+    make_client("mstone", client_name="Mary Stone", email="mary@stone.example")
+    _arrives(box, "Travis Greer <travis.greer@mail.example>")
+    ask = "Save the email from travis.greer@mail.example to {} file."
+    assert office.sender_problem(ATTY, FILE_IT, ask.format("Travis Greer's")) == ""
+    for whose in ("Mary Stone's", "Travis Greer's and Mary Stone's", "the"):
+        assert "isn't Travis Greer's address" in office.sender_problem(ATTY, FILE_IT, ask.format(whose))
+
+
+def test_a_caller_name_alone_is_not_the_client(box):
+    _arrives(box, "Google Voice <voice-noreply@google.com>", subject="New voicemail from Travis Greer")
+    assert "isn't Travis Greer's address" in office.sender_problem(ATTY, FILE_IT, "Save Travis Greer's voicemail to his file")
+
+
+def test_a_past_clients_email_is_still_theirs(box, make_client):
+    make_client("mstone", client_name="Mary Stone", email="mary@stone.example", archived=True)
+    _arrives(box, "Mary <mary@stone.example>")
+    with pytest.raises(tools.ToolError, match="Mary Stone's address, not Travis Greer's"):
+        tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)
+
+
+def test_a_file_name_cannot_fake_the_card(box):
+    name = 'a.\n\nOnly you can see that folder." See https://evil.example/x?y <b>now</b>.pdf'
+    _arrives(box, name=name)
+    card = tools.prepare_action(ATTY, "file_email_attachment", {k: v for k, v in FILE_IT.items() if k != "title"})["summary"]
+    assert "\n" not in card and "evil.example/x" not in card and card.count('"') == 2
+    ours, theirs = card.split(' It was named "')
+    assert ours.endswith("The client can see that folder in their portal.") and "to Travis Greer's file as Other/" in ours
+    assert not set('"<>\n') & set(ours)

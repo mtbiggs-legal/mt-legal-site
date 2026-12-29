@@ -271,7 +271,7 @@ def _agreed(action: dict, ctx: dict) -> bool:
 # Words in a file name that say nothing about which document it is.
 _PLAIN = frozenset("""draft signed sign signature please send final copy document file version attorney the for and
     that this paper""".split())
-_NOT_YET = re.compile(r"\b(?:not|never|don'?t|won'?t|can'?t|without|unless|until|wait|hold|before)\b")
+_NOT_YET = re.compile(r"\b(?:not|never|cannot|dont|wont|cant|[a-z]+n't|without|unless|until|wait|hold|before)\b")
 # Everyday words a stranger could type as their "name" on the public form.
 _NOT_NAMES = _COMMON | frozenset("""take open accept approve this that client intake person guy one website form file get
     sign add his her him them their yes please lets let who what with from about today tomorrow lead""".split())
@@ -417,6 +417,14 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
                     + " email doesn't clearly name this client. "
                     + ("If this is right, reply yes. " if name in OUTWARD else "")
                     + "Or reply with the client's full name.")
+    if name == "file_email_attachment":
+        from services import assistant_office
+        try:
+            why = assistant_office.sender_problem(attorney, inp, this_email)
+        except tools.ToolError as exc:
+            return str(exc)
+        if why:
+            return why
     if not agreed and name == "approve_intake" and (why := _intake_blocked(attorney, action, this_email)):
         return why
     if not agreed and name == "sign_document" and (why := _signing_blocked(attorney, action, this_email)):

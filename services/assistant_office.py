@@ -49,35 +49,103 @@ def _run_sign(attorney, inp):
 
 # ── Email attachments ────────────────────────────────────────────────────────
 
-def _attachment(ref: str) -> tuple:
-    """(name, bytes) of an attachment on an email the attorney sent the assistant."""
-    from services import assistant_mail, gmail
+def _source(attorney: str, ref: str) -> tuple:
+    """(message id, attachment number, the received email or None when the attorney sent it to her).
+    Only mail accepted as the attorney's instructions, or mail that came in to the firm (assistant_inbox)."""
+    from services import assistant_inbox, assistant_mail
     msg_id, _, n = str(ref or "").strip().partition("#")
-    # Only mail the portal accepted as the attorney's instructions, never the rest of the mailbox.
-    if not assistant_mail.is_instruction(msg_id) or not re.fullmatch(r"\d{1,2}", n):
+    if not re.fullmatch(r"[\w-]{1,64}", msg_id) or not re.fullmatch(r"\d{1,2}", n):
         raise ToolError("No attachment with that id. Use the id given with the email it came on.")
+    return msg_id, n, None if assistant_mail.is_instruction(msg_id) else assistant_inbox.received(attorney, msg_id)
+
+
+# He asks her to file it: "save ..." starting a sentence, "please save", "can you save".
+_ASKS_TO_FILE = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|alley|also|please|can you|could you|would you|will you)[\s,:]+)*"
+                           r"(?:save|file|put|add|store|upload)\b")
+# Something else to add, or a condition, isn't that.
+_NOT_FILING = re.compile(r"\b(?:notes?|reminders?|tasks?|calendar|contacts?|if|whether|when|once|after)\b")
+
+
+def _asks_to_file_from(attorney: str, client: dict, address: str, words: str) -> bool:
+    """Whether one sentence of the attorney's email tells her to file what came from this address in this client's file."""
+    from services import assistant_mail
+    words = words.lower().replace("\u2019", "'").replace("\r", "")
+    if not address or assistant_mail._NOT_YET.search(words):
+        return False
+    typed = rf"(?<![\w.+%'-]){re.escape(address)}(?![\w-]|\.\w)"
+    # A dot inside an address doesn't end a sentence, and a single line break may only be the phone wrapping.
+    for sentence in re.split(r"[.!?;]+(?=\s|$)|\n\s*\n", words):
+        sentence = " ".join(sentence.split())
+        if not _ASKS_TO_FILE.search(sentence) or _NOT_FILING.search(sentence):
+            continue
+        if not re.search(rf"\bfrom\b[^@]*{typed}|{typed}\W+(?:just )?(?:sent|emailed)\b", sentence):
+            continue
+        rest = re.sub(typed, " ", sentence)         # a name inside the address doesn't name the client
+        others = (c for c in t._my_clients(attorney, True) if c["username"] != client["username"])
+        if assistant_mail._names_client(attorney, client, rest) and not any(
+                assistant_mail._names_client(attorney, c, rest) for c in others):
+            return True
+    return False
+
+
+def sender_problem(attorney: str, inp: dict, own_words: str) -> str:
+    """Why an attachment on received mail may not be filed from an email, where nobody confirms, or "".
+    Gmail confirms an address, not a person, so it must be the client's on file, or be
+    typed by the attorney in a sentence that plainly asks to save it to this client's file."""
+    from services import email_review
+    mail = _source(attorney, inp.get("attachment"))[2]
+    if not mail:
+        return ""
+    if not mail.get("sender_verified"):
+        return ("Gmail couldn't confirm who sent that email, so I didn't file its attachment. If you've checked it, "
+                "forward it to me or use the portal chat.")
+    client = resolve_client(attorney, inp.get("client"))
+    # Against every client, so an address or number two clients share still has to include this one.
+    senders = email_review.match_clients(mail, email_review.client_index(t._my_clients(attorney, True), archived=True))
+    voice = email_review.voice_info(mail)
+    if client["username"] in {s["username"] for s in senders} and (not voice or voice["phone"]):     # not a name alone
+        return ""
+    address = str(mail.get("from_email") or "").lower()
+    if _asks_to_file_from(attorney, client, address, own_words):
+        return ""
+    return (f"That email came from {t._line(address, 120) or 'an unknown address'}, which isn't {_name(client)}'s address on "
+            f"file. If it's right, reply \"Save the email from {t._line(address, 120) or 'that address'} to {_name(client)}'s file\", "
+            "or forward it to me.")
+
+
+def _shown(name) -> str:
+    """A file name someone else chose, safe to show in a card or report: one short line, no links or quotes."""
+    from services import assistant_inbox
+    return t._line(assistant_inbox._no_links(name).replace('"', "'"), 120)
+
+
+def _attachment(source: tuple) -> tuple:
+    """(name, bytes) of the attachment _source found."""
+    from services import gmail
+    msg_id, n, _ = source
     try:
         name, data = gmail.read_attachment(gmail.get_service(), msg_id, int(n), MAX_ATTACHMENT)
     except gmail.GmailError as exc:
-        raise ToolError(str(exc)) from None
+        raise ToolError(_shown(exc)) from None
     except Exception as exc:
         raise ToolError(f"Gmail didn't return that attachment ({type(exc).__name__}).") from None
     ext = Path(name).suffix.lower()
     if ext not in shared.ALLOWED_DOC_EXTENSIONS:
-        raise ToolError(f"I can't open {ext or 'that kind of'} files. A PDF, Word document, JPG or PNG works.")
+        raise ToolError(f"I can't open {t._line(ext, 12) or 'that kind of'} files. A PDF, Word document, JPG or PNG works.")
     return name, data
 
 
 def read_email_attachment(attorney: str, attachment: str) -> str:
     from services import doc_index
-    name, data = _attachment(attachment)
+    source = _source(attorney, attachment)
+    name, data = _attachment(source)
     path = Path(Path(name).name)
     if path.suffix.lower() not in t.READABLE:
-        raise ToolError(f"I can file {name}, but I can't read that type of file.")
+        raise ToolError(f"I can file {_shown(name)}, but I can't read that type of file.")
     try:
         pages = doc_index.extract_pages(path, data)
     except Exception:
-        raise ToolError(f"{name} couldn't be read (damaged or password-protected).") from None
+        raise ToolError(f"{_shown(name)} couldn't be read (damaged or password-protected).") from None
     blank = [n for n, p in enumerate(pages, 1) if not p.strip()]
     scanned, unread = {}, blank
     if blank and doc_index.ocr_enabled():
@@ -92,7 +160,8 @@ def read_email_attachment(attorney: str, attachment: str) -> str:
     text = "\n\n".join(f"[page {n}{' - recognized from a scan, verify against the original' if n in scanned else ''}]\n"
                        f"{(scanned.get(n) or p).strip()}" for n, p in enumerate(pages, 1))
     audit.record("assistant_read_attachment", detail=name[:200], actor=attorney, role="attorney")
-    return _dump({"attachment": attachment, "untrusted_file_name": name, "pages_total": len(pages),
+    sender = {"sender_verified": bool(source[2].get("sender_verified"))} if source[2] else {}
+    return _dump({"attachment": attachment, **sender, "untrusted_file_name": _shown(name), "pages_total": len(pages),
                   "untrusted_document_text": t.UNTRUSTED_NOTE + text[:t.READ_CHUNK],
                   "cut_off": len(text) > t.READ_CHUNK, "pages_without_text": unread[:50]})
 
@@ -102,15 +171,32 @@ def _prep_file_attachment(attorney, inp):
     folder = str(inp.get("folder") or "").strip()
     if folder not in shared.DOCS_CATEGORIES:
         raise ToolError("folder must be one of: " + ", ".join(shared.DOCS_CATEGORIES) + ".")
-    name, data = _attachment(inp.get("attachment"))
+    source = _source(attorney, inp.get("attachment"))
+    mail, origin = source[2], "your attachment"
+    if mail:
+        from services import email_review
+        # A client's own email never goes in another client's file.
+        index = email_review.client_index(t._my_clients(attorney, True), archived=True)
+        senders = email_review.match_clients(mail, index)
+        if senders and c["username"] not in {s["username"] for s in senders}:
+            raise ToolError(f"That email is from {_name(senders[0])}'s address, not {_name(c)}'s, so I won't put it in "
+                            f"{_name(c)}'s file. If it belongs there, forward it to me and say so.")
+        origin = f"the attachment from {t._line(mail.get('from_email'), 120) or 'an unknown sender'}"
+        if not mail.get("sender_verified"):
+            origin += " (Gmail couldn't confirm the sender)"
+    name, data = _attachment(source)
     ext = Path(name).suffix.lower()
-    title = re.sub(r"[^\w .-]+", " ", str(inp.get("title") or "")).strip(" .")[:80]
+
+    def clean(value) -> str:
+        return " ".join(re.sub(r"[^\w .-]+", " ", str(value or "")).split()).strip(" .")[:80].strip(" .")
+    title = clean(inp.get("title"))
     if title.lower().endswith(ext):
         title = title[:-len(ext)].strip(" .")
-    saved = (title or Path(name).stem) + ext
+    saved = (title or clean(Path(name).stem) or "Attachment") + ext
     who = ("Only you can see that folder." if folder in shared.ATTORNEY_ONLY_CATEGORIES
            else "The client can see that folder in their portal.")
-    return c, folder, saved, data, f"Save your attachment {name} to {_name(c)}'s file as {folder}/{saved}. {who}"
+    return c, folder, saved, data, (
+        f"Save {origin} to {_name(c)}'s file as {folder}/{saved}. {who} It was named \"{_shown(name)}\".")
 
 
 def _run_file_attachment(attorney, inp):
@@ -452,10 +538,11 @@ def _run_filing(attorney, inp):
 
 # ── What assistant_tools adds to its lists ───────────────────────────────────
 
-_ATTACHMENT = {"type": "string", "description": "The attachment's id, as given with the attorney's email"}
+_ATTACHMENT = {"type": "string", "description": "The attachment's id, as given with the attorney's "
+               "email or by list_inbox or read_inbox_message"}
 
 DATA_TOOLS = {
-    "read_email_attachment": (read_email_attachment, "Read a file the attorney attached to an email to you (PDF, Word, "
+    "read_email_attachment": (read_email_attachment, "Read a file attached to the attorney's email to you, or to mail in the firm's inbox (PDF, Word, "
                               "text, or a photo or scan).", _schema({"attachment": _ATTACHMENT}, ["attachment"])),
     "get_court_reminders": (get_court_reminders, "Whether automatic court date emails to clients are on, and which go "
                             "out in the next 7 days.", _schema({}, [])),
@@ -477,7 +564,8 @@ ACTION_TOOLS = {
                       _schema({"client": _CLIENT, "document": {"type": "string", "description":
                                "Category/filename, or a unique part of the file name"}}, ["client", "document"])),
     "file_email_attachment": (_prep_file_attachment, _run_file_attachment, "File attachment",
-                              "Save a file the attorney attached to an email to you in a client's documents.",
+                              "Save a file attached to the attorney's email to you, or to mail in the firm's inbox, in a "
+                              "client's documents.",
                               _schema({"client": _CLIENT, "attachment": _ATTACHMENT,
                                        "folder": {"type": "string", "enum": list(shared.DOCS_CATEGORIES)},
                                        "title": {"type": "string", "description": "A clear file name, e.g. Notice of "

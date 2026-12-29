@@ -75,7 +75,7 @@ def test_lead_name_cannot_choose_the_path(client):
     assert r.get_json()["success"]
     (lead,) = list(shared.LEADS_DIR.glob("*.json"))
     assert "escape" not in lead.name and lead.parent == shared.LEADS_DIR
-    assert b"Eve" not in lead.read_bytes()            # encrypted
+    assert b"Eve ../" not in lead.read_bytes()        # encrypted (scrambled text never has a space or dot)
     assert storage.read_encrypted_json(lead)["name"] == "Eve ../../../escape"
 
 

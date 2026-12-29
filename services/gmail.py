@@ -129,6 +129,12 @@ def list_inbox_ids(service, after_epoch: int, limit: int) -> list:
     return [m["id"] for m in resp.get("messages", [])]
 
 
+def search_ids(service, query: str, limit: int) -> list:
+    """IDs of messages matching a Gmail search, newest first."""
+    resp = service.users().messages().list(userId="me", q=query, maxResults=limit).execute()
+    return [m["id"] for m in resp.get("messages", [])]
+
+
 def list_sent(service, to_address: str, after_epoch: float, limit: int = 50) -> list:
     """(message id, thread id) of mail this account sent to `to_address`, newest first."""
     resp = service.users().messages().list(
@@ -269,6 +275,7 @@ def parse_message(msg: dict) -> dict:
         # Gmail's own label: mail this account sent (the portal's summary to itself).
         "sent_by_me":  "SENT" in (msg.get("labelIds") or []),
         "draft":       "DRAFT" in (msg.get("labelIds") or []),
+        "junk":        bool({"SPAM", "TRASH"} & set(msg.get("labelIds") or [])),
         # Gmail adds this header to mail that arrives, not to its copy of mail you send.
         "came_in":     "authentication-results" in headers,
         "automatic":   headers.get("auto-submitted", "no").strip().lower() != "no",
