@@ -26,6 +26,7 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 import zlib
 from datetime import datetime
 from email.utils import getaddresses
@@ -156,10 +157,11 @@ ALLOWED = frozenset({
     "add_task", "complete_task", "remember_fact", "forget_fact", "save_preference", "forget_preference",
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee",
     "sign_document", "file_email_attachment", "set_court_reminders", "approve_intake", "issue_statement",
-    "prepare_filing", "edit_time_entry"})
+    "prepare_filing", "edit_time_entry", "add_lead", "edit_lead"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
 NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
-                          "add_calendar_event", "remove_calendar_event", "draft_email", "approve_intake"}
+                          "add_calendar_event", "remove_calendar_event", "draft_email", "approve_intake",
+                          "add_lead", "edit_lead"}       # not clients yet
 # These need the client named every time, whatever she has read (approve_intake: _intake_blocked).
 ALWAYS_NAMED = frozenset({"sign_document", "prepare_filing"})
 STANDING = frozenset({"save_preference", "forget_preference"})
@@ -195,7 +197,8 @@ def _read_others_text(conv: dict, since: int = 0, fine: frozenset = frozenset())
                     return True
                 if b.get("is_error") and not text.startswith("Error: not done. "):
                     return True                   # may list document names a client chose
-                if name in ALLOWED or name in OWN_TEXT_TOOLS or name in fine:
+                # A lead's name, and the names it was matched with, may come from a stranger.
+                if name in ALLOWED - {"add_lead", "edit_lead"} or name in OWN_TEXT_TOOLS or name in fine:
                     continue
                 # The schedule is the attorney's own, except events from Google (invitations).
                 if name != "get_schedule" or '"Google Calendar"' in text:
@@ -277,7 +280,80 @@ _NOT_NAMES = _COMMON | frozenset("""take open accept approve this that client in
     sign add his her him them their yes please lets let who what with from about today tomorrow lead""".split())
 
 
+# He asks for a lead: "add this as a lead", or opens with "New lead" or "Potential new client".
+# Any other wording gets the reply-yes question.
+_HELLO = r"^(?:(?:hi|hey|hello|ok|okay|alley|also|please)[\s,:]+)*"
+_A_LEAD = r"(?:leads?|prospects?|(?:potential|prospective|possible) (?:new )?clients?)"
+_ADD_LEAD = re.compile(rf"(?:{_HELLO}|, |\band |\bthen |\bplease |\b(?:can|could|would|will) you (?:please )?)"
+                       rf"(?:add|create|save|put|enter|log|make)\b.*\b{_A_LEAD}\b")
+_NEW_LEAD = re.compile(rf"{_HELLO}(?:(?:this is|here is|here's|this one is) )?(?:an? |another )?(?:new )?{_A_LEAD}\b")
+_NOT_A_REQUEST = re.compile(r"\b(?:did|has|have|had|do|does|should|is it|is this|if|whether|when|once|after|why|how|what|who|which|no)\b")
+
+
+def _sentences(text: str) -> list:
+    """A dot inside an address doesn't end one, and a single line break may only be the phone wrapping."""
+    parts = re.split(r"[.!?;]+(?=\s|$)|\n\s*\n", text.replace("\u2019", "'").replace("\r", ""))
+    return [" ".join(p.split()) for p in parts if p.strip()]
+
+
+def _asks_for_a_lead(this_email: str) -> bool:
+    parts = _sentences(this_email)
+    return any((_ADD_LEAD.search(p) or _NEW_LEAD.search(p)) and not _NOT_A_REQUEST.search(p) for p in parts) \
+        and not any(_NOT_YET.search(p) and re.search(rf"\b(?:add|create|save|put|enter|log|make|{_A_LEAD})\b", p) for p in parts)
+
+
 _TAKE_ON = re.compile(r"\b(?:tak(?:e|ing)|accept|approve|open|sign up|bring on)\b")
+
+
+_ADDRESS = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}")
+
+
+def _lead_names(attorney: str, lead: dict) -> str:
+    """A pattern for this lead: the full name, or a part of it that fits no other lead and is no everyday word."""
+    def parts(x):
+        return re.findall(r"\w+", str(x.get("name") or "").lower())
+    others = {w for x in tools._leads(attorney) if x != lead for w in parts(x)}
+    names = [r"\W+".join(map(re.escape, parts(lead)))] + [
+        re.escape(w) for w in parts(lead) if len(w) > 2 and w not in others and w not in _NOT_NAMES]
+    return "(?:" + ("|".join(n for n in names if n) or "(?!)") + ")"      # no letters in it: matches nothing
+
+
+def _lead_change_blocked(attorney: str, inp: dict, words: str, this_email: str, carried_on=None) -> str:
+    """She has read text other people wrote, so a change to a lead has to be the attorney's: he
+    typed every new detail himself, or plainly said to remove this lead. The rest needs his yes."""
+    path, changes, _ = assistant_office._prep_edit_lead(attorney, inp)
+    lead = storage.read_encrypted_json(path)
+    name = _lead_names(attorney, lead)
+    if changes.get("archived"):
+        remove = re.compile(rf"{_HELLO}(?:(?:can|could|would|will) you (?:please )?)?(?:remove|delete|archive|drop|take) (?:the )?"
+                            rf"(?:lead (?:for )?)?{name}(?:'s lead)?(?: (?:off|from)(?: (?:the|my|your))?(?: incoming)?"
+                            r"(?: leads?)?(?: list| tab)?)?(?:,? (?:please|thanks|thank you))?$")
+        if any(remove.search(p) for p in _sentences(this_email)) and not _NOT_YET.search(this_email.replace("\u2019", "'")):
+            return ""
+        return f"I had read text written by other people, and your email doesn't plainly say to remove {lead['name']}. If this is right, reply yes."
+
+    def plain(text):
+        return " " + " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", text).lower())) + " "
+
+    def his(field):
+        """Whether he wrote this value himself, as one phrase."""
+        value = changes[field]
+        if field == "phone":
+            typed = {re.sub(r"\D", "", n).removeprefix("1") for n in re.findall(r"\+?\(?\d[\d().\- ]{5,}\d", words)}
+            return bool(re.fullmatch(r"[+\d().\- ]+", value)) and re.sub(r"\D", "", value).removeprefix("1") in typed
+        if field == "email":
+            return value.lower() in _ADDRESS.findall(words)
+        return bool(plain(value).strip()) and plain(value) in plain(words)
+    if not all(map(his, changes)):
+        return "I had read text written by other people, and these details aren't all in your own words. If this is right, reply yes."
+    # Which lead: the one this email names, or if it names none, the one her last email was about.
+    everyone = [x for x in tools._leads(attorney) if x != lead]
+    if any(re.search(rf"\b{_lead_names(attorney, x)}\b", this_email) for x in everyone):
+        return f"Your email names another lead too. If you mean {lead['name']}, reply yes."
+    if not re.search(rf"\b{name}\b", this_email) and not (carried_on and carried_on(
+            {"name": "edit_lead", "input": inp}, {"client_name": lead["name"]})):
+        return f"Your email doesn't say which lead this is for. If you mean {lead['name']}, reply yes."
+    return ""
 
 
 def _stem(filename: str, client: dict) -> set:
@@ -421,6 +497,15 @@ def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, c
         from services import assistant_office
         try:
             why = assistant_office.sender_problem(attorney, inp, this_email)
+        except tools.ToolError as exc:
+            return str(exc)
+        if why:
+            return why
+    if name == "add_lead" and others_text and not agreed and not _asks_for_a_lead(this_email):
+        return "I had read text written by other people, and your email doesn't plainly ask for a new lead. If this is right, reply yes."
+    if name == "edit_lead" and others_text and not agreed:
+        try:
+            why = _lead_change_blocked(attorney, inp, words, this_email, carried_on)
         except tools.ToolError as exc:
             return str(exc)
         if why:

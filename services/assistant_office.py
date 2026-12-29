@@ -1,7 +1,7 @@
 """services/assistant_office.py — the assistant's office-work tools.
 
 Signing a named document, opening email attachments, client court reminders,
-approving an intake, correcting time entries, issuing statements, loose ends, and filing packages. They
+approving an intake, adding leads, correcting time entries, issuing statements, loose ends, and filing packages. They
 follow the same rules as the tools in assistant_tools.py, which adds these to
 its own lists (DATA_TOOLS, ACTION_TOOLS): data tools run straight away, action
 tools only after the attorney confirms, or by email within assistant_mail's limits.
@@ -10,6 +10,7 @@ tools only after the attorney confirms, or by email within assistant_mail's limi
 import hashlib
 import json
 import re
+import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -305,6 +306,111 @@ def _run_intake(attorney, inp):
             "with standard terms; redraft it if the fee is different.")
 
 
+# ── Leads the attorney tells her about ───────────────────────────────────────
+
+CASE_TYPES = ("Criminal Defense", "Civil Litigation", "Contract Dispute", "Personal Injury", "Family Law \u2014 Divorce",
+              "Family Law \u2014 Child Custody", "Family Law \u2014 Other", "Real Estate", "Employment Law", "Estate Planning",
+              "Crypto Trust Planning", "DeFi / Crypto Law", "Other")      # as on the New Client form
+_LEAD_FIELDS = {"name": 200, "phone": 40, "email": 200, "case_type": 100, "source": 100}
+_LEAD_LABELS = {"case_type": "case type", "source": "how they reached you"}
+
+
+def _digits(value) -> str:
+    return re.sub(r"\D", "", str(value or ""))[-10:]
+
+
+def _lead_fields(inp: dict) -> dict:
+    """The fields given, cleaned and checked."""
+    out = {k: t._line(inp[k], n) for k, n in _LEAD_FIELDS.items() if str(inp.get(k) or "").strip()}
+    if str(inp.get("notes") or "").strip():
+        out["notes"] = str(inp["notes"]).strip()[:5000]
+    if out.get("phone") and len(re.sub(r"\D", "", out["phone"])) < 7:
+        raise ToolError(f"{out['phone']} doesn't look like a phone number.")
+    if out.get("email") and not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", out["email"]):
+        raise ToolError(f"{out['email']} doesn't look like an email address.")
+    if out.get("case_type") and out["case_type"] not in CASE_TYPES:
+        raise ToolError("Case type must be one of: " + ", ".join(CASE_TYPES))
+    return out
+
+
+def _lead_details(f: dict) -> str:
+    said = [f"{_LEAD_LABELS.get(k, k)} {f[k]}" for k in ("name", "phone", "email", "case_type", "source") if f.get(k)]
+    if f.get("notes"):
+        said.append(f"notes \"{t._line(f['notes'], 300)}\"")
+    return "; ".join(said)
+
+
+def _same_person(f: dict, other: dict) -> bool:
+    """Same phone or email, or the same name with nothing on file to tell them apart."""
+    phone, theirs = _digits(f.get("phone")), _digits(other.get("phone"))
+    email, their_email = (str(x.get("email") or "").strip().lower() for x in (f, other))
+    if (phone and phone == theirs) or (email and email == their_email):
+        return True
+    return (str(f.get("name") or "").lower().split() == str(other.get("name") or "").lower().split()
+            and not (phone and theirs) and not (email and their_email))
+
+
+def _prep_lead(attorney, inp):
+    f = _lead_fields(inp)
+    if not f.get("name"):
+        raise ToolError("A lead needs a name. If the caller didn't give one, use what is known, e.g. Unknown caller.")
+    waiting = [{**(e.get("fields") or {}), "name": (e.get("fields") or {}).get("full_name")} for e in t._intakes(attorney)]
+    there = next((o for o in t._leads(attorney) + waiting if _same_person(f, o)), None)
+    if there:
+        raise ToolError(f"{t._line(there.get('name'), 80)} is already in Incoming Leads with that name, phone or email, "
+                        "so I didn't add a second one.")
+    missing = "" if f.get("phone") or f.get("email") else " There's no phone number or email for them."
+    return f, f"Add {f['name']} to Incoming Leads: {_lead_details({**f, 'name': ''}) or 'no other details'}.{missing} Nothing is sent to them."
+
+
+def _run_lead(attorney, inp):
+    from services import conflicts
+    f, _ = _prep_lead(attorney, inp)
+    skipped = []
+    hits = [h for h in conflicts.run_conflict_check([f["name"]], skipped=skipped) if h["source"] != "lead"]
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    record = {"timestamp": stamp, "name": "", "phone": "", "email": "", "case_type": "", "notes": "",
+              "source": "Added by the attorney", **f, "assigned_attorney": attorney, "added_by": "assistant"}
+    storage.write_encrypted_json(shared.LEADS_DIR / f"{stamp}_{secrets.token_hex(6)}_lead.json", record)
+    audit.record("lead_added", actor=attorney, role="attorney")
+    found = " ".join(t._line(conflicts.hit_message(h), 300) for h in conflicts.redact_hits(hits[:5], attorney))
+    return (f"{f['name']} is in Incoming Leads. "
+            + (f"Check before you call, their name is close to one the firm knows: {found}" if found else
+               "Their name matched no client or opposing party."
+               if not skipped else "Some client records couldn't be read, so the name check is incomplete."))
+
+
+def _prep_edit_lead(attorney, inp):
+    """Only leads she added: what someone sent through the website stays as they wrote it."""
+    words = str(inp.get("lead") or "").lower().split()
+    mine = []
+    for path in sorted(shared.LEADS_DIR.glob("*.json"), reverse=True):
+        lead = storage.read_encrypted_json(path)
+        if isinstance(lead, dict) and lead.get("added_by") == "assistant" and not lead.get("archived") \
+                and lead.get("assigned_attorney") == attorney:
+            mine.append((path, lead))
+    hits = [x for x in mine if x[1]["name"].lower().split() == words] or \
+        [x for x in mine if words and set(words) <= set(x[1]["name"].lower().split())]
+    if len(hits) != 1:
+        raise ToolError(("More than one lead I added matches. Give the full name, or change it in the Incoming Leads tab."
+                         if hits else "I can only change leads I added, and none of those has that name."))
+    path, lead = hits[0]
+    if inp.get("remove"):
+        return path, {"archived": True}, f"Take {lead['name']} off Incoming Leads. The record is kept as archived."
+    changes = {k: v for k, v in _lead_fields(inp).items() if v != lead.get(k)}
+    if not changes:
+        raise ToolError("Nothing to change on that lead.")
+    return path, changes, f"Change the lead for {lead['name']}: {_lead_details(changes)}."
+
+
+def _run_edit_lead(attorney, inp):
+    path, changes, _ = _prep_edit_lead(attorney, inp)
+    lead = {**storage.read_encrypted_json(path), **changes}
+    storage.write_encrypted_json(path, lead)
+    audit.record("lead_changed", actor=attorney, role="attorney")
+    return f"{lead['name']} is off Incoming Leads." if changes.get("archived") else f"The lead for {lead['name']} is updated."
+
+
 # ── Billing statements ───────────────────────────────────────────────────────
 
 def _prep_statement(attorney, inp):
@@ -557,7 +663,23 @@ DATA_TOOLS = {
                        "found, unpaid balances. For one client (also open tasks) or all.", _schema({"client": _CLIENT}, [])),
 }
 
+_LEAD_SCHEMA = {
+    "phone": {"type": "string"}, "email": {"type": "string"},
+    "case_type": {"type": "string", "enum": list(CASE_TYPES), "description": "Leave out if it isn't clear"},
+    "source": {"type": "string", "description": "How they reached the firm, e.g. Google Voice voicemail, Referral from Jane Roe"},
+    "notes": {"type": "string", "description": "What they need, court dates, when to call back. Facts given, not guesses."}}
+
 ACTION_TOOLS = {
+    "add_lead": (_prep_lead, _run_lead, "Add lead",
+                 "Add a potential new client to the portal's Incoming Leads tab, from what the attorney says or from a "
+                 "voicemail, text or email he points to. Contacts no one and opens no client file.",
+                 _schema({"name": {"type": "string"}, **_LEAD_SCHEMA}, ["name"])),
+    "edit_lead": (_prep_edit_lead, _run_edit_lead, "Change lead",
+                  "Correct a lead you added with add_lead, or take it off the list (remove). Give only what changes; "
+                  "notes replaces all the notes.",
+                  _schema({"lead": {"type": "string", "description": "The lead's name as it is now"},
+                           "name": {"type": "string", "description": "The corrected name"}, **_LEAD_SCHEMA,
+                           "remove": {"type": "boolean"}}, ["lead"])),
     "sign_document": (_prep_sign, _run_sign, "Sign document",
                       "Put the attorney's /s/ signature on a copy of one Word or PDF document he names. Refuses wills, "
                       "trusts, powers of attorney, sworn or notarized papers and court filings.",

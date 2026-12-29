@@ -3,6 +3,8 @@
 import json
 from datetime import date, timedelta
 
+import pytest
+
 import shared
 from services import assistant_tools as tools, briefing, intake_queue, storage
 
@@ -77,3 +79,72 @@ def test_a_flood_of_intakes_is_capped_but_counted(patch_dirs):
     att = json.loads(tools.get_attention_items(ATTY))
     assert len(att["intakes_awaiting_review"]) == 20 and att["intakes_awaiting_review_count"] == 23
     assert "and 13 more intakes to review" in json.dumps(briefing.build()["sections"])
+
+
+# ── Leads she adds ────────────────────────────────────────────────────────────
+
+DANA = {"name": "Dana Cole", "phone": "(615) 555-0133", "case_type": "Criminal Defense",
+        "source": "Google Voice voicemail", "notes": "DUI in Rutherford County."}
+
+
+def _listed():
+    return json.loads(tools.list_leads(ATTY))["leads"]
+
+
+def test_adds_a_lead_the_portal_tab_shows(attorney_session, monkeypatch):
+    from blueprints import public
+    monkeypatch.setattr(public, "send_lead_email", lambda **k: pytest.fail("a lead he adds is never emailed"))
+    card = tools.prepare_action(ATTY, "add_lead", DANA)["summary"]
+    assert "Dana Cole" in card and "555-0133" in card and "Nothing is sent" in card and _listed() == []
+    assert "matched no client" in tools.run_action(ATTY, "add_lead", DANA)
+    [tab] = attorney_session.get("/portal/attorney/leads-list").get_json()
+    assert {k: tab[k] for k in DANA} == DANA
+    [path] = shared.LEADS_DIR.glob("*.json")
+    assert b"0133" not in path.read_bytes()
+
+
+def test_the_same_person_is_not_added_twice(patch_dirs):
+    tools.run_action(ATTY, "add_lead", DANA)
+    for again in (DANA, {"name": "D. Cole", "phone": "615.555.0133"}, {"name": "dana cole"}):
+        with pytest.raises(tools.ToolError, match="already in Incoming Leads"):
+            tools.run_action(ATTY, "add_lead", again)
+    tools.run_action(ATTY, "add_lead", {"name": "Dana Cole", "phone": "931-555-0177"})      # someone else of that name
+    _intake("Sam Poe", phone="615-555-0100")
+    with pytest.raises(tools.ToolError, match="Sam Poe is already"):
+        tools.run_action(ATTY, "add_lead", {"name": "Samuel", "phone": "6155550100"})
+    assert len(_listed()) == 2
+
+
+@pytest.mark.parametrize("bad", [{"name": " "}, {"name": "A", "phone": "12"}, {"name": "A", "email": "nope"},
+                                 {"name": "A", "case_type": "Piracy"}])
+def test_a_bad_lead_is_refused(patch_dirs, bad):
+    with pytest.raises(tools.ToolError):
+        tools.run_action(ATTY, "add_lead", bad)
+    assert _listed() == []
+
+
+def test_case_types_match_the_new_client_form():
+    import re
+    from pathlib import Path
+    from services import assistant_office
+    form = Path("templates/attorney/_panel_new_client.html").read_text(encoding="utf-8")
+    form = form.split('id="nc-case-type"')[1].split("</select>")[0]
+    assert re.findall(r'<option value="([^"]+)"', form) == list(assistant_office.CASE_TYPES)
+
+
+def test_a_name_the_firm_knows_is_pointed_out(patch_dirs, make_client):
+    make_client("mstone", client_name="Mary Stone", opposing_parties=["Dana Cole"])
+    assert "Check before you call" in tools.run_action(ATTY, "add_lead", DANA)
+
+
+def test_corrects_and_removes_only_leads_she_added(patch_dirs):
+    _lead("Website Person", phone="615-555-0199")
+    with pytest.raises(tools.ToolError, match="only change leads I added"):
+        tools.run_action(ATTY, "edit_lead", {"lead": "Website Person", "remove": True})
+    tools.run_action(ATTY, "add_lead", DANA)
+    tools.run_action(ATTY, "edit_lead", {"lead": "dana", "name": "Dana Coles", "phone": "615-555-0144"})
+    lead = next(l for l in _listed() if l["name"] == "Dana Coles")
+    assert lead["phone"] == "615-555-0144" and lead["notes"] == DANA["notes"]
+    tools.run_action(ATTY, "edit_lead", {"lead": "Dana Coles", "remove": True})
+    assert [l["name"] for l in _listed()] == ["Website Person"]
+    assert len(list(shared.LEADS_DIR.glob("*.json"))) == 2
