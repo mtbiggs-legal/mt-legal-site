@@ -5,7 +5,7 @@ function jobsRender(d) {
   const wrap = document.getElementById("jobs-status");
   if (!wrap) return;
   const when = t => t ? t.replace("T", " ").slice(0, 16) : "not yet";
-  const hour = h => h === null ? "off" : "daily from " + ((h % 12) || 12) + (h < 12 ? " AM" : " PM");
+  const hour = (h, m) => h === null ? "off" : "daily from " + ((h % 12) || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? " AM" : " PM");
   const rows = (d.jobs || []).map(j => {
     const res = j.last_result || {};
     const facts = Object.keys(res).filter(k => typeof res[k] !== "object").map(k => k + ": " + res[k]).join(", ");
@@ -19,7 +19,7 @@ function jobsRender(d) {
     return _el("div", {style: "margin:.4rem 0 .8rem"},
       _el("strong", {textContent: j.title}),
       _el("p", {className: "sec-note", textContent:
-        hour(j.hour) + " · last finished " + when(j.last_finished) + (j.running ? " · running now" : "")
+        hour(j.hour, j.minute) + " · last finished " + when(j.last_finished) + (j.running ? " · running now" : "")
         + (facts ? " · " + facts : "")}),
       j.last_error ? _note("Last try failed: " + j.last_error, true) : null,
       btn);
