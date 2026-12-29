@@ -148,3 +148,26 @@ def test_corrects_and_removes_only_leads_she_added(patch_dirs):
     tools.run_action(ATTY, "edit_lead", {"lead": "Dana Coles", "remove": True})
     assert [l["name"] for l in _listed()] == ["Website Person"]
     assert len(list(shared.LEADS_DIR.glob("*.json"))) == 2
+
+
+def test_a_corrected_name_is_checked_again(patch_dirs, make_client):
+    make_client("mstone", client_name="Mary Stone", opposing_parties=["Dana Coleman"])
+    assert "matched no client" in tools.run_action(ATTY, "add_lead", {**DANA, "name": "Unknown caller"})
+    out = tools.run_action(ATTY, "edit_lead", {"lead": "Unknown caller", "name": "Dana Coleman"})
+    assert "is updated" in out and "Check before you call" in out and "Dana Coleman" in out
+    assert "name" not in tools.run_action(ATTY, "edit_lead", {"lead": "Dana Coleman", "phone": "615-555-0144"})
+    assert "matched no client" in tools.run_action(ATTY, "edit_lead", {"lead": "Dana Coleman", "name": "Zed Quill"})
+
+
+def test_a_correction_cannot_make_two_of_one_person(patch_dirs):
+    tools.run_action(ATTY, "add_lead", DANA)
+    tools.run_action(ATTY, "add_lead", {"name": "Mary Stone", "phone": "615-555-0188"})
+    with pytest.raises(tools.ToolError, match="would match Dana Cole"):
+        tools.run_action(ATTY, "edit_lead", {"lead": "Mary Stone", "phone": DANA["phone"]})
+    tools.run_action(ATTY, "edit_lead", {"lead": "Mary Stone", "notes": "Will"})
+    assert {l["phone"] for l in _listed()} == {DANA["phone"], "615-555-0188"}
+
+
+def test_a_long_note_says_it_was_cut(patch_dirs):
+    card = tools.prepare_action(ATTY, "add_lead", {**DANA, "notes": "x" * 450})["summary"]
+    assert "(and 150 more characters)" in card and "more characters" not in tools.prepare_action(ATTY, "add_lead", DANA)["summary"]

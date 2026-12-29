@@ -336,7 +336,8 @@ def _lead_fields(inp: dict) -> dict:
 def _lead_details(f: dict) -> str:
     said = [f"{_LEAD_LABELS.get(k, k)} {f[k]}" for k in ("name", "phone", "email", "case_type", "source") if f.get(k)]
     if f.get("notes"):
-        said.append(f"notes \"{t._line(f['notes'], 300)}\"")
+        whole = t._line(f["notes"], 5000)
+        said.append(f"notes \"{whole[:300]}\"" + (f" (and {len(whole) - 300} more characters)" if len(whole) > 300 else ""))
     return "; ".join(said)
 
 
@@ -350,34 +351,44 @@ def _same_person(f: dict, other: dict) -> bool:
             and not (phone and theirs) and not (email and their_email))
 
 
+def _already_there(attorney: str, f: dict, but: dict | None = None) -> str:
+    """The name of someone else in Incoming Leads (leads and website intakes) who looks like this person, or ""."""
+    waiting = [{**(e.get("fields") or {}), "name": (e.get("fields") or {}).get("full_name")} for e in t._intakes(attorney)]
+    there = next((o for o in t._leads(attorney) + waiting if o != but and _same_person(f, o)), None)
+    return (t._line(there.get("name"), 80) or "Someone") if there else ""
+
+
+def _name_check(attorney: str, name: str) -> str:
+    """What the conflict check says about a lead's name, in a sentence."""
+    from services import conflicts
+    skipped = []
+    hits = [h for h in conflicts.run_conflict_check([name], skipped=skipped) if h["source"] != "lead"]
+    found = " ".join(t._line(conflicts.hit_message(h), 300) for h in conflicts.redact_hits(hits[:5], attorney))
+    return " ".join(p for p in (
+        f"Check before you call, their name is close to one the firm knows: {found}" if found else "",
+        "Some client records couldn't be read, so the name check is incomplete." if skipped else "",
+        "" if found or skipped else "Their name matched no client or opposing party.") if p)
+
+
 def _prep_lead(attorney, inp):
     f = _lead_fields(inp)
     if not f.get("name"):
         raise ToolError("A lead needs a name. If the caller didn't give one, use what is known, e.g. Unknown caller.")
-    waiting = [{**(e.get("fields") or {}), "name": (e.get("fields") or {}).get("full_name")} for e in t._intakes(attorney)]
-    there = next((o for o in t._leads(attorney) + waiting if _same_person(f, o)), None)
-    if there:
-        raise ToolError(f"{t._line(there.get('name'), 80)} is already in Incoming Leads with that name, phone or email, "
+    if there := _already_there(attorney, f):
+        raise ToolError(f"{there} is already in Incoming Leads with that name, phone or email, "
                         "so I didn't add a second one.")
     missing = "" if f.get("phone") or f.get("email") else " There's no phone number or email for them."
     return f, f"Add {f['name']} to Incoming Leads: {_lead_details({**f, 'name': ''}) or 'no other details'}.{missing} Nothing is sent to them."
 
 
 def _run_lead(attorney, inp):
-    from services import conflicts
     f, _ = _prep_lead(attorney, inp)
-    skipped = []
-    hits = [h for h in conflicts.run_conflict_check([f["name"]], skipped=skipped) if h["source"] != "lead"]
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     record = {"timestamp": stamp, "name": "", "phone": "", "email": "", "case_type": "", "notes": "",
               "source": "Added by the attorney", **f, "assigned_attorney": attorney, "added_by": "assistant"}
     storage.write_encrypted_json(shared.LEADS_DIR / f"{stamp}_{secrets.token_hex(6)}_lead.json", record)
     audit.record("lead_added", actor=attorney, role="attorney")
-    found = " ".join(t._line(conflicts.hit_message(h), 300) for h in conflicts.redact_hits(hits[:5], attorney))
-    return (f"{f['name']} is in Incoming Leads. "
-            + (f"Check before you call, their name is close to one the firm knows: {found}" if found else
-               "Their name matched no client or opposing party."
-               if not skipped else "Some client records couldn't be read, so the name check is incomplete."))
+    return f"{f['name']} is in Incoming Leads. {_name_check(attorney, f['name'])}"
 
 
 def _prep_edit_lead(attorney, inp):
@@ -400,6 +411,9 @@ def _prep_edit_lead(attorney, inp):
     changes = {k: v for k, v in _lead_fields(inp).items() if v != lead.get(k)}
     if not changes:
         raise ToolError("Nothing to change on that lead.")
+    if {"name", "phone", "email"} & set(changes) and (there := _already_there(attorney, {**lead, **changes}, but=lead)):
+        raise ToolError(f"With that change this would match {there}, who is already in Incoming Leads, so I didn't "
+                        "change it. If they're the same person, one of the two can come off the list.")
     return path, changes, f"Change the lead for {lead['name']}: {_lead_details(changes)}."
 
 
@@ -408,7 +422,9 @@ def _run_edit_lead(attorney, inp):
     lead = {**storage.read_encrypted_json(path), **changes}
     storage.write_encrypted_json(path, lead)
     audit.record("lead_changed", actor=attorney, role="attorney")
-    return f"{lead['name']} is off Incoming Leads." if changes.get("archived") else f"The lead for {lead['name']} is updated."
+    if changes.get("archived"):
+        return f"{lead['name']} is off Incoming Leads."
+    return f"The lead for {lead['name']} is updated." + (f" {_name_check(attorney, lead['name'])}" if "name" in changes else "")
 
 
 # ── Billing statements ───────────────────────────────────────────────────────
