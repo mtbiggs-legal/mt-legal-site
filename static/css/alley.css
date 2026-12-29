@@ -1,0 +1,16 @@
+*{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#19293b;font:16px/1.55 system-ui;overflow-wrap:anywhere}header{background:#14283c;color:white;padding:18px}header div,nav,main{max-width:990px;margin:auto}header div,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{justify-content:flex-start;margin-top:14px}main{padding:24px 16px 80px}a{color:#165c65;font-weight:600;text-underline-offset:4px}header a{color:white;text-decoration:none}header nav a{padding:9px 4px}header strong,small{font-size:.76rem;letter-spacing:.11em;text-transform:uppercase}a[aria-current]{color:#fed99c;border-bottom:2px solid}h1,h2,h3{font-family:Georgia,serif;font-weight:500;line-height:1.18;margin:.4em 0}h1{font-size:clamp(2rem,6vw,3rem)}section{background:white;padding:20px;border:1px solid #dedfdc;border-radius:12px;margin:16px 0}article{padding:14px 0;border-top:1px solid #e3e5e5}p{margin:8px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px}input,select,textarea,button{font:inherit;border:1px solid #a2adb3;border-radius:6px;background:white;color:inherit;width:100%;padding:10px;display:block}button{background:#12515a;color:white;width:auto;cursor:pointer;margin:12px 0}label{display:block;margin:6px 0}input[type=search]{max-width:580px}@media print{header,nav,button{display:none}body{background:white}main{padding:0}section{padding:8px;border:0}article,p{break-inside:avoid}}
+.courtbar,.datebar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.courtbar{position:sticky;top:0;background:#f5f4ef;z-index:1;padding:6px 0}
+.courtbar h1{margin:0;font-size:1.8rem}
+.datebar{justify-content:flex-start;align-items:end}
+.datebar label,.datebar button{margin:0}
+.datebar input{width:auto;min-width:0;max-width:100%;min-height:48px}
+.touch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));gap:8px}
+.touch a{display:grid;place-items:center;min-height:48px;padding:10px 6px;text-align:center;background:#e0eeeb;border-radius:8px;text-decoration:none}
+.hearing{margin:14px 0;background:white;border-radius:12px;border:1px solid #d4dfdf}
+.hearing summary{cursor:pointer;padding:18px}
+.hearing summary b{color:#165c65;font-size:1.15rem}
+.hearing>div{border-top:1px solid #dedfdc;padding:12px 16px 16px}
+.warn{display:block;color:#934611;font-size:.9rem}
+progress{width:100%;accent-color:#12515a}
+@media(max-width:520px){header nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;text-align:center}.datebar label{width:100%}.datebar input{flex:1;width:100%}.courtbar+.datebar+.touch{grid-template-columns:repeat(3,1fr)}}

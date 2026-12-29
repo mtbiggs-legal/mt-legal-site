@@ -1311,3 +1311,4 @@ button.doc-file-name:hover { text-decoration: underline; }
   .mc-row .mc-meta { order: 1; flex-basis: 100%; margin: -.35rem 0 0 1.7rem; }
   .mc-row .mc-meta:empty { display: none; }
 }
+.memo-input{padding:.55rem .8rem;font-size:.86rem;color:#223753}.memo-input input{max-width:100%}.memo-input summary{cursor:pointer}

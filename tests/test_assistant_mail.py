@@ -348,7 +348,7 @@ def _chat(name, content="{}", **kw):
 
 def test_every_lookup_is_classified():
     from services import assistant_tools as tools
-    others = {"get_schedule", "get_client_details", "get_attention_items", "get_client_timeline", "list_documents",
+    others = {"alley_desk", "get_schedule", "get_client_details", "get_attention_items", "get_client_timeline", "list_documents",
               "read_document", "search_documents", "get_discovery_review", "list_leads", "read_draft",
               "caseload_report", "check_time_entries", "build_pdf_packet", "get_matter_checklist",
               "read_email_attachment", "get_loose_ends", "list_inbox", "read_inbox_message",

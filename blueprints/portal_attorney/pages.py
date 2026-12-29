@@ -330,3 +330,62 @@ def portal_attorney_dashboard():
         # Log the full traceback server-side; don't ship it to the browser.
         current_app.logger.exception("Attorney dashboard failed")
         return jsonify({"error": "Could not build the dashboard. The details are in the server log."}), 500
+
+
+@portal_attorney_bp.route("/portal/attorney/alley", methods=["GET","POST"])
+@require_attorney
+def alley_desk():
+    from flask import redirect, url_for
+    from services import alley, assistant_tools as tools
+    who = session["username"]
+    page = request.args.get("view","today")
+    target = request.args.get("client","")
+    if page not in ("today","court","marketing","revenue","register","search","packet","closeout"):
+        return "Unknown desk view",404
+    today = alley.nashville_today()
+    ctx = dict(page=page, stages=alley.STAGES, goals=alley.GOALS, today=str(today))
+    try:
+        account = target if page in ("packet","closeout") else request.form.get("client","")
+        if (account or page in ("packet","closeout")) and not load_client_for_attorney(account):
+            raise tools.ToolError("Choose an accessible client account.")
+        if request.method == "POST":
+            if page == "register":
+                values = {k:request.form[k] for k in ("kind","id","revision","label","status","source","track","client",
+                          "on","due","consult","amount","hours","note") if k in request.form}
+                alley.save(who,values)
+                return redirect(url_for(".alley_desk",view="register",saved=1),303)
+            if page == "closeout" and request.form.get("draft") == "yes":
+                for title, lines in alley.closeout(who,target).items():
+                    tools.save_draft_document(who,target,title,"\n\n".join(str(x) for x in lines))
+                return redirect(url_for(".alley_desk",view="closeout",client=target,saved=1),303)
+            if page != "search":
+                return "Unknown command",400
+        if page == "court":
+            from datetime import timedelta
+            when = alley.day(request.args.get("day",str(today)))
+            if not when or not 1900 <= when.year <= 2100:
+                raise tools.ToolError("Choose a valid docket date.")
+            ctx.update(settings=alley.docket(tools._my_clients(who),when), selected=when,
+                       previous=when-timedelta(days=1), following=when+timedelta(days=1))
+        elif page == "marketing":
+            ctx["m"] = alley.marketing(alley.rows(who,tools._my_clients(who,True)),
+                alley.day(request.args.get("start",str(today.replace(month=1,day=1)))),
+                alley.day(request.args.get("end",str(today))),today)
+        elif page in ("today","revenue","register"):
+            ctx["data"] = alley.overview(who,today)
+            if page == "register":
+                ctx["clients"] = tools._my_clients(who,True)
+                ctx["edit"] = next((r for r in ctx["data"]["register"] if r["id"]==request.args.get("edit")),{})
+        elif page == "search":
+            ctx["clients"] = tools._my_clients(who,True)
+            ctx["categories"] = shared.DOCS_CATEGORIES
+            if request.method=="POST":
+                ctx["results"] = alley.knowledge(who,request.form.get("q",""),request.form.get("client",""),
+                                                 request.form.get("category",""))
+        elif page == "packet":
+            ctx["p"] = alley.packet(who,target)
+        elif page == "closeout":
+            ctx["drafts"] = alley.closeout(who,target)
+        return render_template("attorney/alley.html",**ctx)
+    except tools.ToolError as exc:
+        return render_template("attorney/alley.html",page="error",error=str(exc)),400

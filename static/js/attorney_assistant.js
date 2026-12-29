@@ -288,3 +288,73 @@ document.addEventListener("DOMContentLoaded", function () {
     if (e.key === "Escape" && document.getElementById("asst-drawer").classList.contains("open")) closeAssistant();
   });
 });
+
+// No recording permission and no audio upload. Transcribe a local clip only
+// when the browser explicitly supports installed on-device recognition.
+document.addEventListener("DOMContentLoaded", function () {
+  const picker = document.getElementById("alley-memo");
+  const notice = document.getElementById("memo-status");
+  const field = document.getElementById("asst-input");
+  if (!picker || !field) return;
+  const fallback = "Use keyboard dictation or paste a Voice Memos transcript. No audio was uploaded.";
+  picker.addEventListener("change", async function () {
+    const file = picker.files[0];
+    if (!file) return;
+    picker.disabled = true;
+    let ctx, speech, timer;
+    const startChat = document.getElementById("asst-chats")?.value;
+    try {
+      if (file.size > 12000000) throw Error("File too large.");
+      let text;
+      if (file.name.toLowerCase().endsWith(".txt")) {
+        text = await file.text();
+      } else {
+        const Engine = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Engine || !Engine.available || !("processLocally" in Engine.prototype) ||
+            await Engine.available({langs:["en-US"], processLocally:true}) !== "available") {
+          throw Error("Local English speech recognition unavailable.");
+        }
+        ctx = new AudioContext();
+        const clip = await ctx.decodeAudioData(await file.arrayBuffer());
+        if (clip.duration > 120) throw Error("Limit clips to two minutes.");
+        const source = ctx.createBufferSource();
+        source.buffer = clip;
+        const dest = ctx.createMediaStreamDestination();
+        source.connect(dest);
+        speech = new Engine();
+        speech.lang = "en-US";
+        speech.processLocally = true;
+        speech.continuous = true;
+        if (!speech.processLocally) throw Error("Local recognition required.");
+        notice.textContent = "Transcribing on this device…";
+        text = await new Promise((resolve,reject) => {
+          let transcript = "", finished = false;
+          timer = setTimeout(() => reject(Error("Timed out.")), (clip.duration + 12)*1000);
+          speech.onstart = () => source.start();
+          source.onended = () => { finished = true; speech.stop(); };
+          speech.onresult = e => {
+            transcript = Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript).join(" ");
+          };
+          speech.onerror = () => reject(Error("Cannot transcribe this clip."));
+          speech.onend = () => finished ? resolve(transcript) : reject(Error("Incomplete clip."));
+          speech.start(dest.stream.getAudioTracks()[0]);
+        });
+      }
+      if (!text.trim() || text.includes("\0") || text.length + field.value.length + 1 > 8000)
+        throw Error("Transcript empty, invalid or too long.");
+      if (_asstBusy || startChat !== document.getElementById("asst-chats")?.value)
+        throw Error("Chat changed. Reopen the intended conversation.");
+      field.value = [field.value,text.trim()].filter(Boolean).join("\n");
+      notice.textContent = "Check names, dates and time before sending. Only use your own instructions.";
+      field.focus();
+    } catch (err) {
+      notice.textContent = err.message + " " + fallback;
+    } finally {
+      clearTimeout(timer);
+      if (speech) speech.abort();
+      if (ctx) ctx.close();
+      picker.value = "";
+      picker.disabled = false;
+    }
+  });
+});
