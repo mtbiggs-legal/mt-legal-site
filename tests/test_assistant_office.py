@@ -204,19 +204,23 @@ def test_the_firms_engagement_letters_are_already_signed():
 @pytest.mark.parametrize("body, signed", [
     ("Sign Greer's fee agreement.", True),
     ("Look at Greer's fee agreement.", False),                 # never asked for a signature
-    ("Sign that paper for Greer.", False),                     # which one?
-    ("Sign the fee agreement.", False),                        # whose?
+    ("Sign that paper for Greer.", True),                      # done, and marked to check
+    ("Sign the fee agreement.", True),
     ("Don't sign Greer's fee agreement yet.", False),
     ("Can you please sign Greer's fee agreement?", True),
     ("Hi Alley, sign Greer's fee agreement.", True),
     ("Tomorrow Greer will\nsign the fee agreement.", False),        # a wrapped line
     ("Greer's file is ready.\n\nPlease sign Greer's fee\nagreement", True),
     ("Greer wants to sign the fee agreement.", False),
-    ("Greer, sign the fee agreement.", False),
+    ("Not urgent. Sign Greer's fee agreement, and don't send it yet.", True),
+    ("I need you to get Greer's fee agreement signed.", True),
     ("Greer signed the fee agreement.", False),
     ("Did Greer sign the fee agreement?", False),
     ("Have Greer review and sign the fee agreement.", False),
-    ("Sign Greer's agreement.", False),                        # only part of its name
+    ("Sign Greer's agreement.", True),
+    ("Sign Greer's fee agreement once he pays.", False),
+    ("Sign Greer's fee agreement. Wait until he pays first.", False),
+    ("Sign Greer's fee agreement. Actually, not\nyet.", False),
 ])
 def test_by_email_only_a_document_he_names_is_signed(box, monkeypatch, body, signed):
     _put("Fee_Agreement.docx", docx_writer.text_to_docx("Fee", LETTER))
@@ -225,15 +229,18 @@ def test_by_email_only_a_document_he_names_is_signed(box, monkeypatch, body, sig
     mail.check(box, NOW)
     copies = list((shared.CLIENT_FILES_DIR / "tgreer" / "documents" / "Drafts").glob("*_attorney_signed*"))
     assert bool(copies) is signed and ("What I didn't do" in _body(box)) is not signed
+    assert "reply yes" not in _body(box)
+    exact = "fee" in body.lower().replace("\n", " ") and "Greer" in body
+    assert ("Please check:" in _body(box)) is (signed and not exact)
 
 
 def test_a_plain_yes_to_the_shown_document_signs_it(box, monkeypatch):
     _put("Fee_Agreement.docx", docx_writer.text_to_docx("Fee", LETTER))
     use = _use("sign_document", {"client": "greer", "document": "Drafts/Fee_Agreement.docx"})
     _script(monkeypatch, use, _say("Which one?"), use, _say("Done."))
-    _email(box, body="Sign that paper for Greer.", subject="", thread="t1", ago=120)
+    _email(box, body="Is that paper for Greer ready?", subject="", thread="t1", ago=120)
     mail.check(box, NOW - 90)
-    assert "reply yes" in _body(box)
+    assert "didn't ask for this" in _body(box) and "reply yes" not in _body(box)
     _email(box, id="m2", body="yes", subject="Re: hi", thread="t1", ago=5)
     mail.check(box, NOW)
     assert "Signed copy saved" in _body(box)
@@ -242,25 +249,25 @@ def test_a_plain_yes_to_the_shown_document_signs_it(box, monkeypatch):
 @pytest.mark.parametrize("words, letter, fee", [
     ("Sign Greer's engagement letter. The fee agreement still has a typo.", True, False),
     ("The fee agreement for Greer has a typo.\n\nPlease sign the engagement letter.", True, False),
-    ("Sign Greer's engagement letter and send the fee agreement.", False, False),         # unclear: reply yes
+    ("Sign Greer's engagement letter and send the fee agreement.", True, True),           # both in the order
     ("Greer engagement letter\n\nPlease sign this", True, False),                         # named in the subject
-    ("Greer engagement letter\n\nThe fee agreement has a typo. Sign it.", False, False),
-    ("Sign Greer's engagement letter. Sign Greer's fee agreement.", False, False),
-    ("Greer engagement letter\n\nThe agreement has a typo. Sign it.", False, False),
+    ("Greer engagement letter\n\nThe fee agreement has a typo. Sign it.", True, True),
+    ("Sign Greer's engagement letter. Sign Greer's fee agreement.", True, True),
+    ("Greer engagement letter\n\nThe agreement has a typo. Sign it.", True, False),
 ])
 def test_only_the_document_he_asks_to_have_signed(words, letter, fee):
     for name, ok in (("Engagement_Letter.docx", letter), ("Fee_Agreement.docx", fee)):
         _put(name, docx_writer.text_to_docx("x", LETTER))
     for name, ok in (("Engagement_Letter.docx", letter), ("Fee_Agreement.docx", fee)):
         why = mail._blocked(ATTY, {"name": "sign_document", "input": {"client": "greer", "document": name}}, words)
-        assert (why == "") is ok and (ok or "reply yes" in why), (name, why)
+        assert (why == "") is ok and (ok or "different document" in why), (name, why)
 
 
 @pytest.mark.parametrize("words, greer, jones", [
     ("Sign Greer's fee agreement. Ann Jones is coming in tomorrow.", True, False),
     ("Ann Jones called.\n\nSign the fee agreement for Travis Greer.", True, False),
-    ("Sign the fee agreement. Greer and Ann Jones are both waiting.", False, False),
-    ("Sign the fee agreement for Greer and Ann Jones.", False, False),
+    ("Sign the fee agreement. Greer and Ann Jones are both waiting.", True, True),
+    ("Sign the fee agreement for Greer and Ann Jones.", True, True),
 ])
 def test_only_the_client_he_asks_about(make_client, words, greer, jones):
     make_client("ajones", client_name="Ann Jones")
@@ -268,53 +275,58 @@ def test_only_the_client_he_asks_about(make_client, words, greer, jones):
     for who, ok in (("tgreer", greer), ("ajones", jones)):
         client_files.write(who, "Drafts", "Fee_Agreement.docx", data)
         why = mail._blocked(ATTY, {"name": "sign_document", "input": {"client": who, "document": "Fee_Agreement.docx"}}, words)
-        assert (why == "") is ok and (ok or "reply yes" in why), (who, why)
+        assert (why == "") is ok and (ok or "different client" in why), (who, why)
     client_files.write("ajones", "Motions", "Motion.pdf", _pdf(["MOTION"]))
     act = {"name": "prepare_filing", "input": {**_filing(), "client": "ajones"}}
-    assert "reply yes" in mail._blocked(ATTY, act, "Prepare Greer's motion, serve da@court.example. Ann Jones called.")
+    own = "Prepare Greer's motion, serve da@court.example."
+    assert "different client" in mail._blocked(ATTY, act, own)
+    assert "more than one client" in mail._doubt(ATTY, act, own + " Ann Jones called.")
 
 
-def test_a_client_named_only_in_an_older_email_is_not_enough():
+def test_a_client_named_only_in_an_older_email_is_marked():
     _put("Fee_Agreement.docx", docx_writer.text_to_docx("x", LETTER))
     act = {"name": "sign_document", "input": {"client": "greer", "document": "Fee_Agreement.docx"}}
     older = "what is next for greer? sign the fee agreement"
-    assert "reply yes" in mail._blocked(ATTY, act, older, now="sign the fee agreement")
-    assert not mail._blocked(ATTY, act, older, now="sign the fee agreement", carried_on=lambda *a: True)
+    assert not mail._blocked(ATTY, act, older, now="sign the fee agreement")
+    assert "didn't name the client" in mail._doubt(ATTY, act, older, now="sign the fee agreement")
+    assert not mail._doubt(ATTY, act, older, now="sign the fee agreement", carried_on=lambda *a: True)
 
 
 def test_a_filler_word_in_a_file_name_does_not_win():
     for name, folder in (("Fee_Agreement.docx", "Drafts"), ("fee_agreement_today.docx", "Other")):
         _put(name, docx_writer.text_to_docx("x", LETTER), folder)
     act = {"name": "sign_document", "input": {"client": "greer", "document": "Other/fee_agreement_today.docx"}}
-    assert "reply yes" in mail._blocked(ATTY, act, "Sign Greer's fee agreement today.")
+    assert "one document exactly" in mail._doubt(ATTY, act, "Sign Greer's fee agreement today.")
 
 
-def test_a_filing_email_that_names_two_documents_asks():
+def test_a_filing_email_that_names_two_documents_is_marked():
     for name in ("Motion_to_Suppress.pdf", "Witness_Notes.pdf"):
         _put(name, _pdf(["x"]), "Motions")
-    ask = lambda name, words: mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(document=name)}, words)
+    act = lambda name: {"name": "prepare_filing", "input": _filing(document=name)}
     only = "Prepare Greer's motion to suppress, serve da@court.example."
-    assert ask("Motion_to_Suppress.pdf", only) == "" and "reply yes" in ask("Witness_Notes.pdf", only)
-    _put("Notes.pdf", _pdf(["x"]), "Motions")
-    assert "reply yes" in ask("Motions/Notes.pdf", "Prepare Greer's motion, serve da@court.example. Keep the notes private.")
-    assert "reply yes" in ask("Witness_Notes.pdf", only + " Keep the witness notes private.")
+    assert mail._blocked(ATTY, act("Motion_to_Suppress.pdf"), only) == mail._doubt(ATTY, act("Motion_to_Suppress.pdf"), only) == ""
+    assert "different document" in mail._blocked(ATTY, act("Witness_Notes.pdf"), only)
+    both = only + " Keep the witness notes private."
+    assert "one document exactly" in mail._doubt(ATTY, act("Witness_Notes.pdf"), both)
 
 
-def test_a_clients_lookalike_file_is_not_signed():
+def test_a_clients_lookalike_file_is_marked():
     data = docx_writer.text_to_docx("Fee", LETTER)
     _put("Flat_Fee_Agreement.docx", data)
     act = lambda n: {"name": "sign_document", "input": {"client": "greer", "document": n}}
-    ask = lambda n, words: mail._blocked(ATTY, act(n), words)
+    ask = lambda n, words: mail._doubt(ATTY, act(n), words)
     assert ask("Drafts/Flat_Fee_Agreement.docx", "please sign greer's flat fee agreement") == ""
     _put("please_sign.docx", data, "Other")
     _put("Fee_Agreement.docx", data, "Other")
-    assert "reply yes" in ask("Other/please_sign.docx", "please sign greer's flat fee agreement")
-    assert "reply yes" in ask("Other/Fee_Agreement.docx", "sign greer's fee agreement")
-    assert "reply yes" in ask("Other/Fee_Agreement.docx", "sign greer's flat_fee_agreement.docx")      # part of another name
-    _put("Flat_Fee_Agreement.docx", data, "Other")                                                     # same name, two folders
-    assert "reply yes" in ask("Other/Flat_Fee_Agreement.docx", "sign greer's flat_fee_agreement.docx")
-    _put("Greer_Fee_Agreement.docx", data, "Other")                 # typed with spaces, still not the short one
-    assert "reply yes" in ask("Other/Fee_Agreement.docx", "sign greer's fee agreement.docx and greer fee_agreement.docx")
+    assert "different document" in mail._blocked(ATTY, act("Other/please_sign.docx"), "please sign greer's flat fee agreement")
+    assert "More than one" in mail._blocked(ATTY, act("Other/Fee_Agreement.docx"), "sign greer's flat_fee_agreement.docx")   # part of another name
+    assert not mail._blocked(ATTY, act("Drafts/Flat_Fee_Agreement.docx"), "sign greer's flat fee agreement")
+    _put("Flat_Fee_Agreement.docx", data, "Other")             # the same name twice, named in the subject only
+    assert "More than one" in mail._blocked(ATTY, act("Other/Flat_Fee_Agreement.docx"), "greer flat fee agreement\n\nplease sign this")
+    for folder in ("Motions", "Other"):
+        _put("Motion.pdf", _pdf(["MOTION"]), folder)
+    filing = {"name": "prepare_filing", "input": _filing(document="Motions/Motion.pdf", approve_signature=True)}
+    assert "More than one" in mail._blocked(ATTY, filing, "prepare greer's motion and sign it, serve da@court.example")
     earlier = "sign greer's flat fee agreement"                 # asked in an older email of the thread
     assert mail._blocked(ATTY, act("Drafts/Flat_Fee_Agreement.docx"), earlier, now="thanks, how is greer?")
 
@@ -413,7 +425,7 @@ def test_an_attachment_cannot_pick_the_client(box, monkeypatch):
     _script(monkeypatch, _use("file_email_attachment", {"client": "greer", "attachment": "m1#1", "folder": "Other"}), _say("Ok."))
     _email(box, body="What is this?", subject="", attachments=["a.pdf"])
     mail.check(box, NOW)
-    assert "doesn't clearly name this client" in _body(box)
+    assert "didn't ask for this" in _body(box)
     assert not (shared.CLIENT_FILES_DIR / "tgreer" / "documents" / "Other" / "a.pdf").exists()
 
 
@@ -558,38 +570,36 @@ def test_a_conflict_stops_it(invites, name, opposing):
     assert not invites
 
 
-@pytest.mark.parametrize("body, ok", [("Take John Smith\u2019s case.", True), ("Take the Smith case.", False), ("Take the new case.", False)])
-def test_by_email_he_has_to_name_the_person(box, monkeypatch, invites, body, ok):
+@pytest.mark.parametrize("body, ok", [("Take John Smith\u2019s case.", True), ("Take the Smith case.", True), ("Take the new case.", True),
+                                      ("What does John Smith want?", False), ("Don\u2019t take John Smith\u2019s case.", False)])
+def test_by_email_he_has_to_order_it(box, monkeypatch, invites, body, ok):
     _intake()
     _script(monkeypatch, _use("approve_intake", {"name": "John Q. Smith"}), _say("Ok."))
     _email(box, body=body, subject="")
     mail.check(box, NOW)
     assert bool(_opened()) is ok and bool(invites) is ok, _body(box)
-
-
-def test_a_strangers_name_cannot_be_everyday_words(invites):
-    for name, words in (("Take The", "take the new case"), ("New Case", "take the new case"), ("Smith", "take smith")):
-        _intake(name, "")
-        assert mail._blocked(ATTY, {"name": "approve_intake", "input": {"name": name}}, words)
+    assert "reply yes" not in _body(box) and ("Please check" in _body(box)) is ok      # he never wrote the Q.
 
 
 def test_naming_someone_is_not_taking_the_case(invites):
     _intake()
     ask = lambda words: mail._blocked(ATTY, {"name": "approve_intake", "input": {"name": "John Q. Smith"}}, words)
     assert ask("take john smith's case") == ""
-    for words in ("what did john smith want?", "don't take john smith's case", "wait to approve john smith"):
-        assert "reply yes" in ask(words)
-    _intake("John Smith")                                      # a second form that reads the same
-    assert "reply yes" in ask("take john smith's case")
+    for words in ("take a look at john smith's case", "take another look at john smith's intake",
+                  "open john smith's file and tell me what he wrote", "take care of john smith's intake email", "open the attachment from john smith", "take john smith's case. wait until monday.",
+                  "what did john smith want?", "don't take john smith's case", "wait to approve john smith"):
+        assert "didn't ask" in ask(words)
+    _intake("Ann Poe", "")
+    assert "More than one" in ask("take the new case") and ask("take the smith case") == ""
 
 
 def test_a_yes_approves_the_intake_she_named(box, monkeypatch, invites):
     _intake()
     use = _use("approve_intake", {"name": "John Q. Smith"})
-    _script(monkeypatch, use, _say("Is that right?"), use, _say("Done."))
-    _email(box, body="Take the Smith case.", subject="", thread="t1", ago=120)
+    _script(monkeypatch, use, _say("John Smith."), use, _say("Done."))
+    _email(box, body="Who is the Smith intake?", subject="", thread="t1", ago=120)
     mail.check(box, NOW - 90)
-    assert not _opened() and "reply yes" in _body(box)
+    assert not _opened() and "didn't ask for this" in _body(box)
     _email(box, id="m2", body="Yes", subject="Re: hi", thread="t1", ago=5)
     mail.check(box, NOW)
     assert len(_opened()) == 1
@@ -712,7 +722,8 @@ def test_edits_time_by_email_and_from_a_follow_up(box, monkeypatch):
 
 def test_a_time_edit_needs_the_client_named_after_others_text():
     act = {"name": "edit_time_entry", "input": {"client": "greer", "entry": "0-x", "hours": 2}}
-    assert "name this client" in mail._blocked(ATTY, act, "fix the call", others_text=True)
+    assert "which client" in mail._blocked(ATTY, act, "fix the call", others_text=True)
+    assert not mail._blocked(ATTY, act, "fix the call", others_text=True, told="travis greer has one call logged.")
     assert not mail._blocked(ATTY, act, "fix the greer call", others_text=True)
 
 
@@ -760,36 +771,30 @@ def test_filing_package_says_what_is_missing():
 
 @pytest.mark.parametrize("own, inp, ok", [
     ("Prepare Greer's motion, serve da@court.example", {}, True),
-    ("Prepare the motion, serve da@court.example", {}, False),                          # whose?
+    ("Prepare the motion, serve da@court.example", {}, True),                           # done, and marked
     ("Prepare Greer's motion", {}, False),                                              # address from nowhere
     ("Prepare Greer's motion, serve da@court.example", {"approve_signature": True}, False),
-    ("I read the final motion for Greer. Sign it, serve da@court.example.", {"approve_signature": True}, False),       # always a reply of yes
+    ("I read the final motion for Greer. Sign it, serve da@court.example.", {"approve_signature": True}, True),
 ])
 def test_filing_limits_by_email(own, inp, ok):
     _put("Motion.pdf", _pdf(["MOTION"]), "Motions")
-    private = _filing(document=_put("Strategy_Memo.pdf", _pdf(["x"])).name)
-    why = mail._blocked(ATTY, {"name": "prepare_filing", "input": private}, own)
-    assert ("client can see" if "Greer" in own else "name this client") in why
-    why = mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(**inp)}, own)
-    assert (why == "") is ok, why
-    assert not mail._blocked(ATTY, {"name": "prepare_filing", "input": _filing(**inp)}, "yes", agreed=True,
-                             carried_on=lambda *a: True)
+    act = {"name": "prepare_filing", "input": _filing(**inp)}
+    why = mail._blocked(ATTY, act, own)
+    assert (why == "") is ok and "reply yes" not in why, why
+    assert ("didn't name the client" in mail._doubt(ATTY, act, own)) is ("Greer" not in own)
 
 
-def test_a_yes_prepares_the_filing_she_described(box, monkeypatch):
+def test_an_order_to_sign_a_filing_is_enough(box, monkeypatch):
     _put("Motion.pdf", _pdf(["MOTION"]), "Motions")
-    use = _use("prepare_filing", _filing(approve_signature=True))
-    _script(monkeypatch, use, _say("Have you read it?"), use, _say("Done."))
-    _email(box, body="Prepare the motion, serve da@court.example", subject="", thread="t1", ago=120)
-    mail.check(box, NOW - 90)
-    assert not storage.load_client("tgreer").get("filings")
-    assert "you've read the final version. If you have, reply yes" in " ".join(_body(box).split())
-    _email(box, id="m2", body="yes", subject="Re: hi", thread="t1", ago=5)
+    _script(monkeypatch, _use("prepare_filing", _filing(approve_signature=True)), _say("Done."))
+    _email(box, body="Prepare Greer's motion and sign it, serve da@court.example", subject="")
     mail.check(box, NOW)
     assert storage.load_client("tgreer")["filings"][0]["signature_approved"] is True
+    assert "mean you've read the final version" in " ".join(_body(box).split())
 
 
 def test_the_statement_and_filing_need_the_client_named_after_others_text():
+    _put("Motion.pdf", _pdf(["MOTION"]), "Motions")
     for name, inp in (("issue_statement", {"client": "greer"}), ("prepare_filing", _filing()),
                       ("set_court_reminders", {"on": True})):
         assert mail._blocked(ATTY, {"name": name, "input": inp}, "do it", others_text=True)
@@ -835,13 +840,13 @@ def test_files_one_when_he_asks_by_email(box, monkeypatch):
     assert _license().exists() and "from travis@client.example" in _body(box)
 
 
-def test_by_email_an_unconfirmed_sender_is_not_filed(box, monkeypatch):
+def test_by_email_an_unconfirmed_sender_is_marked(box, monkeypatch):
     _arrives(box, ok=False)
     assert "couldn't confirm the sender" in tools.prepare_action(ATTY, "file_email_attachment", FILE_IT)["summary"]
     _script(monkeypatch, _use("file_email_attachment", FILE_IT), _say("Ok."))
     _email(box, body="Save what Travis Greer sent me to his file.")
     mail.check(box, NOW)
-    assert not _license().exists() and "couldn't confirm who sent" in _body(box)
+    assert _license().exists() and "Please check: Gmail couldn't confirm who sent" in _body(box)
 
 
 def test_one_clients_email_never_goes_in_anothers_file(box, make_client):
@@ -865,43 +870,25 @@ def test_mail_she_may_not_read_keeps_its_attachments(box, extra):
 
 
 @pytest.mark.parametrize("words,filed", [
-    ("Save what Travis Greer sent me to his file.", False),
-    ("Save the email from travis.greer@mail.example to Travis Greer's file.", True),
+    ("Save what Travis Greer sent me to his file.", True),
+    ("Can you put this one in Greer's file?", True),
     ("Don\u2019t save the email from travis.greer@mail.example to Travis Greer's file.", False),
-    ("Is travis.greer@mail.example really Travis Greer?", False),
+    ("You shouldn\u2019t save that to Travis Greer's file.", False),
     ("Is travis.greer@mail.example the address in Travis Greer's file?", False),
-    ("You shouldn\u2019t save the email from travis.greer@mail.example to Travis Greer's file.", False),
-    ("You cannot file the email from travis.greer@mail.example in Travis Greer's file.", False),
-    ("Add a note to Travis Greer's file that the email from travis.greer@mail.example looks fake.", False),
-    ("Add travis.greer@mail.example to Travis Greer's file.", False),
-    ("Save the email from travis.greer@mail.example to Travis Greer's file if it's really him.", False),
-    ("Save the plea offer to Travis Greer's file. Who is travis.greer@mail.example?", False),
-    ("Save the email from travis.greer@mail.example. What's in Travis Greer's file?", False),
-    ("Hi Alley, can you save what travis.greer@mail.example sent to Travis Greer's file?", True),
-    ("Please put the attachment from\ntravis.greer@mail.example in Greer's file. Thanks!", True),
-    ("Save the email from xtravis.greer@mail.example to Travis Greer's file.", False),
-    ("Save the email from travis.greer@mail.example.org to Travis Greer's file.", False)])
-def test_by_email_a_lookalike_address_must_be_typed(box, monkeypatch, words, filed):
-    _arrives(box, "Travis Greer <travis.greer@mail.example>")
-    _script(monkeypatch, _use("file_email_attachment", FILE_IT), _say("Ok."))
-    _email(box, body=words)
-    mail.check(box, NOW)
-    assert _license().exists() is filed
-    assert filed or "came from travis.greer@mail.example, which isn't Travis Greer's address on file" in _body(box)
-
-
-def test_by_email_a_typed_address_goes_only_to_the_client_that_sentence_names(box, make_client):
+    ("Save it to Mary Stone's file.", False)])
+def test_by_email_an_unknown_address_is_filed_and_marked(box, make_client, monkeypatch, words, filed):
     make_client("mstone", client_name="Mary Stone", email="mary@stone.example")
     _arrives(box, "Travis Greer <travis.greer@mail.example>")
-    ask = "Save the email from travis.greer@mail.example to {} file."
-    assert office.sender_problem(ATTY, FILE_IT, ask.format("Travis Greer's")) == ""
-    for whose in ("Mary Stone's", "Travis Greer's and Mary Stone's", "the"):
-        assert "isn't Travis Greer's address" in office.sender_problem(ATTY, FILE_IT, ask.format(whose))
+    _script(monkeypatch, _use("read_inbox_message", {"id": "in1"}), _use("file_email_attachment", FILE_IT, "tu_2"), _say("Ok."))
+    _email(box, body=words, subject="")
+    mail.check(box, NOW)
+    assert _license().exists() is filed
+    assert ("came from travis.greer@mail.example, which isn't Travis Greer's address on file" in " ".join(_body(box).split())) is filed
 
 
 def test_a_caller_name_alone_is_not_the_client(box):
     _arrives(box, "Google Voice <voice-noreply@google.com>", subject="New voicemail from Travis Greer")
-    assert "isn't Travis Greer's address" in office.sender_problem(ATTY, FILE_IT, "Save Travis Greer's voicemail to his file")
+    assert "isn't Travis Greer's address" in office.sender_problem(ATTY, FILE_IT)
 
 
 def test_a_past_clients_email_is_still_theirs(box, make_client):

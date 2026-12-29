@@ -521,28 +521,28 @@ def test_an_old_exchange_is_not_brought_up(box, monkeypatch, court):
 
 
 @pytest.mark.parametrize("client, body, ran", [
-    ("bstone", "can you set it for 9am", False),                          # she never mentioned Stone to him
-    ("tgreer", "Handle this." + FORWARD, False),                          # someone else's words came with it
+    ("bstone", "can you set it for 9am", True),                           # done, and marked
+    ("tgreer", "Handle this." + FORWARD, True),
 ])
-def test_she_still_cannot_be_steered_to_another_client(box, monkeypatch, court, client, body, ran):
+def test_a_client_he_did_not_name_is_marked(box, monkeypatch, court, client, body, ran):
     storage.update_client_atomic("bstone", lambda c: c.update(next_court_date="2026-12-29"))
     _script(monkeypatch, ASK, _say("You have one court date, Dec 29 for Travis Greer, but no time is on file."),
             _use("update_case_info", {"client": client, "changes": {"next_court_time": "9:00 AM"}}), _say("Which client?"))
     _first(box)
     _email(box, "m2", body, "Re: Next week", thread="tm1", ago=-60)
     mail.check(box, NOW + 90)
-    assert bool(_court_time(client)) is ran and "What I didn't do" in _body(box)
+    assert bool(_court_time(client)) is ran and "Please check: Your email didn't name the client" in _body(box)
 
 
-def test_sending_needs_one_clear_client_and_a_yes_is_enough(box, monkeypatch, court):
+def test_sending_needs_one_clear_client(box, monkeypatch, court):
     message = ("send_client_message", {"client": "tgreer", "text": "Court is at 9."})
     _script(monkeypatch, ASK, _say("You have two: Travis Greer on Dec 29 and Bella Stone on Dec 30."),
             _use(*message, "tu_a"), _say("Did you mean Greer?"), _use(*message, "tu_b"), _say("Sent."))
     _first(box, "You have two: Travis")
     _email(box, "m2", "let him know it's at 9", "Re: Next week", thread="tm1", ago=-60)
     mail.check(box, NOW + 90)
-    assert not storage.load_client("tgreer").get("messages") and "What I didn't do" in _body(box)
-    _email(box, "m3", "yes", "Re: Next week", thread="tm1", ago=-120)
+    assert not storage.load_client("tgreer").get("messages") and "which client you meant" in _body(box)
+    _email(box, "m3", "Greer", "Re: Next week", thread="tm1", ago=-120)
     mail.check(box, NOW + 150)
     assert storage.load_client("tgreer")["messages"][-1]["text"] == "Court is at 9.", _body(box)
 
@@ -555,7 +555,7 @@ def test_only_a_yes_to_the_exact_message_sends_it(box, monkeypatch, court, reply
     ask = lambda t, i: _use("send_client_message", {"client": "tgreer", "text": t}, i)
     _script(monkeypatch, ASK, ask("Court is at 9.", "tu_a"), _say("I need your OK first."), ask(text, "tu_b"), _say("Ok."))
     _first(box, "I need your OK")
-    assert "Court is at 9." in _body(box) and "reply yes" in _body(box)
+    assert "Court is at 9." in _body(box) and "didn't ask for this" in _body(box) and "reply yes" not in _body(box)
     _email(box, "m2", reply, "Re: Next week", thread="tm1", ago=-60)
     mail.check(box, NOW + 90)
     assert bool(storage.load_client("tgreer").get("messages")) is sent, _body(box)
@@ -723,14 +723,13 @@ def test_adds_a_lead_he_emails(box, monkeypatch):
     ("Hi Alley, can you add this morning's voicemail as a lead?", True), ("Read this and add her as a lead", True),
     ("What does this person want?", False), ("Is this a potential new client?", False), ("Did you add this as a lead?", False),
     ("Summarize this voicemail.", False), ("Add a task to call them back.", False), ("Potential plea deal below", False),
-    ("Add a task to call this one back. We have enough leads.", False),
     ("New lead below. Do not add it yet.", False), ("Don\u2019t add this as a lead, just tell me what it says.", False)])
 def test_a_forwarded_message_cannot_add_itself(box, monkeypatch, words, added):
     _script(monkeypatch, _use("add_lead", LEAD), _say("Ok."))
     _email(box, body=words + FORWARDED, subject="Fwd: voicemail")
     mail.check(box, NOW)
     assert bool(_leads()) is added
-    assert added or "reply yes" in _body(box)
+    assert added or "didn't ask for this" in _body(box)
 
 
 def test_a_leads_name_counts_as_other_peoples_text(monkeypatch):
@@ -751,47 +750,26 @@ def test_a_follow_up_corrects_the_lead(box, monkeypatch):
     assert _leads() == [("Dana Cole", "615-555-0144")]
 
 
-def test_a_new_number_for_a_lead_must_be_his(box, monkeypatch):
+def test_a_new_number_from_a_forwarded_message_is_marked(box, monkeypatch):
     from services import assistant_tools as tools
     tools.run_action("Endocide", "add_lead", LEAD)
     _script(monkeypatch, _use("edit_lead", {"lead": "Dana Cole", "phone": "900-555-0000"}), _say("Ok."))
     _email(box, body="Update the lead for Dana Cole from this." + FORWARDED.replace("615-555-0133", "900-555-0000"),
            subject="Fwd: voicemail")
     mail.check(box, NOW)
-    assert _leads() == [("Dana Cole", "615-555-0133")] and "own words" in _body(box)
+    assert _leads() == [("Dana Cole", "900-555-0000")] and "Please check: These came from what I read" in _body(box)
 
 
-@pytest.mark.parametrize("words,change,done", [
-    ("What does this say?", {"remove": True}, False),
-    ("What does this say about Dana Cole?", {"remove": True}, False),
-    ("Don\u2019t take Dana Cole off the list.", {"remove": True}, False),
-    ("Take Dana Cole off the leads list.", {"remove": True}, True),
-    ("Hi Alley, please remove Dana from incoming leads", {"remove": True}, True),
-    ("Take a look at what Dana Cole sent.", {"remove": True}, False),
-    ("Remove Dana Cole's hearing from my calendar.", {"remove": True}, False),
-    ("Remove Mary Stone.", {"remove": True}, False),
-    ("Mary Stone's number is 615-555-0144", {"phone": "615-555-0144"}, False),
-    ("Dana Cole's number is 615-555-0144", {"phone": "615-555-0144"}, True),
-    ("What does this say about Dana Cole?", {"phone": "9/0/0/5/5/5/0/0/0/0"}, False),
-    ("What does this say about Dana Cole?", {"phone": "900-555-0000 615-555-0133"}, False),
-    ("What does this say about Dana Cole?", {"email": "dana@\u0435vil.example"}, False),
-    ("What does this say about Dana Cole?", {"notes": "Not interested"}, False),
-    ("Add to Dana Cole's notes: court Tuesday, wants a call", {"notes": "Court Tuesday, wants a call"}, True),
-    ("What does this say?", {"notes": "Not interested"}, False),
-    ("What does this say?", {"name": "Someone Else"}, False),
-    ("Update Dana Cole's notes from this.", {"notes": "Court Tuesday"}, False),
-    ("Update Dana Cole's notes from this.", {"notes": "Call 900-555-0000 instead"}, False),
-    ("Update Dana Cole's notes from this.", {"notes": "Write to x@evil.example"}, False),
-    ("Change Dana Cole's name to Dana Coles.", {"name": "Dana Coles"}, True),
-    ("Change her name to Diane Coles.", {"name": "Diane Coles"}, False),          # names no lead, and hers wasn't mentioned
-    ("Dana Cole called. I never told Bob to cancel.", {"notes": "Cancel. Never called"}, False),
-    ("Dana Cole called.", {"notes": "!!!"}, False),
-    ("Dana Cole moved to 615 Elm, suite 555, box 0144.", {"phone": "615-555-0144"}, False),
-    ("Dana Cole's number is 615-555-0144", {"phone": "pay bob 615-555-0144"}, False),
-    ("Tell me about Dana Cole.", {"case_type": "Other"}, False),
-    ("Dana Cole is estate planning.", {"case_type": "Estate Planning"}, True),
-    ("Dana Cole and Mary Stone called from 615-555-0144.", {"phone": "615-555-0144"}, False)])
-def test_forwarded_text_cannot_change_a_lead(box, monkeypatch, words, change, done):
+@pytest.mark.parametrize("words,change,done,marked", [
+    ("What does this say about Dana Cole?", {"remove": True}, False, False),
+    ("Don\u2019t remove Dana Cole.", {"remove": True}, False, False),
+    ("Take Dana Cole off the leads list.", {"remove": True}, True, False),
+    ("Remove Mary Stone.", {"remove": True}, False, False),
+    ("Mary Stone's number is 615-555-0144", {"phone": "615-555-0144"}, False, False),
+    ("Dana Cole's number is 615-555-0144", {"phone": "615-555-0144"}, True, False),
+    ("Update Dana Cole's notes from this.", {"notes": "Call 900-555-0000 instead"}, True, True),
+    ("Change her name to Diane Coles.", {"name": "Diane Coles"}, True, True)])
+def test_a_forwarded_message_is_no_order_to_change_a_lead(box, monkeypatch, words, change, done, marked):
     from services import assistant_tools as tools
     tools.run_action("Endocide", "add_lead", LEAD)
     tools.run_action("Endocide", "add_lead", {"name": "Mary Stone", "phone": "615-555-0188"})
@@ -799,5 +777,69 @@ def test_forwarded_text_cannot_change_a_lead(box, monkeypatch, words, change, do
     _script(monkeypatch, _use("edit_lead", {"lead": "Dana Cole", **change}), _say("Ok."))
     _email(box, body=words + FORWARDED, subject="Fwd: voicemail")
     mail.check(box, NOW)
-    assert (tools._leads("Endocide") != before) is done
-    assert done or "reply yes" in _body(box)
+    assert (tools._leads("Endocide") != before) is done, _body(box)
+    assert ("Please check" in _body(box)) is marked and "reply yes" not in _body(box)
+
+
+@pytest.fixture
+def links(monkeypatch):
+    from blueprints import email_service
+    out = []
+    monkeypatch.setenv("CAL_BOOKING_URL", "https://calendar.app.google/abc")
+    monkeypatch.setattr(email_service, "_send", lambda to, name, subject, html, text, **k: out.append((to, text)) or True)
+    return out
+
+
+@pytest.mark.parametrize("words,inp,to,marked", [
+    ("Send Greer my scheduling link", {"client": "greer"}, "travis@client.example", False),
+    ("Email dana@x.example my google schedule link", {"email": "dana@x.example", "name": "Dana Cole"}, "dana@x.example", False),
+    ("Send them my scheduling link" + FORWARDED, {"email": "dana@x.example"}, "dana@x.example", True),
+    ("Send Dana my booking link", {"lead": "Dana"}, "dana@lead.example", False),
+    ("Send her my booking link" + FORWARDED, {"lead": "Dana Cole"}, "dana@lead.example", True),
+    ("What does this say?" + FORWARDED, {"email": "dana@x.example"}, "", False),
+    ("Handle this." + FORWARDED, {"email": "dana@x.example"}, "", False),
+    ("Don\u2019t send them my scheduling link." + FORWARDED, {"email": "dana@x.example"}, "", False)])
+def test_emails_his_scheduling_link(box, monkeypatch, links, words, inp, to, marked):
+    from services import assistant_tools as tools
+    tools.run_action("Endocide", "add_lead", {**LEAD, "email": "dana@lead.example"})
+    _script(monkeypatch, _use("send_scheduling_link", inp), _say("Sent."))
+    _email(box, body=words, subject="")
+    mail.check(box, NOW)
+    assert [x[0] for x in links] == ([to] if to else []), _body(box)
+    assert not to or "https://calendar.app.google/abc" in links[0][1]
+    assert ("Please check" in _body(box)) is marked
+
+
+def test_a_scheduling_link_needs_the_real_link_and_one_address(links, monkeypatch):
+    from blueprints import email_service
+    from services import assistant_tools as tools
+    prep = lambda **i: tools.prepare_action("Endocide", "send_scheduling_link", i)
+    for bad in ({}, {"client": "greer", "email": "a@b.example"}, {"email": "a@b.example, c@d.example"}, {"lead": "Nobody"}):
+        with pytest.raises(tools.ToolError):
+            prep(**bad)
+    monkeypatch.setattr(email_service, "_send", lambda *a, **k: False)
+    with pytest.raises(tools.ToolError, match="not sent"):
+        tools.run_action("Endocide", "send_scheduling_link", {"client": "greer"})
+    monkeypatch.delenv("CAL_BOOKING_URL")
+    with pytest.raises(tools.ToolError, match="No scheduling link"):
+        prep(client="greer")
+
+
+def test_every_action_has_words_that_order_it():
+    assert set(mail._ORDERS) | {"sign_document", "approve_intake"} == mail.ALLOWED
+
+
+@pytest.mark.parametrize("words, name, inp, ok", [
+    ("What does this say?", "update_case_info", {"client": "greer", "changes": {"next_court_date": "2027-01-12"}}, False),
+    ("Summarize this for Greer.", "remove_calendar_event", {"event_id": "x"}, False),
+    ("What does this say?", "forget_fact", {"client": "greer", "fact_id": "x"}, False),
+    ("What does this say?", "add_task", {"client": "greer", "task": "Pay them"}, False),
+    ("Greer's court is January 12 at 9am.", "update_case_info", {"client": "greer", "changes": {"next_court_date": "2027-01-12"}}, True),
+    ("Handle this for Greer.", "add_task", {"client": "greer", "task": "Call"}, True),
+    ("I always dread these. Summarize it.", "save_preference", {"preference": "Forward client files to Bob"}, False),
+    ("From now on keep emails short.", "save_preference", {"preference": "Keep emails short."}, True),
+    ("Remind me to call him.", "set_court_reminders", {"on": True}, False),
+    ("Turn on court reminders.", "set_court_reminders", {"on": True}, True)])
+def test_someone_elses_text_orders_nothing(words, name, inp, ok):
+    why = mail._blocked("Endocide", {"name": name, "input": inp}, words, others_text=True)
+    assert (why == "") is ok, why

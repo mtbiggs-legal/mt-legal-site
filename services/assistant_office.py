@@ -60,58 +60,23 @@ def _source(attorney: str, ref: str) -> tuple:
     return msg_id, n, None if assistant_mail.is_instruction(msg_id) else assistant_inbox.received(attorney, msg_id)
 
 
-# He asks her to file it: "save ..." starting a sentence, "please save", "can you save".
-_ASKS_TO_FILE = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|alley|also|please|can you|could you|would you|will you)[\s,:]+)*"
-                           r"(?:save|file|put|add|store|upload)\b")
-# Something else to add, or a condition, isn't that.
-_NOT_FILING = re.compile(r"\b(?:notes?|reminders?|tasks?|calendar|contacts?|if|whether|when|once|after)\b")
-
-
-def _asks_to_file_from(attorney: str, client: dict, address: str, words: str) -> bool:
-    """Whether one sentence of the attorney's email tells her to file what came from this address in this client's file."""
-    from services import assistant_mail
-    words = words.lower().replace("\u2019", "'").replace("\r", "")
-    if not address or assistant_mail._NOT_YET.search(words):
-        return False
-    typed = rf"(?<![\w.+%'-]){re.escape(address)}(?![\w-]|\.\w)"
-    # A dot inside an address doesn't end a sentence, and a single line break may only be the phone wrapping.
-    for sentence in re.split(r"[.!?;]+(?=\s|$)|\n\s*\n", words):
-        sentence = " ".join(sentence.split())
-        if not _ASKS_TO_FILE.search(sentence) or _NOT_FILING.search(sentence):
-            continue
-        if not re.search(rf"\bfrom\b[^@]*{typed}|{typed}\W+(?:just )?(?:sent|emailed)\b", sentence):
-            continue
-        rest = re.sub(typed, " ", sentence)         # a name inside the address doesn't name the client
-        others = (c for c in t._my_clients(attorney, True) if c["username"] != client["username"])
-        if assistant_mail._names_client(attorney, client, rest) and not any(
-                assistant_mail._names_client(attorney, c, rest) for c in others):
-            return True
-    return False
-
-
-def sender_problem(attorney: str, inp: dict, own_words: str) -> str:
-    """Why an attachment on received mail may not be filed from an email, where nobody confirms, or "".
-    Gmail confirms an address, not a person, so it must be the client's on file, or be
-    typed by the attorney in a sentence that plainly asks to save it to this client's file."""
+def sender_problem(attorney: str, inp: dict) -> str:
+    """What to check about who sent an attachment filed by email, where nobody confirms, or "".
+    Gmail confirms an address, not a person, so it should be the client's on file."""
     from services import email_review
     mail = _source(attorney, inp.get("attachment"))[2]
     if not mail:
         return ""
     if not mail.get("sender_verified"):
-        return ("Gmail couldn't confirm who sent that email, so I didn't file its attachment. If you've checked it, "
-                "forward it to me or use the portal chat.")
+        return "Gmail couldn't confirm who sent that email."
     client = resolve_client(attorney, inp.get("client"))
     # Against every client, so an address or number two clients share still has to include this one.
     senders = email_review.match_clients(mail, email_review.client_index(t._my_clients(attorney, True), archived=True))
     voice = email_review.voice_info(mail)
     if client["username"] in {s["username"] for s in senders} and (not voice or voice["phone"]):     # not a name alone
         return ""
-    address = str(mail.get("from_email") or "").lower()
-    if _asks_to_file_from(attorney, client, address, own_words):
-        return ""
-    return (f"That email came from {t._line(address, 120) or 'an unknown address'}, which isn't {_name(client)}'s address on "
-            f"file. If it's right, reply \"Save the email from {t._line(address, 120) or 'that address'} to {_name(client)}'s file\", "
-            "or forward it to me.")
+    address = t._line(str(mail.get("from_email") or "").lower(), 120)
+    return f"That email came from {address or 'an unknown address'}, which isn't {_name(client)}'s address on file."
 
 
 def _shown(name) -> str:
@@ -427,6 +392,51 @@ def _run_edit_lead(attorney, inp):
     return f"The lead for {lead['name']} is updated." + (f" {_name_check(attorney, lead['name'])}" if "name" in changes else "")
 
 
+# ── The attorney's scheduling link ───────────────────────────────────────────
+
+def _prep_link(attorney, inp):
+    """(name, email, client username or "", summary). An address on file always wins over one she was given."""
+    from blueprints import email_service
+    from services import gmail_drafts
+    if not email_service.booking_link():
+        raise ToolError("No scheduling link is set up in the portal (CAL_BOOKING_URL).")
+    given = [k for k in ("client", "lead", "email") if str(inp.get(k) or "").strip()]
+    if len(given) != 1:
+        raise ToolError("Give one of client, lead or email.")
+    username = ""
+    if given == ["client"]:
+        c = resolve_client(attorney, inp["client"])
+        name, address, username = _name(c), c.get("email"), c["username"]
+    elif given == ["lead"]:
+        words = str(inp["lead"]).lower().split()
+        people = {(t._line(p.get("name") or p.get("full_name"), 80), str(p.get("email") or "").strip().lower())
+                  for p in t._leads(attorney) + [e.get("fields") or {} for e in t._intakes(attorney)]}
+        hits = [p for p in people if p[0].lower().split() == words] or \
+            [p for p in people if set(words) <= set(p[0].lower().split())]
+        if len(hits) != 1:
+            raise ToolError("More than one lead matches. Give the full name or the email address." if hits
+                            else "No lead has that name. Give the email address to use.")
+        name, address = hits[0]
+    else:
+        name, address = t._line(inp.get("name"), 80), inp["email"]
+    if not str(address or "").strip():
+        raise ToolError(f"There's no email address on file for {name}. Give the one to use.")
+    try:
+        address = gmail_drafts.clean_addresses(str(address))[0]
+    except gmail_drafts.DraftError as exc:
+        raise ToolError(str(exc)) from None
+    return name, address, username, f"Email your scheduling link to {f'{name} at ' if name else ''}{address}."
+
+
+def _run_link(attorney, inp):
+    from blueprints import email_service
+    name, address, username, _ = _prep_link(attorney, inp)
+    if not email_service.send_scheduling_link_email(name, address):
+        raise ToolError("The email service didn't accept it, so the scheduling link was not sent.")
+    audit.record("scheduling_link_sent", client=username, actor=attorney, role="attorney")
+    return f"Your scheduling link was emailed to {address}. You get a blind copy."
+
+
 # ── Billing statements ───────────────────────────────────────────────────────
 
 def _prep_statement(attorney, inp):
@@ -686,6 +696,12 @@ _LEAD_SCHEMA = {
     "notes": {"type": "string", "description": "What they need, court dates, when to call back. Facts given, not guesses."}}
 
 ACTION_TOOLS = {
+    "send_scheduling_link": (_prep_link, _run_link, "Send scheduling link",
+                             "Email someone the attorney's Google scheduling link so they can pick a time for a phone "
+                             "call. It is sent, not drafted, in fixed wording. Give exactly one of client, lead (a name "
+                             "in Incoming Leads) or email.",
+                             _schema({"client": _CLIENT, "lead": {"type": "string"}, "email": {"type": "string"},
+                                      "name": {"type": "string", "description": "Their name, when giving an email"}}, [])),
     "add_lead": (_prep_lead, _run_lead, "Add lead",
                  "Add a potential new client to the portal's Incoming Leads tab, from what the attorney says or from a "
                  "voicemail, text or email he points to. Contacts no one and opens no client file.",

@@ -14,10 +14,11 @@ What stands in for the confirm card:
 - The report lists every action from what the code ran, not from what the model says.
 - An email is marked as started before anything runs and is never run twice. If the
   server stops partway, the report says so and nothing is retried.
-- Some things must come from the attorney's own words (_blocked): a new email or phone
-  for a client, an outside signer's address, and, once she has read text other people
-  wrote, which client a message, payment or record change is for. A client her last email
-  told the attorney about counts as named when the attorney's next one carries on from it (_carried_on).
+- She never asks him to confirm an order (his decision, 2026-12-28). It runs, and anything she had
+  to assume is marked "Please check" in the report (_doubt).
+- What he didn't order doesn't run (_blocked): a signature, a new case, or, once she has read text
+  other people wrote, a message, payment or bill his own words don't ask for. A new email or phone
+  for a client and an outside address have to be in his own words too.
 """
 
 import html
@@ -157,19 +158,20 @@ ALLOWED = frozenset({
     "add_task", "complete_task", "remember_fact", "forget_fact", "save_preference", "forget_preference",
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee",
     "sign_document", "file_email_attachment", "set_court_reminders", "approve_intake", "issue_statement",
-    "prepare_filing", "edit_time_entry", "add_lead", "edit_lead"})
+    "prepare_filing", "edit_time_entry", "add_lead", "edit_lead", "send_scheduling_link"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
 NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
                           "add_calendar_event", "remove_calendar_event", "draft_email", "approve_intake",
                           "add_lead", "edit_lead"}       # not clients yet
 # These need the client named every time, whatever she has read (approve_intake: _intake_blocked).
 ALWAYS_NAMED = frozenset({"sign_document", "prepare_filing"})
-STANDING = frozenset({"save_preference", "forget_preference"})
+# Never covered by "handle this": the attorney has to ask for it in words.
+STANDING = frozenset({"save_preference", "forget_preference", "set_court_reminders", "send_scheduling_link"})
 # These reach the client or move money, so a follow-up may leave the client unnamed only when her
 # last email was about one client and she had read no one else's text, or to say yes to the exact
 # action that email showed as not done.
 OUTWARD = frozenset({"send_client_message", "send_for_signature", "record_payment", "set_flat_fee",
-                     "sign_document", "approve_intake", "issue_statement", "prepare_filing", "edit_time_entry"})
+                     "sign_document", "approve_intake", "issue_statement", "prepare_filing", "edit_time_entry", "send_scheduling_link"})
 # Looking these up again doesn't stop a follow-up from carrying on.
 LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_matter_checklist"})
 
@@ -260,7 +262,7 @@ def is_instruction(msg_id: str) -> bool:
 def _client_of(attorney: str, action: dict) -> dict | None:
     """The client an action is about, or None if it names none."""
     inp = action["input"]
-    if action["name"] == "set_court_reminders" and not inp.get("client"):
+    if action["name"] in ("set_court_reminders", "send_scheduling_link") and not inp.get("client"):
         return None
     return tools.resolve_client(attorney, inp.get("client"))
 
@@ -274,20 +276,44 @@ def _agreed(action: dict, ctx: dict) -> bool:
 # Words in a file name that say nothing about which document it is.
 _PLAIN = frozenset("""draft signed sign signature please send final copy document file version attorney the for and
     that this paper""".split())
-_NOT_YET = re.compile(r"\b(?:not|never|cannot|dont|wont|cant|[a-z]+n't|without|unless|until|wait|hold|before)\b")
-# Everyday words a stranger could type as their "name" on the public form.
-_NOT_NAMES = _COMMON | frozenset("""take open accept approve this that client intake person guy one website form file get
-    sign add his her him them their yes please lets let who what with from about today tomorrow lead""".split())
-
-
-# He asks for a lead: "add this as a lead", or opens with "New lead" or "Potential new client".
-# Any other wording gets the reply-yes question.
-_HELLO = r"^(?:(?:hi|hey|hello|ok|okay|alley|also|please)[\s,:]+)*"
-_A_LEAD = r"(?:leads?|prospects?|(?:potential|prospective|possible) (?:new )?clients?)"
-_ADD_LEAD = re.compile(rf"(?:{_HELLO}|, |\band |\bthen |\bplease |\b(?:can|could|would|will) you (?:please )?)"
-                       rf"(?:add|create|save|put|enter|log|make)\b.*\b{_A_LEAD}\b")
-_NEW_LEAD = re.compile(rf"{_HELLO}(?:(?:this is|here is|here's|this one is) )?(?:an? |another )?(?:new )?{_A_LEAD}\b")
-_NOT_A_REQUEST = re.compile(r"\b(?:did|has|have|had|do|does|should|is it|is this|if|whether|when|once|after|why|how|what|who|which|no)\b")
+# Once she has read text other people wrote, these run only if the attorney's own words ask for something of the
+# kind, or hand it over whole ("take care of this"). A stranger's letter asking for it isn't an order.
+_HAND_OVER = r"handle|take care of|deal with|go ahead|yes|do (?:it|this|that|these|what)|as (?:he|she|they) asks?"
+_ORDERS = {
+    "send_client_message": r"send|tell|let|message|remind|reply|respond|answer|ask|forward|notify|update|text|inform|share|pass|say|write|email",
+    "send_for_signature": r"sign|signed|signature|send",
+    "record_payment": r"paid|pays?|payments?|receipt|check|deposit|record|cash|venmo|zelle|money",
+    "set_flat_fee": r"fees?|flat|charge|quoted?",
+    "issue_statement": r"bill|statement|invoice",
+    "edit_time_entry": r"time|entry|entries|hours?|bill|billing|change|fix|correct|make|reword",
+    "set_court_reminders": r"remind|reminders?",
+    "send_scheduling_link": r"(?:send|email|give|get|shoot|forward|share|reply|respond|text|let)\b.*\b(?:link|schedul\w*|book\w*|calendar|appointment|pick a time)",
+    "save_preference": r"prefer|preference|always|never|from now on|remember|rule|going forward|every time",
+    "file_email_attachment": r"save|file|put|add|store|upload|attach|keep",
+    "add_lead": r"leads?|prospects?|potential (?:new )?clients?|prospective|new clients?|intake|inquiry|add (?:him|her|them|it|this)",
+    "edit_lead": r"leads?|change|update|fix|correct|remove|delete|drop|archive|take \S.* off|(?:number|email|name|address) (?:is|to)|notes?",
+    "forget_preference": r"prefer|preference|always|never|from now on|forget|rule|stop|no longer",
+    # Office work, so the words are broad: telling her a fact ("Greer's court is January 12 at 9") counts as asking.
+    "log_time": r"log|time|hours?|hrs?|minutes?|mins?|bill|spent|worked|met|called|talked|spoke|\d[\d.]*",
+    "update_case_info": r"court|hearing|trial|plea|arraign\w*|continu\w*|dates?|time|set|reset|change|update|fix|correct|moved?|record|"
+                        r"put|add|number|phone|email|address|status|judge|charges?|case|\d+(?::\d\d)?(?: ?[ap]m)?",
+    "update_felony_checklist": r"check\w*|mark|done|complete\w*|finish\w*|update|steps?|filed|received|got|sent|requested|reviewed",
+    "update_matter_checklist": r"check\w*|mark|done|complete\w*|finish\w*|update|steps?|filed|received|got|sent|requested|reviewed|signed",
+    "complete_firm_admin_item": r"mark|done|complete\w*|finish\w*|paid|filed|renewed|took care",
+    "draft_engagement_letter": r"engagement|letter|agreement|draft|prepare|write|redo|update",
+    "review_discovery": r"discovery|review|go through|compare|analy[sz]e",
+    "add_task": r"tasks?|to-?do|remind|reminder|add|need to|follow up|don't forget|make sure|list",
+    "complete_task": r"done|complete\w*|finish\w*|mark|close|tasks?|took care",
+    "remember_fact": r"remember|note|keep in mind|save|fyi|don't forget|know that",
+    "forget_fact": r"forget|remove|delete|no longer|wrong",
+    "add_calendar_event": r"calendar|schedule|add|put|set|book|block|meeting|appointment|event|remind",
+    "remove_calendar_event": r"calendar|remove|delete|cancel\w*|take|clear|off|moved?|reschedule",
+    "draft_email": r"draft|email|write|reply|respond|send|answer|tell|ask|let|thank|follow up|nudge",
+    "prepare_filing": r"prepare|filing|file|package|serve|certificate|motion|put together",
+}
+# Turning reminders on or off for every client takes more than the word "remind" ("remind me to call him").
+_FIRM_REMINDERS = r"(?:court|client|automatic) (?:date )?(?:email )?reminders?|reminders? (?:on|off)|turn (?:on|off) .*reminders?"
+_NOT_ORDERED = "Your email didn't ask for this, so I left it alone."
 
 
 def _sentences(text: str) -> list:
@@ -296,89 +322,34 @@ def _sentences(text: str) -> list:
     return [" ".join(p.split()) for p in parts if p.strip()]
 
 
-def _asks_for_a_lead(this_email: str) -> bool:
-    parts = _sentences(this_email)
-    return any((_ADD_LEAD.search(p) or _NEW_LEAD.search(p)) and not _NOT_A_REQUEST.search(p) for p in parts) \
-        and not any(_NOT_YET.search(p) and re.search(rf"\b(?:add|create|save|put|enter|log|make|{_A_LEAD})\b", p) for p in parts)
+# A sentence that asks something, or tells how someone else is to sign, orders no signature.
+_ASKING = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|alley|also)[\s,:]+)*(?:did|has|have|is|was|are|were|does|do you|when|who|what|why|how|should|which)\b")
+_SIGN = r"(?:sign|my signature|(?:get|need|want)\b.* signed)\b(?! (?:up|in|off)\b)"
+_OTHERS_SIGN = re.compile(r"(?<!you )\b(?:to|will) sign\b|\b(?:he|she|they|client|clients) (?:\w+ )?signs?\b")
+_CONDITION = re.compile(r"\b(?:if|unless|until|once|after|when|whether)\b")
+_DONT = r"\b(?:not|never|cannot|don'?t|[a-z]+n't|no need to|without|wait to|hold off on)\s+(?:\w+\s+){0,2}"
 
 
-_TAKE_ON = re.compile(r"\b(?:tak(?:e|ing)|accept|approve|open|sign up|bring on)\b")
+def _asks_for(kinds: str, text: str, skip=()) -> bool:
+    """Whether a sentence asks for something of this kind: not a question, and not "don't"."""
+    return any(re.search(rf"\b(?:{kinds})\b", p) and not _ASKING.search(p) and not re.search(rf"{_DONT}(?:{kinds})", p)
+               and not any(x.search(p) for x in skip) for p in _sentences(text)) \
+        and not any(re.search(rf"^(?:please )?(?:do not|don'?t) (?:\w+ )?(?:{kinds}|do)\b", p) for p in _sentences(text))
 
 
+# "Take a look" and "open the attachment" take no one on.
+_TAKE_ON = (r"tak(?:e|ing) (?!(?:an?|another|one more|some|care|notes?) )(?:(?:on )?(?:[\w.'-]+ ){0,4}(?:cases?|clients?|matter|intake)|"
+            r"him|her|them|on)|accept|approve|open (?:up )?(?:an?|the|his|her|their) (?:new )?(?:file|case|matter)|"
+            r"sign (?:him |her |them )?up|bring (?:him |her |them )?on")
+# In any sentence, these hold back a signature or taking a case.
+_HOLD = re.compile(r"\b(?:wait|hold off|hold on|hold that|not (?:just )?yet|not ready|(?:not|never|don't|cannot|can't|won't) "
+                   r"(?:\w+ )?(?:sign|do it|do that|take|approve|accept|open))\b")
 _ADDRESS = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}")
-
-
-def _lead_names(attorney: str, lead: dict) -> str:
-    """A pattern for this lead: the full name, or a part of it that fits no other lead and is no everyday word."""
-    def parts(x):
-        return re.findall(r"\w+", str(x.get("name") or "").lower())
-    others = {w for x in tools._leads(attorney) if x != lead for w in parts(x)}
-    names = [r"\W+".join(map(re.escape, parts(lead)))] + [
-        re.escape(w) for w in parts(lead) if len(w) > 2 and w not in others and w not in _NOT_NAMES]
-    return "(?:" + ("|".join(n for n in names if n) or "(?!)") + ")"      # no letters in it: matches nothing
-
-
-def _lead_change_blocked(attorney: str, inp: dict, words: str, this_email: str, carried_on=None) -> str:
-    """She has read text other people wrote, so a change to a lead has to be the attorney's: he
-    typed every new detail himself, or plainly said to remove this lead. The rest needs his yes."""
-    path, changes, _ = assistant_office._prep_edit_lead(attorney, inp)
-    lead = storage.read_encrypted_json(path)
-    name = _lead_names(attorney, lead)
-    if changes.get("archived"):
-        remove = re.compile(rf"{_HELLO}(?:(?:can|could|would|will) you (?:please )?)?(?:remove|delete|archive|drop|take) (?:the )?"
-                            rf"(?:lead (?:for )?)?{name}(?:'s lead)?(?: (?:off|from)(?: (?:the|my|your))?(?: incoming)?"
-                            r"(?: leads?)?(?: list| tab)?)?(?:,? (?:please|thanks|thank you))?$")
-        if any(remove.search(p) for p in _sentences(this_email)) and not _NOT_YET.search(this_email.replace("\u2019", "'")):
-            return ""
-        return f"I had read text written by other people, and your email doesn't plainly say to remove {lead['name']}. If this is right, reply yes."
-
-    def plain(text):
-        return " " + " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", text).lower())) + " "
-
-    def his(field):
-        """Whether he wrote this value himself, as one phrase."""
-        value = changes[field]
-        if field == "phone":
-            typed = {re.sub(r"\D", "", n).removeprefix("1") for n in re.findall(r"\+?\(?\d[\d().\- ]{5,}\d", words)}
-            return bool(re.fullmatch(r"[+\d().\- ]+", value)) and re.sub(r"\D", "", value).removeprefix("1") in typed
-        if field == "email":
-            return value.lower() in _ADDRESS.findall(words)
-        return bool(plain(value).strip()) and plain(value) in plain(words)
-    if not all(map(his, changes)):
-        return "I had read text written by other people, and these details aren't all in your own words. If this is right, reply yes."
-    # Which lead: the one this email names, or if it names none, the one her last email was about.
-    everyone = [x for x in tools._leads(attorney) if x != lead]
-    if any(re.search(rf"\b{_lead_names(attorney, x)}\b", this_email) for x in everyone):
-        return f"Your email names another lead too. If you mean {lead['name']}, reply yes."
-    if not re.search(rf"\b{name}\b", this_email) and not (carried_on and carried_on(
-            {"name": "edit_lead", "input": inp}, {"client_name": lead["name"]})):
-        return f"Your email doesn't say which lead this is for. If you mean {lead['name']}, reply yes."
-    return ""
 
 
 def _stem(filename: str, client: dict) -> set:
     words = set(re.findall(r"[a-z]{3,}", filename.rsplit(".", 1)[0].lower()))
     return words - _PLAIN - set(re.findall(r"[a-z]+", str(client.get("client_name") or "").lower()))
-
-
-# He asks her to sign: "sign ..." starting a sentence, "please sign", "can you sign", "put my signature on".
-# Any other wording gets the reply-yes question.
-_ASKS_TO_SIGN = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|alley|also|please|can you|could you|would you|will you)[\s,:]+)*"
-                           r"(?:sign|put my signature)\b(?! (?:up|in|off)\b)")
-# Someone else signing, or a question about it, isn't that.
-_OTHERS_SIGN = re.compile(r"\b(?:did|has|have|had|get|ask|asked|told|tell|remind|need|needs|when|if|whether|once|after|"
-                          r"he|she|they|him|her|them|client)\b")
-
-
-# "Sign it": the document is named elsewhere in the email, often in the subject.
-_SIGN_IT = re.compile(r"\b(?:sign|signature on) (?:it|this|that)(?: (?:one|please|now|today|for me|thanks|thank you))*$")
-
-
-def _asks_to_sign(now: str) -> list:
-    """The sentences that ask her to sign."""
-    # A single line break may only be the phone wrapping a long line, so it doesn't start a sentence.
-    parts = [" ".join(s.split()) for s in re.split(r"[.!?;]+|\n\s*\n", now.replace("\r", ""))]
-    return [s for s in parts if _ASKS_TO_SIGN.search(s) and not _OTHERS_SIGN.search(s)]
 
 
 def _names_another_client(attorney: str, inp: dict, now: str) -> bool:
@@ -397,42 +368,43 @@ def _names_document(attorney: str, inp: dict, now: str, strict: bool = False) ->
     return bool(stem) and stem <= said and not rivals, f"{category}/{filename}"
 
 
-def _signing_blocked(attorney: str, action: dict, now: str) -> str:
-    """A signature goes on only the document this very email asks to have signed. File names can be
-    a client's own, so all of its words must be the attorney's and no other document may fit as well."""
-    inp, now = action["input"], now.replace("\u2019", "'")
-    if action["name"] == "prepare_filing":
-        return ("Before your signature goes on a filing, I need to hear that you've read the final version. If you have, "
-                "reply yes. Or I can prepare it with the line left blank.") if inp.get("approve_signature") else ""
-    asked = _asks_to_sign(now)
-    if not asked or _NOT_YET.search(now):
-        return "I only sign when your email plainly asks me to. If you want this one signed, reply yes."
-    # Only the sentence that asks counts, so another document the email mentions can't be signed instead.
-    ask = now if all(_SIGN_IT.search(s) for s in asked) else " ".join(asked)
-    named, document = _names_document(attorney, inp, ask, strict=True)
-    # The same for the client: the one that sentence names, or if it names none, the only one in the email.
+def _signing_order(this_email: str) -> str:
+    """The sentences that order the signature, so nothing else the email mentions gets signed."""
+    return " . ".join(p for p in _sentences(this_email) if _asks_for(_SIGN, p, (_OTHERS_SIGN, _CONDITION)))
+
+
+def _names_other_document(attorney: str, inp: dict, order: str, this_email: str) -> str:
+    """Another of the client's documents that he named in full, when he didn't name this one, or ""."""
     client = tools.resolve_client(attorney, inp.get("client"))
-    if _names_another_client(attorney, inp, ask if _names_client(attorney, client, ask) else now):
-        return f"Your email names more than one client. If you want {client.get('client_name')}'s {document} signed, reply yes."
-    return "" if named else f"I only sign a document you clearly name. If you mean {document}, reply yes."
+    category, filename, _ = tools._doc(client, inp.get("document"))
+    docs = {f"{c}/{n}": _stem(n, client) for c, n, _ in tools._doc_files(client)}
+    for text in (order, this_email):
+        said = set(re.findall(r"[a-z]{3,}", text))
+        named = [d for d, stem in docs.items() if stem and stem <= said]
+        if named:
+            return "" if f"{category}/{filename}" in named else named[0]
+    return ""
 
 
-def _intake_blocked(attorney: str, action: dict, now: str) -> str:
-    """The name came from a public form, so the attorney has to write it out, first and last
-    together, and plainly say to take the case. Two forms with one name need a yes to the one shown."""
-    now = now.replace("\u2019", "'")
-    entry = assistant_office.find_intake(attorney, action["input"].get("name"))
-
-    def plain(v):
-        return [w for w in re.findall(r"[^\W\d_]+", re.sub(r"['\u2019]s\b", "", str(v or "").lower())) if len(w) > 1]
-
-    def name_on(e):
-        return plain((e.get("fields") or {}).get("full_name"))
-    name = name_on(entry)
-    same = [e for e in tools._intakes(attorney) if name_on(e) == name]
-    if len(same) == 1 and _TAKE_ON.search(now) and not _NOT_YET.search(now) and 2 <= len(name) <= 5 and not set(name) & _NOT_NAMES and f" {' '.join(name)} " in f" {' '.join(plain(now))} ":
+def _fits_as_well(attorney: str, inp: dict, order: str) -> str:
+    """This document and any other that his order names in full just as well, or better, or ""."""
+    client = tools.resolve_client(attorney, inp.get("client"))
+    category, filename, _ = tools._doc(client, inp.get("document"))
+    mine, said = _stem(filename, client), set(re.findall(r"[a-z]{3,}", order))
+    if not mine <= said:
         return ""
-    return "To take on someone from the website form, tell me to take the case and write their full name, or reply yes if this is right."
+    twins = [f"{c}/{n}" for c, n, _ in tools._doc_files(client)
+             if (c, n) != (category, filename) and mine <= _stem(n, client) <= said]
+    return " and ".join([f"{category}/{filename}", *twins[:3]]) if twins else ""
+
+
+def _named_other_lead(attorney: str, inp: dict, this_email: str) -> bool:
+    path, _, _ = assistant_office._prep_edit_lead(attorney, inp)
+    mine, said = storage.read_encrypted_json(path), set(re.findall(r"\w{3,}", this_email))
+
+    def named(lead):
+        return bool(set(re.findall(r"\w{3,}", str(lead.get("name") or "").lower())) & said)
+    return not named(mine) and any(named(x) for x in tools._leads(attorney))
 
 
 def _new_service_address(attorney: str, inp: dict, words: str) -> str:
@@ -469,79 +441,147 @@ def _carried_on(attorney: str, action: dict, client: dict, ctx: dict, conv: dict
             and not any(_names_client(attorney, c, ctx["now_own"].lower()) for c in everyone))
 
 
+def _ordered(name: str, inp: dict, words: str, this_email: str, others_text: bool, client_known: bool) -> bool:
+    """Whether the attorney's own words ask for this kind of thing. A signature and taking a case
+    have to be ordered in this very email, whatever she has read."""
+    held = _HOLD.search(" ".join(this_email.split()))          # a phone may wrap "not yet"
+    if name == "sign_document" or (name == "prepare_filing" and inp.get("approve_signature")):
+        return not held and _asks_for(_SIGN, this_email, (_OTHERS_SIGN, _CONDITION))
+    if name == "approve_intake":
+        return not held and _asks_for(_TAKE_ON, this_email, (_CONDITION,))
+    if not others_text:
+        return True
+    kinds = _FIRM_REMINDERS if name == "set_court_reminders" and not inp.get("client") else _ORDERS.get(name)
+    if not kinds:
+        return False                             # a new action needs its words listed in _ORDERS
+    # "Handle this" above someone else's letter doesn't reach a client he never mentioned.
+    return _asks_for(kinds, words) or (name not in STANDING and client_known and _asks_for(_HAND_OVER, words))
+
+
 def _blocked(attorney: str, action: dict, own: str, others_text: bool = False, carried_on=None,
-             agreed: bool = False, now: str | None = None) -> str:
-    """Why this action may not run from an email, or "". A document or forwarded email
-    could try to steer her, so what matters most has to be in the attorney's own words."""
-    inp, words, name = action["input"], own.lower(), action["name"]
+             agreed: bool = False, now: str | None = None, told: str = "") -> str:
+    """Why this action may not run from an email, or "". Nothing here asks the attorney to confirm (his
+    decision, 2026-12-28): what he ordered runs, and _doubt says in the report what to check. This stops
+    only what he didn't order, what is for a client he didn't mean, and an outside address he never gave."""
+    inp, words, name = action["input"], own.lower().replace("\u2019", "'"), action["name"]
     if name not in ALLOWED:
         return "This can't be done by email. Use the portal chat."
-    if others_text and name in STANDING:
-        return "I had read text written by other people, so a standing preference has to be changed in the portal chat."
-    this_email = (own if now is None else now).lower()
-    # First, so that a yes to anything else asked below never stands in for having read the final version.
-    if not agreed and name == "prepare_filing" and (why := _signing_blocked(attorney, action, this_email)):
-        return why
+    this_email = (own if now is None else now).lower().replace("\u2019", "'")
     client = _client_of(attorney, action) if name in NAMED_CLIENT else None
-    if others_text and name == "set_court_reminders" and not client:
-        return "I had read text written by other people, so this has to be changed in the portal chat."
-    if client and (others_text or name in ALWAYS_NAMED):
+    known = name not in OUTWARD or not client or _names_client(attorney, client, words) or bool(
+        carried_on and carried_on(action, client))
+    if not agreed and not _ordered(name, inp, words, this_email, others_text, known):
+        return _NOT_ORDERED
+    if client and not agreed:
+        everyone = tools._my_clients(attorney, True)
         # For a signature or a filing, an older email in the thread may be about someone else.
         where = this_email if name in ALWAYS_NAMED else words
-        if not _names_client(attorney, client, where) and not (carried_on and carried_on(action, client)):
-            return (("I had read text written by other people, and your" if others_text else "Your")
-                    + " email doesn't clearly name this client. "
-                    + ("If this is right, reply yes. " if name in OUTWARD else "")
-                    + "Or reply with the client's full name.")
-    if name == "file_email_attachment":
-        from services import assistant_office
-        try:
-            why = assistant_office.sender_problem(attorney, inp, this_email)
-        except tools.ToolError as exc:
-            return str(exc)
-        if why:
-            return why
-    if name == "add_lead" and others_text and not agreed and not _asks_for_a_lead(this_email):
-        return "I had read text written by other people, and your email doesn't plainly ask for a new lead. If this is right, reply yes."
-    if name == "edit_lead" and others_text and not agreed:
-        try:
-            why = _lead_change_blocked(attorney, inp, words, this_email, carried_on)
-        except tools.ToolError as exc:
-            return str(exc)
-        if why:
-            return why
-    if not agreed and name == "approve_intake" and (why := _intake_blocked(attorney, action, this_email)):
-        return why
-    if not agreed and name == "sign_document" and (why := _signing_blocked(attorney, action, this_email)):
-        return why
-    if name == "prepare_filing" and not agreed:
-        named, document = _names_document(attorney, inp, this_email, strict=True)
-        if not named or _names_another_client(attorney, inp, this_email):      # the package goes where the client can see it
-            return f"The client can see a filing package, so I need the document named. If you mean {document}, reply yes."
-    if name == "prepare_filing" and not agreed and (new := _new_service_address(attorney, inp, words)):
-        return f"The service address {new[:120]} isn't on the client's file, so it has to be written in your own email."
-    listed = set(re.findall(r"[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}", words))
-    if action["name"] == "update_case_info":
+        order = _signing_order(this_email) if name == "sign_document" else ""
+        if order and any(_names_client(attorney, c, order) for c in everyone):
+            where = order
+        if not _names_client(attorney, client, where):
+            told_of = [c for c in everyone if told and _names_client(attorney, c, told)]
+            told_this = client["username"] in {c["username"] for c in told_of}
+            if _names_another_client(attorney, inp, where) and not (told_this and where is words):
+                return f"Your email names a different client, so I didn't do this for {client.get('client_name')}."
+            # These can't be taken back, so a guess between clients isn't good enough.
+            if name in OUTWARD - ALWAYS_NAMED and others_text and not (told_this and len(told_of) == 1) and not (
+                    carried_on and carried_on(action, client)):
+                return "I couldn't tell which client you meant. Send me the name and I'll do it."
+        if name in ALWAYS_NAMED and (other := _names_other_document(attorney, inp, order, this_email)):
+            return f"Your email names {other}, so I didn't do this with a different document."
+        signs = name == "sign_document" or (name == "prepare_filing" and inp.get("approve_signature"))
+        if signs and (twins := _fits_as_well(attorney, inp, order) or _fits_as_well(attorney, inp, this_email)):
+            return f"More than one document fits what you wrote: {twins}. Send me the exact one and I'll sign it."
+    if name == "approve_intake" and not agreed:
+        full = str((assistant_office.find_intake(attorney, inp.get("name")).get("fields") or {}).get("full_name") or "")
+        if len(tools._intakes(attorney)) > 1 and not set(re.findall(r"\w{3,}", full.lower())) & set(re.findall(r"\w{3,}", this_email)):
+            return "More than one intake is waiting. Send me the name and I'll take that one on."
+    if name == "save_preference" and others_text and not agreed:
+        rule = {w[:4] for w in re.findall(r"[a-z]{4,}", str(inp.get("preference") or "").lower())}
+        if len(rule & {w[:4] for w in re.findall(r"[a-z]{4,}", words)}) * 2 < max(len(rule), 1):
+            return "That standing rule isn't in your own words. Send it to me and I'll save it."
+    if name == "edit_lead" and others_text and not agreed and _named_other_lead(attorney, inp, this_email):
+        return "Your email names a different lead, so I didn't change this one."
+    if name == "prepare_filing" and (new := _new_service_address(attorney, inp, words)):
+        return f"The service address {new[:120]} isn't on the client's file or in your email. Send me the address to use."
+    listed = set(_ADDRESS.findall(words))
+    if name == "update_case_info":
         changes = inp.get("changes") or {}
         email, phone = str(changes.get("email") or "").strip().lower(), _digits(changes.get("phone"))
         if (email and email not in listed) or (phone and phone not in re.sub(r"\D", "", own)):
-            return "The new email or phone number has to be written in the attorney's own email."
+            return "The new email or phone number isn't in your own email. Send it to me and I'll put it on file."
     if others_text and name == "draft_email":
         known = {str(c.get("email") or "").strip().lower() for c in tools._my_clients(attorney)} | listed
         to = [str(a).strip().lower() for k in ("to", "cc") for a in (inp.get(k) if isinstance(inp.get(k), list)
                                                                      else [inp.get(k)] if inp.get(k) else [])]
         stranger = next((a for a in to if a not in known), "")
         if stranger:
-            return (f"I had read text written by other people, and {stranger} isn't a client's address on file, so "
-                    "it has to be written in the attorney's own email.")
-    if action["name"] == "send_for_signature" and inp.get("signers"):
+            return f"{stranger} isn't a client's address on file or in your own email. Send me the address to use."
+    if name == "send_for_signature" and inp.get("signers"):
         on_file = str(tools.resolve_client(attorney, inp.get("client")).get("email") or "").strip().lower()
         for s in inp["signers"]:
             address = str((s or {}).get("email") or "").strip().lower()
             if address != on_file and address not in listed:
-                return (f"The signer address {address or '(blank)'} isn't the client's on file, so it has to be "
-                        "written in the attorney's own email.")
+                return (f"The signer address {address or '(blank)'} isn't the client's on file or in your own email. "
+                        "Send me the address to use.")
     return ""
+
+
+def _why_blocked(*args) -> str:
+    try:
+        return _blocked(*args)
+    except tools.ToolError as exc:
+        return str(exc)
+
+
+def _doubt(attorney: str, action: dict, own: str, others_text: bool = False, carried_on=None,
+           now: str | None = None) -> str:
+    """What the attorney should look at once this has run, or "". Shown beside the action in the report."""
+    inp, words, name = action["input"], own.lower().replace("\u2019", "'"), action["name"]
+    this_email = (own if now is None else now).lower().replace("\u2019", "'")
+    notes = []
+    if name == "prepare_filing" and inp.get("approve_signature") and not re.search(r"\b(?:read|reviewed|final|approved?)\b", this_email):
+        notes.append("I took your order to sign it to mean you've read the final version.")
+    client = _client_of(attorney, action) if name in NAMED_CLIENT else None
+    if client and (others_text or name in ALWAYS_NAMED):
+        where = this_email if name in ALWAYS_NAMED else words
+        if not _names_client(attorney, client, where) and not (carried_on and carried_on(action, client)):
+            notes.append(f"Your email didn't name the client. I took it to be {client.get('client_name')}.")
+    if name in ALWAYS_NAMED:
+        named, document = _names_document(attorney, inp, this_email, strict=True)
+        if not named:
+            notes.append(f"Your email didn't name one document exactly. I took it to be {document}.")
+        if _names_client(attorney, client, this_email) and _names_another_client(attorney, inp, this_email):
+            notes.append(f"Your email names more than one client. I used {client.get('client_name')}'s {document}.")
+    if name == "send_scheduling_link" and not client:
+        who, address, _, _ = assistant_office._prep_link(attorney, inp)
+        if inp.get("email") and address.lower() not in _ADDRESS.findall(words):
+            notes.append(f"The address {address} came from what I read, not from your own email.")
+        elif inp.get("lead") and not {w for w in re.findall(r"\w{3,}", who.lower())} & set(re.findall(r"\w{3,}", words)):
+            notes.append(f"Your email didn't name the lead. I took it to be {who}.")
+    if name == "file_email_attachment":
+        notes.append(assistant_office.sender_problem(attorney, inp))
+    if name == "approve_intake":
+        full = str((assistant_office.find_intake(attorney, inp.get("name")).get("fields") or {}).get("full_name") or "")
+        if not set(re.findall(r"\w+", full.lower())) <= set(re.findall(r"\w+", this_email.replace("'s", ""))):
+            notes.append(f"Your email didn't give the full name. I took it to be {tools._line(full, 80)}.")
+    if name == "edit_lead" and others_text:
+        notes.append(_lead_doubt(attorney, inp, words, this_email))
+    return " ".join(n for n in notes if n)
+
+
+def _lead_doubt(attorney: str, inp: dict, words: str, this_email: str) -> str:
+    path, changes, _ = assistant_office._prep_edit_lead(attorney, inp)
+    lead = storage.read_encrypted_json(path)
+
+    def said(text):
+        return set(re.findall(r"\w+", unicodedata.normalize("NFKC", str(text)).lower()))
+    if not {w for w in said(lead["name"]) if len(w) > 2} & said(this_email):
+        return f"Your email didn't name the lead. I took it to be {lead['name']}."
+    theirs = [k.replace("_", " ") for k, v in changes.items() if k not in ("archived", "case_type")
+              and (_digits(v) not in re.sub(r"\D", "", words) if k == "phone" else said(v) - said(words))]
+    return f"These came from what I read, not from your own words: {', '.join(theirs)}." if theirs else ""
 
 
 # ── Carrying it out ──────────────────────────────────────────────────────────
@@ -584,12 +624,16 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
         actions, decisions = conv["pending"]["actions"], {}
         others_text = _read_others_text(conv)
         for a in actions:
-            why = (_blocked(attorney, a, own, others_text, carried_on, _agreed(a, ctx),
-                            ctx["now_own"]) if ran < MAX_ACTIONS
+            why = (_why_blocked(attorney, a, own, others_text, carried_on, _agreed(a, ctx),
+                            ctx["now_own"], ctx["told"].lower()) if ran < MAX_ACTIONS
                    else f"One email can make at most {MAX_ACTIONS} changes.")
             if why:
                 a["blocked"] = why
             else:
+                try:
+                    a["check"] = _doubt(attorney, a, own, others_text, carried_on, ctx["now_own"])
+                except tools.ToolError:
+                    a["check"] = ""              # it will say what is wrong when it runs
                 decisions[a["id"]] = True
                 ran += 1
         entry["trying"] = [a["summary"] for a in actions if a["id"] in decisions]
@@ -600,6 +644,7 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
             if a.get("blocked"):                 # now in the report, so a yes to it counts
                 ctx["shown"].append({k: a[k] for k in ("name", "input", "summary")})
             entry["actions"].append({"summary": a["summary"], "done": bool(a.get("completed")),
+                                     "check": a.get("check", ""),
                                      "event": _event_ref(attorney, a),
                                      "result": a.get("blocked") or a.get("receipt", "Unverified; check it.")})
         take(out)
@@ -759,7 +804,8 @@ def _report(entry: dict) -> str:
         parts.append(said[0].upper() + said[1:])
     if done:
         parts.append("Here's exactly what I did:\n\n" + "\n\n".join(
-            f"{i}. {a['summary']}\n   Result: {_result(a)}" for i, a in enumerate(done, 1)))
+            f"{i}. {a['summary']}\n   Result: {_result(a)}"
+            + (f"\n   Please check: {a['check']}" if a.get("check") else "") for i, a in enumerate(done, 1)))
     if entry["documents"]:
         parts.append("Saved to the client's file:\n\n" + "\n".join(f"- {d}" for d in entry["documents"]))
     if not_done:

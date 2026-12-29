@@ -523,3 +523,24 @@ def send_court_reminder_email(name: str, email: str, day, time: str, court: str 
         + (f"<p>Where: {escape(where)}</p>" if where else "") + (f"<p>{timing}</p>" if timing else "")
         + f"<p>{escape(ask)}</p>")
     return _send(email, name, subject, html_body, text)
+
+
+def booking_link() -> str:
+    """The attorney's own scheduling page, or "" when none is set (never the placeholder default)."""
+    url = _cfg("CAL_BOOKING_URL").strip()
+    return url if url.startswith("https://") else ""
+
+
+def send_scheduling_link_email(name: str, email: str) -> bool:
+    """The scheduling link the attorney asked to have sent. Fixed wording that says nothing about a case."""
+    url, first = booking_link(), (name.split() or [""])[0]
+    if not url:
+        return False
+    hello = f"Hello {first}," if first else "Hello,"
+    lead = "Please use the link below to pick a time for a phone call. It shows the times that are open."
+    ask = f"If none of them work for you, reply to this email or call {_firm_phone()}."
+    text = f"{hello}\n\n{lead}\n\n{url}\n\n{ask}\n\n{_from_name()}\n"
+    html_body = _html_wrapper(
+        f"<p>{escape(hello)}</p><p>{lead}</p><div class='cta'><a href='{escape(url)}'>Pick a time</a></div>"
+        f"<p>{escape(ask)}</p>")
+    return _send(email, name, "Schedule a call with MT Legal", html_body, text, cc_firm=True, reply_to=_firm_email())
