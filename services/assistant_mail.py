@@ -33,7 +33,7 @@ from datetime import datetime
 from email.utils import getaddresses
 
 import shared
-from services import assistant, assistant_desk, assistant_office, assistant_tools as tools, audit, gmail, storage
+from services import alley, assistant, assistant_desk, assistant_office, assistant_tools as tools, audit, engagement, gmail, storage
 
 log = logging.getLogger(__name__)
 
@@ -264,6 +264,10 @@ def is_instruction(msg_id: str) -> bool:
 def _client_of(attorney: str, action: dict) -> dict | None:
     """The client an action is about, or None if it names none."""
     inp = action["input"]
+    if action["name"] == "record_desk_item" and inp.get("id") and not inp.get("client"):
+        # An existing record keeps its client, so name that client in the checks.
+        row = next((r for r in alley.rows(attorney, tools._my_clients(attorney, True)) if r["id"] == inp["id"]), None)
+        return tools.resolve_client(attorney, row["client"]) if row and row.get("client") else None
     if action["name"] in ("set_court_reminders", "send_scheduling_link", "record_desk_item") and not inp.get("client"):
         return None
     return tools.resolve_client(attorney, inp.get("client"))
@@ -288,7 +292,7 @@ _ORDERS = {
     "record_payment": r"paid|pays?|payments?|receipt|check|deposit|record|cash|venmo|zelle|money",
     "set_flat_fee": r"fees?|flat|charge|quoted?",
     "issue_statement": r"bill|statement|invoice",
-    "edit_time_entry": r"time|entry|entries|hours?|bill|billing|change|fix|correct|make|reword",
+    "edit_time_entry": r"time|entry|entries|hours?|bill|billing|change|fix|correct|make|reword|(?:internal|private) notes?",
     "set_court_reminders": r"remind|reminders?",
     "send_scheduling_link": r"(?:send|email|give|get|shoot|forward|share|reply|respond|text|let)\b.*\b(?:link|schedul\w*|book\w*|calendar|appointment|pick a time)",
     "save_preference": r"prefer|preference|always|never|from now on|remember|rule|going forward|every time",
@@ -303,7 +307,7 @@ _ORDERS = {
     "update_felony_checklist": r"check\w*|mark|done|complete\w*|finish\w*|update|steps?|filed|received|got|sent|requested|reviewed",
     "update_matter_checklist": r"check\w*|mark|done|complete\w*|finish\w*|update|steps?|filed|received|got|sent|requested|reviewed|signed",
     "complete_firm_admin_item": r"mark|done|complete\w*|finish\w*|paid|filed|renewed|took care",
-    "draft_engagement_letter": r"engagement|letter|agreement|draft|prepare|write|redo|update",
+    "draft_engagement_letter": r"engagement|letter|agreement|draft|prepare|write|redo|update|payment (?:plans?|options?)",
     "review_discovery": r"discovery|review|go through|compare|analy[sz]e",
     "add_task": r"tasks?|to-?do|remind|reminder|add|need to|follow up|don't forget|make sure|list",
     "complete_task": r"done|complete\w*|finish\w*|mark|close|tasks?|took care",
@@ -459,6 +463,8 @@ def _ordered(name: str, inp: dict, words: str, this_email: str, others_text: boo
         return not held and _asks_for(_TAKE_ON, this_email, (_CONDITION,))
     if not others_text:
         return True
+    if name == "edit_time_entry" and set(inp) <= {"client", "entry", "internal_note"} and _asks_for(r"notes?", words):
+        return True                              # his private note only: nothing on the bill changes
     kinds = _FIRM_REMINDERS if name == "set_court_reminders" and not inp.get("client") else _ORDERS.get(name)
     if not kinds:
         return False                             # a new action needs its words listed in _ORDERS
@@ -543,6 +549,9 @@ def _why_blocked(*args) -> str:
         return str(exc)
 
 
+_LETTER_TERMS = engagement.TEXT_TERMS + engagement.AMOUNT_TERMS + engagement.PERCENT_TERMS
+
+
 def _doubt(attorney: str, action: dict, own: str, others_text: bool = False, carried_on=None,
            now: str | None = None) -> str:
     """What the attorney should look at once this has run, or "". Shown beside the action in the report."""
@@ -577,6 +586,11 @@ def _doubt(attorney: str, action: dict, own: str, others_text: bool = False, car
             about, title = f"{item['who']} {item['about']}", item["who"]
         if not (set(re.findall(r"\w{3,}", about.lower())) - _COMMON - _PLAIN) & set(re.findall(r"\w{3,}", words)):
             notes.append(f"Your email didn't say which one. I took it to be {title}.")
+    if name == "draft_engagement_letter" and others_text and any(
+            inp.get(k) is not None for k in ("kind", "ai_use", "sections", "payment_options", *_LETTER_TERMS)):
+        notes.append("I wrote this after reading text other people wrote. Read the new wording before it goes out.")
+    if name == "record_desk_item" and inp.get("id") and not client and others_text:
+        notes.append("I changed a desk record that isn't linked to a client. Check that it's the one you meant.")
     if name == "file_email_attachment":
         notes.append(assistant_office.sender_problem(attorney, inp))
     if name == "approve_intake":

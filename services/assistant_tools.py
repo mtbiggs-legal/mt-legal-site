@@ -1303,13 +1303,43 @@ def _prep_letter(attorney, inp):
     # amount keeps the others.
     current = c.get("engagement_letter") if isinstance(c.get("engagement_letter"), dict) else {}
     base = dict(current.get("terms") or {}) if current.get("kind") == kind else engagement.default_terms(c, kind)
+    given = {k: str(v) for k, v in given.items()}
+    for k in ("payment_options", "ai_use"):
+        if inp.get(k) is not None:
+            given[k] = inp[k]
+    if inp.get("sections") is not None:
+        if not isinstance(inp["sections"], list):
+            raise ToolError("sections must be a list, each with a heading and text.")
+        given["sections"] = list(base.get("sections") or []) + inp["sections"]      # a later one replaces its namesake
     try:
-        terms = engagement.clean_terms({**base, **{k: str(v) for k, v in given.items()}})
+        terms = engagement.clean_terms({**base, **given})
+        engagement.letter_text(kind, c, terms)
     except engagement.LetterError as exc:
         raise ToolError(str(exc))
     shown = [f"{k.replace('_', ' ')} " + (engagement.money(v) if k in engagement.AMOUNT_TERMS else
                                          engagement.percent(v) if k in engagement.PERCENT_TERMS else v)
-             for k, v in terms.items()]
+             for k, v in terms.items() if not isinstance(v, (list, bool))]
+    shown += [f"payment option {i}: {o}" for i, o in enumerate(terms.get("payment_options") or [], 1)]
+    if terms.get("ai_use"):
+        shown.append(f"{'keeps' if base.get('ai_use') else 'adds'} the section {engagement.AI_TITLE}")
+    elif base.get("ai_use"):
+        shown.append(f"removes the section {engagement.AI_TITLE}")
+    if base.get("payment_options") and not terms.get("payment_options"):
+        shown.append("removes the payment options")
+    standard = engagement.headings(kind, c, {k: v for k, v in terms.items() if k != "sections"})
+    # New wording is shown whole, so what is approved or reported is what the letter will say.
+    before = [s for s in base.get("sections") or [] if isinstance(s, dict)]
+    for s in terms.get("sections") or []:
+        if s in before:
+            shown.append(f"keeps the earlier wording in {s['heading']}")
+            continue
+        shown.append(("adds the section" if not engagement.section_title(standard, s["heading"]) else
+                      "replaces the firm's wording in" if s["mode"] == "replace" else "adds to") + f" {s['heading']}: \"{s['text']}\"")
+    if current.get("kind") and current["kind"] != kind:
+        shown.append(f"replaces the {engagement.KINDS.get(current['kind'], 'earlier letter')} and its terms, "
+                     "including any payment options and added sections")
+    kept = {s["heading"].lower() for s in terms.get("sections") or []}
+    shown += [f"removes your wording in {s['heading']}" for s in before if str(s.get("heading")).lower() not in kept]
     summary = (f"{'Redraft' if current else 'Draft'} the {engagement.KINDS[kind]} for {_name(c)}"
                + (" (" + "; ".join(shown) + ")" if shown else "") + ", saved to Drafts")
     return c, kind, terms, summary
@@ -1322,7 +1352,10 @@ def _run_letter(attorney, inp):
         rec = engagement.draft(c["username"], kind, terms, attorney)
     except engagement.LetterError as exc:
         return f"Not drafted: {exc}"
-    return f"{rec['title']} drafted for {_name(c)}: {rec['category']}/{rec['filename']}."
+    options = len(terms.get("payment_options") or [])
+    return (f"{rec['title']} drafted for {_name(c)}: {rec['category']}/{rec['filename']}. "
+            + (f"It offers {options} payment options. " if options else "")
+            + "Sections: " + "; ".join(engagement.headings(kind, c, terms)) + ".")
 
 
 def _prep_checklist(attorney, inp):
@@ -1705,7 +1738,8 @@ ACTION_TOOLS = {
                                 "evergreen (advisory, evergreen retainer), limited (limited scope), contingency "
                                 "(personal injury, percent of recovery), or non_engagement. Defaults to the client's current letter type. Amounts are "
                                 "dollars; unspecified terms keep their current values. Redrafting replaces the "
-                                "previous draft.",
+                                "previous draft. The letter has numbered sections and a blank line for his signature. scope is only the work covered; payment plans, the AI section and any "
+                                "other wording have their own fields.",
                                 _schema({"client": _CLIENT,
                                          "kind": {"type": "string", "enum": ["flat_fee", "hourly", "evergreen",
                                                                              "limited", "contingency", "non_engagement"]},
@@ -1719,7 +1753,26 @@ ACTION_TOOLS = {
                                          "included": {"type": "string", "description": "Extra work the flat fee covers"},
                                          "hourly_rate": {"type": "number"}, "retainer": {"type": "number"},
                                          "matter": {"type": "string", "description": "The matter as the letter names it"},
-                                         "scope": {"type": "string", "description": "Tasks (limited) or topics (evergreen)"}},
+                                         "scope": {"type": "string", "description": "Tasks (limited) or topics (evergreen), at most 3,000 characters. "
+                                                                                 "Separate them with semicolons; each prints as its own bullet"},
+                                         "excluded": {"type": "string", "description": "What the letter does not cover, in full sentences"},
+                                         "address": {"type": "string", "description": "The client's mailing address: \"street; city, state zip\""},
+                                         "conflicts": {"type": "string", "description": "The names checked for conflicts, only if he gives them"},
+                                         "payment_options": {"type": "array", "items": {"type": "string"}, "description":
+                                                             "flat_fee and limited: 2 to 6 ways to pay, each a full phrase with amounts "
+                                                             "and due dates. The letter numbers them and adds the line to initial. "
+                                                             "[] takes them out"},
+                                         "ai_use": {"type": "boolean", "description": "Include the firm's section on the client putting "
+                                                                                      "case information into commercial AI tools"},
+                                         "sections": {"type": "array", "description": "Sections to add or change; others stay as they are. Text "
+                                                                                        "you give replaces your own earlier text for that heading",
+                                                      "items": _schema({
+                                                          "heading": {"type": "string"},
+                                                          "text": {"type": "string", "description": "One paragraph per line. Blank takes "
+                                                                                                    "an earlier change back out"},
+                                                          "mode": {"type": "string", "enum": ["add", "replace"], "description":
+                                                                   "For a section the letter already has. Default add"}},
+                                                          ["heading", "text"])}},
                                         ["client"])),
     "review_discovery": (_prep_discovery_review, _run_discovery_review, "Review discovery",
                          "Start a full background review of a client's discovery: matches requests to "

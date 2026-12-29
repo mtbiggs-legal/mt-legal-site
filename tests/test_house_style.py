@@ -84,12 +84,12 @@ def _xml(text):
 def test_two_party_caption_becomes_the_parenthesis_table():
     from services.docx_writer import _caption_parts
     court, rows = _caption_parts(["IN THE GENERAL SESSIONS COURT OF DAVIDSON COUNTY, TENNESSEE", "[CIVIL DIVISION]",
-                                  "FORSYTHE FIN., LLC,", "Plaintiff,", "v.", "WILLIAM HARRIS,", "Defendant.",
-                                  "Docket No. 25-GC19217"])
+                                  "EXAMPLE FIN., LLC,", "Plaintiff,", "v.", "JOHN SMITH,", "Defendant.",
+                                  "Docket No. 26-GC10000"])
     assert court == ["IN THE GENERAL SESSIONS COURT OF DAVIDSON COUNTY, TENNESSEE", "[CIVIL DIVISION]"]
-    assert [r[0] for r in rows] == ["FORSYTHE FIN., LLC,", "", "Plaintiff,", "", "v.", "", "WILLIAM HARRIS,", "",
+    assert [r[0] for r in rows] == ["EXAMPLE FIN., LLC,", "", "Plaintiff,", "", "v.", "", "JOHN SMITH,", "",
                                     "Defendant."]
-    assert [r[2] for r in rows].index("Docket No. 25-GC19217") == 4          # beside "v."
+    assert [r[2] for r in rows].index("Docket No. 26-GC10000") == 4          # beside "v."
     xml = _xml("IN THE CRIMINAL COURT FOR DAVIDSON COUNTY, TENNESSEE\nSTATE OF TENNESSEE,\nv.\nJOHN DOE,\n"
                "Defendant.\nCase No. 2026-C-1\nMOTION TO DISMISS\nBody.")
     assert "<w:tbl>" in xml and xml.count('<w:t xml:space="preserve">)</w:t>') == 7

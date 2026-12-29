@@ -320,6 +320,8 @@ function renderBillingLogTable(c) {
       var tdNt = document.createElement("td");
       tdNt.style.whiteSpace = "pre-wrap";
       tdNt.textContent = e.note || "—";
+      if (e.internal) tdNt.appendChild(_el("div", {className: "entry-internal"},
+        _el("strong", {}, "Internal note, not shown to the client"), _el("div", {}, e.internal)));
       tr.appendChild(tdDt); tr.appendChild(tdCt); tr.appendChild(tdHr); tr.appendChild(tdNt);
       tr.appendChild(_el("td", {}, _el("button", {type: "button", className: "doc-btn",
         ariaLabel: "Edit entry from " + (e.date || "no date"),
@@ -366,6 +368,7 @@ function editBillingEntry(username, index, row) {
   var hours = _el("input", {type: "number", id: "entry-edit-hours", step: "0.01", min: "0",
                             value: e.hours || 0, disabled: onStatement});
   var note = _el("textarea", {id: "entry-edit-note", rows: 4, maxLength: 5000, value: e.note || ""});
+  var internal = _el("textarea", {id: "entry-edit-internal", rows: 4, maxLength: 5000, value: e.internal || ""});
   var result = _el("div", {role: "status"});
   var save = _el("button", {type: "button", className: "btn btn-primary"}, "Save changes");
   var close = () => {
@@ -377,12 +380,14 @@ function editBillingEntry(username, index, row) {
     return _el("div", {className: "form-group" + cls}, l, nodes);
   };
   save.addEventListener("click", () => {
-    var changes = {category: category.value === "__own__" ? own.value : category.value, note: note.value};
+    var changes = {category: category.value === "__own__" ? own.value : category.value, note: note.value,
+                   internal: internal.value};
     if (!onStatement) { changes.date = date.value; changes.hours = hours.value; }
     _busy(save, true);
     _postJSON("/portal/attorney/billing-entry/edit", {
       username: username, index: index, changes: changes,
-      was: {date: e.date || "", hours: e.hours || 0, category: e.category || "", note: e.note || ""},
+      was: {date: e.date || "", hours: e.hours || 0, category: e.category || "", note: e.note || "",
+            internal: e.internal || ""},
     }).then(d => {
       _busy(save, false);
       if (d.error) { _show(result, _note(d.error, true)); return; }
@@ -403,11 +408,12 @@ function editBillingEntry(username, index, row) {
   var cell = _el("td", {colSpan: 5, onkeydown: ev => { if (ev.key === "Escape") close(); }},
     _el("div", {className: "form-grid"},
       field("entry-edit-category", "Category", " full", category, own),
-      field("entry-edit-note", "Note / Description", " full", note),
+      field("entry-edit-note", "Note / Description (prints on the bill)", " full", note),
+      field("entry-edit-internal", "Internal note (only you see this)", " full", internal),
       field("entry-edit-date", "Date", "", date),
       field("entry-edit-hours", "Hours", "", hours)),
     onStatement ? _note("This time is on a statement, so its date and hours are locked. " +
-                        "The client will see your new wording in their portal.") : null,
+                        "The client will see a new description in their portal, but never the internal note.") : null,
     result,
     _el("div", {className: "fee-actions"}, save,
       _el("button", {type: "button", className: "btn btn-secondary", onclick: close}, "Cancel")));

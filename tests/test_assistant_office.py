@@ -194,11 +194,11 @@ def test_an_inline_picture_is_refused():
         sig._page_text(page)
 
 
-def test_the_firms_engagement_letters_are_already_signed():
+def test_the_firms_engagement_letters_wait_for_his_signature():
     _run("draft_engagement_letter", {"client": "greer", "kind": "hourly"})
     path = next((shared.CLIENT_FILES_DIR / "tgreer" / "documents" / "Drafts").glob("*.docx"))
-    with pytest.raises(sig.SignatureError, match="already has your signature"):
-        sig.signed_copy(path)
+    signed = zipfile.ZipFile(io.BytesIO(sig.signed_copy(path))).read("word/document.xml").decode()
+    assert signed.count("/s/ Madison T. Biggs") == 1 and signed.index("/s/ Madison") < signed.index("CLIENT ACKNOWLEDGMENT")
 
 
 @pytest.mark.parametrize("body, signed", [
@@ -644,6 +644,26 @@ def test_edits_a_time_entry():
     assert any(e["action"] == "billing_entry_edited" for e in audit.for_client("tgreer"))
     with pytest.raises(tools.ToolError, match="Look it up again"):      # the old id no longer fits
         tools.prepare_action(ATTY, "edit_time_entry", inp)
+
+
+def test_internal_notes_stay_off_the_bill_and_out_of_the_client_portal(sent_statement_emails):
+    _log()
+    secret = "Wants to settle for $4,321 at most"
+    inp = {"client": "greer", "entry": _times()["entries"][0]["entry"], "internal_note": secret}
+    assert "never shown to the client" in tools.prepare_action(ATTY, "edit_time_entry", inp)["summary"]
+    assert "for you only" in tools.run_action(ATTY, "edit_time_entry", inp)
+    row = _times()["entries"][0]
+    assert row["untrusted_internal_note"] == secret and row["note"] == "Call w/ clinet"
+    assert not any("4,321" in str(e) for e in audit.for_client("tgreer"))
+    _run("issue_statement", {"client": "greer"})
+    c = storage.load_client("tgreer")
+    view = billing.client_billing_view(c, billing.load_ledger("tgreer"))
+    assert view["entries"] and "4,321" not in json.dumps(view) and "4,321" not in str(sent_statement_emails)
+    # It can still be changed or cleared once billed, and that isn't called a client-visible change.
+    inp = {"client": "greer", "entry": _times()["entries"][0]["entry"], "internal_note": ""}
+    assert "the client sees" not in tools.prepare_action(ATTY, "edit_time_entry", inp)["summary"]
+    tools.run_action(ATTY, "edit_time_entry", inp)
+    assert "untrusted_internal_note" not in _times()["entries"][0]
 
 
 def test_long_descriptions_are_listed_whole():

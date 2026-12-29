@@ -154,14 +154,15 @@ def _status(e: dict) -> str:
 def billing_csv(client: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["Date", "Hours", "Category", "Note", "Billable", "Review status", "Logged automatically"])
+    w.writerow(["Date", "Hours", "Category", "Note", "Billable", "Review status", "Logged automatically",
+                "Internal note (not for the client)"])
     for e in _entries(client, "billing_log"):
         if not isinstance(e, dict):
             continue
         w.writerow([_text(e.get("date")), _text(e.get("hours")), _text(e.get("category")),
                     _text(e.get("note") or e.get("description")),
                     "no" if e.get("billable") is False else "yes", _status(e),
-                    "yes" if e.get("auto") else "no"])
+                    "yes" if e.get("auto") else "no", _text(e.get("internal"))])
     return "﻿" + buf.getvalue()          # BOM so Numbers/Excel read UTF-8
 
 

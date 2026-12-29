@@ -506,7 +506,8 @@ def get_time_entries(attorney: str, client: str, start_date: str = "", end_date:
                   else "not billed to the client" if billing.is_private(e) else "not on a statement yet")
         rows.append({"entry": _entry_ref(i, e), "date": e.get("date", ""), "hours": e.get("hours", 0),
                      "category": e.get("category") or "", "status": status,
-                     "untrusted_note" if automatic else "note": str(e.get("note") or "")})
+                     "untrusted_note" if automatic else "note": str(e.get("note") or ""),
+                     **({"untrusted_internal_note": str(e["internal"])} if e.get("internal") else {})})
     rows.sort(key=lambda r: str(r["date"]), reverse=True)
     # Descriptions are never cut short: an edit replaces the whole text, so a cut one would lose the rest.
     shown, size = [], 0
@@ -530,6 +531,8 @@ def _prep_edit_time(attorney, inp):
         raise ToolError("That isn't an entry on this client's log as it stands now. Look it up again with get_time_entries.")
     entry = log[index]
     changes = {k: inp[k] for k in ("category", "note", "date", "hours") if inp.get(k) is not None}
+    if inp.get("internal_note") is not None:
+        changes["internal"] = inp["internal_note"]
     old = billing._entry_fields(entry)
     try:
         new = billing._clean_edit(changes, old)
@@ -543,13 +546,14 @@ def _prep_edit_time(attorney, inp):
     billed = _on_statement(entry, index, ledger)
     if billed and (new["date"], new["hours"]) != (old["date"], old["hours"]):
         raise ToolError(billing.ON_STATEMENT)
-    labels = {"date": "Date", "hours": "Hours", "category": "Category", "note": "Description"}
+    labels = {"date": "Date", "hours": "Hours", "category": "Category", "note": "Description",
+              "internal": "Internal note (never shown to the client)"}
 
     def show(k, v):
         return f"{v:g}" if k == "hours" else str(v) or "(blank)"
     lines = [f"- {labels[k]}: {show(k, old[k])} → {show(k, new[k])}" for k in labels if new[k] != old[k]]
     summary = f"Change {_name(c)}'s {old['hours']:g} hr time entry of {old['date'] or 'no date'}:\n" + "\n".join(lines)
-    if billed:
+    if billed and (new["category"], new["note"]) != (old["category"], old["note"]):
         summary += "\nIt is on a statement, so the client sees the new wording in their portal."
     elif new["hours"] > old["hours"] and not billing.is_private(entry):
         log[index] = {**entry, "hours": new["hours"]}
@@ -576,6 +580,7 @@ def _run_edit_time(attorney, inp):
     issued = billing.load_ledger(username)["statements"][before:]
     return (f"Updated {_name(c)}'s time entry. It now reads: {new['date']}, {new['hours']:g} hr, {new['category']}: "
             f"{new['note']} Total hours now {total:g}."
+            + (" The internal note is saved under it, for you only." if new["internal"] and new["internal"] != result[0]["internal"] else "")
             + (f" That passed the statement threshold, so statement #{issued[-1]['number']} for "
                f"${issued[-1]['amount']:,.2f} was issued." if issued else ""))
 
@@ -735,15 +740,16 @@ ACTION_TOOLS = {
                        "anything.",
                        _schema({"name": {"type": "string", "description": "The person's name as on the intake"}}, ["name"])),
     "edit_time_entry": (_prep_edit_time, _run_edit_time, "Edit time entry",
-                        "Correct one time entry already logged: its category, note (the description on the bill), date or "
-                        "hours. Give only what changes; note replaces the whole description. Time on a statement can only "
-                        "have its category and note changed.",
+                        "Correct one time entry already logged: its category, note (the description on the bill), date, "
+                        "hours, or internal_note (the attorney's private notes under the entry, never on a bill or shown to "
+                        "the client). Give only what changes; note and internal_note each replace the whole text. Time on a statement can only "
+                        "have its category and notes changed.",
                         _schema({"client": _CLIENT,
                                  "entry": {"type": "string", "description": "The entry id from get_time_entries"},
                                  "category": {"type": "string", "description": "Meeting, Court Appearance, Research, "
                                               "Drafting, Filing, Phone/Email, Negotiation, Witness/Investigation, Travel, "
                                               "Overhead, Other, or the attorney's own"},
-                                 "note": {"type": "string"},
+                                 "note": {"type": "string"}, "internal_note": {"type": "string"},
                                  "date": {"type": "string", "description": "YYYY-MM-DD"},
                                  "hours": {"type": "number"}}, ["client", "entry"])),
     "issue_statement": (_prep_statement, _run_statement, "Issue statement",

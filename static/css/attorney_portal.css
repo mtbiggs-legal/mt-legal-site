@@ -1006,6 +1006,9 @@
 .eng-grid { margin-top: .4rem; }
 .eng-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: .6rem; }
 .eng-btn { font-size: .82rem; padding: .4rem .9rem; }
+.form-group label.eng-check { display: flex; align-items: center; gap: .5rem; text-transform: none; letter-spacing: 0; }
+.eng-check input { width: auto; margin: 0; }
+.entry-internal { margin-top: .5rem; padding: .5rem .7rem; border-left: 3px solid var(--gold); background: var(--gray-1); font-size: .84rem; }
 
 /* Court setting reader (Documents) */
 .cs-found { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0 .8rem; font-size: .86rem; }

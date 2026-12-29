@@ -5,12 +5,14 @@
 // _busy, _postJSON. Data only ever becomes text.
 
 const ENG_FIELDS = {
-  flat_fee:       ["flat_full", "flat_split_total", "flat_first", "flat_second", "second_due", "included"],
-  hourly:         ["matter", "hourly_rate", "retainer"],
-  evergreen:      ["matter", "scope", "hourly_rate", "retainer"],
-  limited:        ["matter", "scope", "hourly_rate", "retainer", "flat_full"],
-  contingency:    ["matter", "pct_pre_suit", "pct_suit", "pct_appeal"],
-  non_engagement: ["matter"],
+  flat_fee:       ["flat_full", "flat_split_total", "flat_first", "flat_second", "second_due", "included",
+                   "excluded", "payment_options", "conflicts", "address"],
+  hourly:         ["matter", "excluded", "hourly_rate", "retainer", "conflicts", "address"],
+  evergreen:      ["matter", "scope", "excluded", "hourly_rate", "retainer", "conflicts", "address"],
+  limited:        ["matter", "scope", "excluded", "hourly_rate", "retainer", "flat_full", "payment_options",
+                   "conflicts", "address"],
+  contingency:    ["matter", "excluded", "pct_pre_suit", "pct_suit", "pct_appeal", "conflicts", "address"],
+  non_engagement: ["matter", "address"],
 };
 const ENG_LABELS = {
   flat_full: ["Option A: paid in full ($)", "e.g. 3000"],
@@ -20,14 +22,21 @@ const ENG_LABELS = {
   second_due: ["Second payment due", "e.g. December 15, 2026, or before the first court date"],
   included: ["Also included in the fee (optional)", "e.g. Restricted license petition"],
   matter: ["Matter (as written in the letter)", "e.g. your divorce in Davidson County Circuit Court"],
-  scope: ["Scope / tasks", "e.g. reviewing and negotiating the lease"],
+  scope: ["Scope / tasks (separate with semicolons; each prints as a bullet)",
+          "e.g. reviewing the lease; negotiating with the landlord"],
+  excluded: ["What the letter does not cover (optional)", "Blank uses the standard wording for this letter"],
+  conflicts: ["Names checked for conflicts (optional)", "e.g. Acme LLC and its lawyer, Jane Roe"],
+  address: ["Client's mailing address", "e.g. 100 Main Street; Nashville, Tennessee 37201"],
+  payment_options: ["Your own payment options (optional, one per line)",
+                    "e.g. $1,000 before the first appearance and $500 at the final court date"],
   hourly_rate: ["Hourly rate ($)", "e.g. 350"],
   retainer: ["Retainer ($)", "e.g. 2500"],
   pct_pre_suit: ["Before suit is filed (%)", "e.g. 33.33 for one-third"],
   pct_suit: ["After suit is filed (%)", "e.g. 40"],
   pct_appeal: ["After an appeal is filed (%, optional)", "Blank: appeals not covered"],
 };
-const ENG_WIDE = new Set(["second_due", "included", "matter", "scope"]);
+const ENG_WIDE = new Set(["second_due", "included", "matter", "scope", "excluded", "conflicts", "address", "payment_options"]);
+const ENG_LONG = new Set(["scope", "excluded", "payment_options"]);
 
 function engDocUrl(username, d) {
   return "/portal/attorney/document/" + encodeURIComponent(username) + "/" +
@@ -46,14 +55,27 @@ function engStatus(username, eng) {
 function engFields(eng, kind) {
   const values = Object.assign({}, (eng.defaults || {})[kind] || {},
                                kind === eng.kind ? eng.terms || {} : {});
-  return (ENG_FIELDS[kind] || []).map(key => {
+  const fields = (ENG_FIELDS[kind] || []).map(key => {
     const [label, hint] = ENG_LABELS[key];
-    const input = _el("input", {type: "text", name: key, placeholder: hint, value: values[key] || ""});
+    const value = Array.isArray(values[key]) ? values[key].join("\n") : values[key] || "";
+    const input = ENG_LONG.has(key) ? _el("textarea", {name: key, rows: 3, placeholder: hint, value: value})
+      : _el("input", {type: "text", name: key, placeholder: hint, value: value});
     const id = "eng-" + key;
     input.id = id;
     return _el("div", {className: "form-group" + (ENG_WIDE.has(key) ? " full" : "")},
       _el("label", {htmlFor: id}, label), input);
   });
+  const ai = _el("input", {type: "checkbox", id: "eng-ai-use", checked: values.ai_use === true});
+  fields.push(_el("div", {className: "form-group full"}, _el("label", {htmlFor: "eng-ai-use", className: "eng-check"},
+    ai, " Include the section on clients using commercial AI tools")));
+  (values.sections || []).forEach((s, i) => {
+    const text = _el("textarea", {id: "eng-section-" + i, rows: 4, value: s.text, className: "eng-section"});
+    text.dataset.heading = s.heading;
+    text.dataset.mode = s.mode;
+    fields.push(_el("div", {className: "form-group full"}, _el("label", {htmlFor: text.id},
+      "Your wording in " + s.heading + " (clear it to take it out)"), text));
+  });
+  return fields;
 }
 
 function engagementRender(username, eng) {
@@ -86,7 +108,13 @@ function populateEngagement(c) {
 
 function engSave(username, select, grid, btn) {
   const terms = {};
-  grid.querySelectorAll("input[name]").forEach(i => { if (i.value.trim()) terms[i.name] = i.value.trim(); });
+  grid.querySelectorAll("input[name], textarea[name]").forEach(i => {
+    const value = i.value.trim();
+    if (value) terms[i.name] = i.name === "payment_options" ? value.split("\n").filter(o => o.trim()) : value;
+  });
+  terms.ai_use = grid.querySelector("#eng-ai-use").checked;
+  terms.sections = Array.from(grid.querySelectorAll(".eng-section")).map(t =>
+    ({heading: t.dataset.heading, mode: t.dataset.mode, text: t.value}));
   const res = document.getElementById("engagement-result");
   _busy(btn, true);
   _show(res, _note("Drafting…"));

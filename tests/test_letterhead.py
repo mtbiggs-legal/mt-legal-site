@@ -83,10 +83,10 @@ def test_flat_fee_letter_prompt(attorney_session, monkeypatch, firm):
                       "flat_fee_split": "$3,500: $1,750 now, $1,750 later"}})
     assert r.get_json()["success"]
     prompt = seen["messages"][0]["content"]
-    for text in ("Jane Smith", "DUI", "$3,000", "$1,750 now", "BPR No. 039446",
-                 "is nonrefundable and is earned by MT Legal when paid",
+    for text in ("Jane Smith", "DUI", "$3,000", "$1,750 now", "CLIENT ACKNOWLEDGMENT",
+                 "is earned by the Firm when it is paid and is nonrefundable",
                  "Rule 1.5(f) of the Tennessee Rules of Professional Conduct",
-                 "you may be entitled to a refund of any part of the fee"):
+                 "you may be entitled to a refund of any part that it would be"):
         assert text in prompt, text
 
 

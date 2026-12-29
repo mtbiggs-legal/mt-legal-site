@@ -178,13 +178,14 @@ def test_folder_names():
 
 def test_billing_csv_statuses():
     rows = list(csv.reader(io.StringIO(client_export.billing_csv({"billing_log": [
-        {"date": "d1", "hours": 1, "note": "a"},
+        {"date": "d1", "hours": 1, "note": "a", "internal": "=private"},
         {"date": "d2", "hours": 0.1, "note": "b", "auto": True, "billable": False, "pending_review": True},
         {"date": "d3", "hours": 0.1, "note": "c", "reviewed_at": "x"},
         {"date": "d4", "hours": 0.1, "note": "d", "rejected": True, "billable": False},
     ]}).lstrip("﻿"))))
     assert rows[0][:5] == ["Date", "Hours", "Category", "Note", "Billable"]
-    assert [r[4:] for r in rows[1:]] == [["yes", "", "no"], ["no", "pending review", "yes"],
+    assert rows[0][-1] == "Internal note (not for the client)" and "private" in rows[1][-1]
+    assert [r[4:7] for r in rows[1:]] == [["yes", "", "no"], ["no", "pending review", "yes"],
                                           ["yes", "approved", "no"], ["no", "rejected", "no"]]
 
 

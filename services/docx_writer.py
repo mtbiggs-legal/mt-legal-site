@@ -45,6 +45,7 @@ _TITLE_RE = re.compile(r"\b(MOTION|PETITION|ANSWER|COMPLAINT|NOTICE|RESPONSE|REP
                        r"ORDER|AFFIDAVIT|STIPULATION|AGREEMENT|PLAN|WARRANT|REQUESTS?|INTERROGATORIES|"
                        r"SUBPOENA|DECLARATION|OBJECTION|CERTIFICATE)\b")
 _ROMAN_HEADING = re.compile(r"^([IVXLC]+|[A-Z])\.\s+\S")
+_INITIAL = re.compile(r"^_{2,6}\s+\w")        # "____ Option 1: ...", a choice to initial, not a signature line
 _NUMBERED = re.compile(r"^(\d+|[a-z])[.)]\s")
 
 
@@ -70,7 +71,9 @@ def layout(text: str) -> list:
     title_at = next((i for i, l in enumerate(lines[:30])
                      if i > 0 and _is_caps(l.strip()) and _TITLE_RE.search(l.strip())
                      and not l.strip().startswith("IN THE")), None)
-    filing = title_at is not None and any("COURT" in l.upper() for l in lines[:title_at])
+    # Below a "Dear ..." line it is a letter's section heading, not a filing's title.
+    filing = title_at is not None and any("COURT" in l.upper() for l in lines[:title_at]) \
+        and not any(l.lower().startswith("dear ") for l in lines[:title_at])
     out, section = [], "body"
     for i, raw in enumerate(lines):
         s = raw.strip()
@@ -81,7 +84,8 @@ def layout(text: str) -> list:
         elif s.upper().startswith("CERTIFICATE OF SERVICE") and len(s) < 40:
             section = "cert"
             out.append((s, "heading"))
-        elif s.lower().startswith("respectfully submitted") or s.startswith("____") or s.startswith("/s/"):
+        elif s.lower().startswith("respectfully submitted") or s.startswith("/s/") \
+                or s.startswith("____") and not _INITIAL.match(s):
             section = "signature"
             out.append((s, "signature"))
         elif section == "signature" and not _is_heading(s) and len(s) < 90:
@@ -255,13 +259,13 @@ _WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 # A Tennessee caption: the court centered and bold, then a borderless table
 # with the parties on the left, a column of ")" and the case number on the
 # right, e.g.
-#     FORSYTHE FIN., LLC,        )
+#     EXAMPLE FIN., LLC,         )
 #                                )
 #         Plaintiff,             )
 #                                )
-#     v.                         )    Docket No. 25-GC19217
+#     v.                         )    Docket No. 26-GC10000
 #                                )
-#     WILLIAM HARRIS,            )
+#     JOHN SMITH,                )
 #                                )
 #         Defendant.             )
 
@@ -344,7 +348,11 @@ def _caption_xml(court: list, rows: list) -> str:
 
 def text_to_docx(title: str, text: str, creator: str = "", letterhead: bool | None = None) -> bytes:
     """A court-formatted .docx of `text` (one paragraph per line). Letters get
-    the firm letterhead unless `letterhead` says otherwise."""
+    the firm letterhead unless `letterhead` says otherwise. An engagement letter
+    (a client acknowledgment at the end) has its own layout."""
+    from services import letter_docx
+    if letterhead is None and letter_docx.is_engagement(text):
+        return letter_docx.text_to_docx(title, text, creator)
     parts, prev = [], None
     rows = layout(text)
     letter = is_letter(rows)

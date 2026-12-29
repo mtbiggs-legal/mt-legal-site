@@ -237,7 +237,9 @@ class EntryChanged(Exception):
 
 def _entry_fields(entry: dict) -> dict:
     return {"date": entry.get("date") or "", "hours": float(entry.get("hours", 0) or 0),
-            "category": entry.get("category") or "", "note": entry.get("note") or ""}
+            "category": entry.get("category") or "", "note": entry.get("note") or "",
+            # The attorney's own note under the entry: never on a statement or in the client portal.
+            "internal": entry.get("internal") or ""}
 
 
 def _clean_edit(changes: dict, old: dict) -> dict:
@@ -259,6 +261,11 @@ def _clean_edit(changes: dict, old: dict) -> dict:
             if len(note) > MAX_NOTE:
                 raise ValueError(f"Keep the description under {MAX_NOTE:,} characters.")
             new["note"] = note
+    if "internal" in changes:
+        internal = str(changes["internal"] or "").strip()
+        if len(internal) > MAX_NOTE:
+            raise ValueError(f"Keep the internal note under {MAX_NOTE:,} characters.")
+        new["internal"] = internal
     if "date" in changes and str(changes["date"] or "") != old["date"]:
         try:
             new["date"] = datetime.strptime(str(changes["date"] or ""), "%Y-%m-%d").strftime("%Y-%m-%d")
@@ -278,7 +285,8 @@ def _clean_edit(changes: dict, old: dict) -> dict:
 
 def describe_edit(old: dict, new: dict) -> str:
     """What changed, for the access log."""
-    return "; ".join(f"{k}: {str(old[k])[:80]} → {str(new[k])[:80]}" for k in old if old[k] != new[k])
+    return "; ".join("internal note changed" if k == "internal" else f"{k}: {str(old[k])[:80]} → {str(new[k])[:80]}"
+                     for k in old if old[k] != new[k])
 
 
 def edit_entry(username: str, index: int, was: dict, changes: dict, editor: str):
