@@ -269,23 +269,42 @@ def _gcal_all_day_body(summary: str, description: str, date_str: str):
 COURT_TZ = "America/Chicago"
 
 
-def _court_event_body(summary: str, description: str, date_str: str, time_str):
-    """Timed (one hour, Central) when the setting has a time, else all day."""
-    if not time_str:
-        return _gcal_all_day_body(summary, description, date_str)
-    start = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
-    end = start + timedelta(hours=1)
-    return {"summary": summary, "description": description,
-            "start": {"dateTime": start.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ},
+def timed(start: datetime, minutes: int) -> dict:
+    """An event's start and end, Central time."""
+    end = start + timedelta(minutes=minutes)
+    return {"start": {"dateTime": start.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ},
             "end":   {"dateTime": end.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ}}
 
 
-def gcal_court_event(event_id, summary: str, description: str, date_str: str, time_str=None):
+def central(value: str) -> datetime:
+    """An event's own clock time. Google answers in the calendar's time zone, which is Central."""
+    return datetime.strptime(value[:16], "%Y-%m-%dT%H:%M")
+
+
+def alerts(days: list, all_day: bool) -> dict:
+    """Pop-up alerts days ahead: at the event's hour, or 9 AM for an all-day event. These replace
+    the calendar's usual alert, so a timed event keeps one 30 minutes before."""
+    if not days:
+        return {}
+    minutes = [n * 1440 - (540 if all_day else 0) for n in days] + ([] if all_day else [30])
+    return {"reminders": {"useDefault": False, "overrides": [{"method": "popup", "minutes": m} for m in minutes]}}
+
+
+def _court_event_body(summary: str, description: str, date_str: str, time_str, alert_days: list = ()):
+    """Timed (one hour, Central) when the setting has a time, else all day."""
+    extra = alerts(list(alert_days), not time_str)
+    if not time_str:
+        return {**_gcal_all_day_body(summary, description, date_str), **extra}
+    start = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
+    return {"summary": summary, "description": description, **timed(start, 60), **extra}
+
+
+def gcal_court_event(event_id, summary: str, description: str, date_str: str, time_str=None, alert_days: list = ()):
     """Create or move a client's court-date event. Returns (outcome, event_id)
     with outcome "ok", "not_connected" or "error"."""
     if not GOOGLE_LIBS or not shared.TOKEN_FILE.exists():
         return "not_connected", event_id
-    body = _court_event_body(summary, description, date_str, time_str)
+    body = _court_event_body(summary, description, date_str, time_str, alert_days)
     try:
         events = get_calendar_service().events()
         if event_id:
@@ -373,15 +392,13 @@ def day_link(day: str) -> str:
 
 
 def assistant_event_body(summary: str, date_str: str, time_str: str = "", minutes: int = 60,
-                         location: str = "", description: str = "") -> dict:
+                         location: str = "", description: str = "", alert_days: list = ()) -> dict:
     if time_str:
-        start = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
-        end = start + timedelta(minutes=minutes)
-        body = {"start": {"dateTime": start.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ},
-                "end": {"dateTime": end.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": COURT_TZ}}
+        body = timed(datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M"), minutes)
     else:
         body = _gcal_all_day_body(summary, description, date_str)
-    body.update(summary=summary, description=description, extendedProperties=ASSISTANT_TAG)
+    body.update(summary=summary, description=description, extendedProperties=ASSISTANT_TAG,
+                **alerts(list(alert_days), not time_str))
     if location:
         body["location"] = location
     return body
@@ -404,6 +421,38 @@ def gcal_assistant_event(event_id: str) -> dict:
         return {}
     tag = ((ev.get("extendedProperties") or {}).get("private") or {}).get("mtl_source")
     return ev if tag == "assistant" and ev.get("status") != "cancelled" else {}
+
+
+def gcal_assistant_update(event_id: str, body: dict) -> None:
+    """Replace an event the assistant added with `body` (the whole event)."""
+    if not gcal_assistant_event(event_id):
+        raise RuntimeError("That event wasn't added by the assistant, or is already gone.")
+    get_calendar_service().events().update(calendarId="primary", eventId=event_id, body=body).execute()
+
+
+# Travel and prep time around a client's court date (services/assistant_desk.py). Each remembers whose
+# court date it is for and when that was, so it can follow the date when it moves.
+
+def court_block_body(title: str, kind: str, start: datetime, minutes: int, username: str, court: str) -> dict:
+    """`court` is the court date it is for: YYYY-MM-DD, or YYYY-MM-DDTHH:MM with a time."""
+    return {"summary": title, "description": "Added by the portal assistant.", **timed(start, minutes),
+            "extendedProperties": {"private": {**ASSISTANT_TAG["private"], "mtl_court_for": username,
+                                               "mtl_kind": kind, "mtl_court": court}}}
+
+
+def court_blocks(username: str) -> list:
+    """Travel and prep time still ahead for this client: [{id, kind, court, start, event}].
+    Raises if Google doesn't answer."""
+    found = get_calendar_service().events().list(
+        calendarId="primary", privateExtendedProperty=f"mtl_court_for={username}", singleEvents=True,
+        timeMin=datetime.now(timezone.utc).isoformat(), maxResults=50).execute().get("items", [])
+    out = []
+    for ev in found:
+        tag = (ev.get("extendedProperties") or {}).get("private") or {}
+        if ev.get("status") != "cancelled" and tag.get("mtl_court") and "dateTime" in ev["start"]:
+            out.append({"id": ev["id"], "kind": tag.get("mtl_kind", ""), "court": tag["mtl_court"],
+                        "start": central(ev["start"]["dateTime"]), "event": ev})
+    return out
 
 
 def gcal_assistant_delete(event_id: str) -> None:
@@ -553,5 +602,5 @@ def _then_refresh(fn):
 
 for _name in ("_push_court_date_to_gcal", "gcal_court_event", "gcal_create_all_day",
               "gcal_update_all_day", "gcal_delete_event", "gcal_assistant_create",
-              "gcal_assistant_delete"):
+              "gcal_assistant_delete", "gcal_assistant_update"):
     globals()[_name] = _then_refresh(globals()[_name])

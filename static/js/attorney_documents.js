@@ -4,6 +4,8 @@
 
 // ── Document management ───────────────────────────────────────────────────────
 var _docs = [];              // every document of the open client, from all folders
+var _collections = {};       // the client's private collections: {name: ["Folder/file", ...]}
+var _collectionDoc = null;   // {username, ref} while the Collections form is open
 var _docsSeen = "";          // what is on screen, so a live refresh with no change leaves it alone
 var _removedOpen = false;
 
@@ -14,9 +16,12 @@ function docType(folder) {
 
 function resetDocControls() {
   _docs = [];
+  _collections = {};
   _docsSeen = "";
+  closeCollections();
   document.getElementById("doc-search").value = "";
   document.getElementById("doc-type-filter").value = "";
+  document.getElementById("doc-collection-filter").value = "";
   document.getElementById("doc-upload-as").value = "Other";
 }
 
@@ -39,10 +44,12 @@ function loadDocumentList() {
 
 function setDocFiles(d) {
   const all = Object.values(d.files || {}).flat();
-  const seen = _currentClient.username + JSON.stringify(all);
+  const groups = d.collections || {};
+  const seen = _currentClient.username + JSON.stringify([all, groups]);
   if (seen === _docsSeen) return;
   _docsSeen = seen;
   _docs = all;
+  _collections = groups;
   renderDocs();
 }
 
@@ -57,6 +64,14 @@ function renderDocs() {
     labels.filter(l => tally[l] || l === picked).map(l => _el("option", {value: l}, l + " (" + (tally[l] || 0) + ")"))));
   filter.value = picked;
 
+  const group = document.getElementById("doc-collection-filter");
+  const names = Object.keys(_collections);
+  const chosen = names.includes(group.value) ? group.value : "";
+  _show(group, [_el("option", {value: ""}, "Any")].concat(
+    names.map(n => _el("option", {value: n}, n + " (" + _collections[n].length + ")"))));
+  group.value = chosen;
+  document.getElementById("doc-collection-control").style.display = names.length ? "" : "none";
+
   const words = document.getElementById("doc-search").value.toLowerCase().split(/\s+/).filter(Boolean);
   const sort = document.getElementById("doc-sort").value;
   const plain = f => f.name.toLowerCase().replace(/[_-]+/g, " ");
@@ -66,6 +81,7 @@ function renderDocs() {
                  type: (a, b) => labels.indexOf(docType(a.category)) - labels.indexOf(docType(b.category)) || byNew(a, b)};
   const files = _docs
     .filter(f => !picked || docType(f.category) === picked)
+    .filter(f => !chosen || _collections[chosen].includes(f.category + "/" + f.name))
     .filter(f => words.every(w => plain(f).includes(w) || f.name.toLowerCase().includes(w)))
     .sort(order[sort] || byNew);
 
@@ -103,14 +119,17 @@ function _docRow(f, type) {
   if (window.openFiling && (ext === "pdf" || ext === "txt") && folder !== "Filing Packages" && folder !== "Signed Documents") {
     add("Prepare filing", () => openFiling(name, folder));
   }
+  add("Collections", () => openCollections(folder + "/" + name));
   add("Delete", () => deleteDocument(name, folder), " doc-menu-del");
+  const inGroups = Object.keys(_collections).filter(n => _collections[n].includes(folder + "/" + name));
   return _el("div", {className: "doc-file-row"},
     _el("div", {className: "doc-file-icon"}, docIcon(name)),
     _el("div", {className: "doc-file-main"},
       _el("button", {type: "button", className: "doc-file-name", title: "Open a preview",
                      onclick: () => previewDocument(name, ext, folder)}, name),
       _el("div", {className: "doc-file-meta"},
-        [type, f.modified, fmtBytes(f.size), f.client_can_see ? "Client can see" : "🔒 Only you"].join(" · "))),
+        [type, f.modified, fmtBytes(f.size), f.client_can_see ? "Client can see" : "🔒 Only you"].join(" · ")),
+      inGroups.length ? _el("div", {className: "doc-file-meta"}, "In: " + inGroups.join(", ")) : null),
     _el("div", {className: "doc-file-actions"},
       _el("a", {className: "doc-btn", title: "Download " + name, href: "/portal/attorney/document/" +
                 [_currentClient.username, folder, name].map(encodeURIComponent).join("/")}, "↓ Download"),
@@ -125,15 +144,58 @@ function initDocControls() {
   search.addEventListener("input", renderDocs);
   document.getElementById("doc-sort").addEventListener("change", renderDocs);
   document.getElementById("doc-type-filter").addEventListener("change", renderDocs);
+  document.getElementById("doc-collection-filter").addEventListener("change", renderDocs);
+  document.getElementById("collection-new").addEventListener("keydown", e => { if (e.key === "Enter") saveCollections(); });
   // One menu open at a time; a click anywhere (or on an item) or Escape closes it.
   const closeMenus = keep => document.querySelectorAll(".doc-menu[open]").forEach(m => { if (m !== keep) m.open = false; });
   document.addEventListener("click", e => {
     const summary = e.target.closest && e.target.closest(".doc-menu > summary");
     closeMenus(summary ? summary.parentElement : null);
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(null); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenus(null); closeCollections(); } });
 }
 document.addEventListener("DOMContentLoaded", initDocControls);
+
+// ── Private collections ───────────────────────────────────────────────────────
+function openCollections(ref) {
+  if (!_currentClient) return;
+  _collectionDoc = {username: _currentClient.username, ref};
+  document.getElementById("collection-doc").textContent = ref.slice(ref.indexOf("/") + 1);
+  document.getElementById("collection-new").value = "";
+  document.getElementById("collection-error").textContent = "";
+  _show(document.getElementById("collection-list"), Object.keys(_collections).map(n =>
+    _el("label", {className: "doc-collection-pick"},
+      _el("input", {type: "checkbox", value: n, checked: _collections[n].includes(ref)}), n)));
+  document.getElementById("collection-modal").style.display = "flex";
+  document.getElementById("collection-new").focus();
+}
+
+function closeCollections() {
+  _collectionDoc = null;
+  document.getElementById("collection-modal").style.display = "none";
+}
+
+function saveCollections() {
+  const doc = _collectionDoc;
+  if (!doc) return;
+  const names = [...document.querySelectorAll("#collection-list input:checked")].map(b => b.value);
+  const added = document.getElementById("collection-new").value.trim();
+  const btn = document.getElementById("collection-save");
+  const fail = text => { if (_collectionDoc === doc) document.getElementById("collection-error").textContent = text; };
+  btn.disabled = true;
+  fetch("/portal/attorney/document-collections", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({username: doc.username, document: doc.ref, collections: added ? names.concat(added) : names}),
+  }).then(r => r.json())
+    .then(d => {
+      if (d.error) { fail(d.error); return; }
+      if (_collectionDoc === doc) closeCollections();
+      if (_currentClient && _currentClient.username === doc.username) loadDocumentList();
+    })
+    .catch(() => fail("Couldn't reach the portal. Try again."))
+    .finally(() => { btn.disabled = false; });
+}
 
 // ── Document preview ──────────────────────────────────────────────────────────
 function previewDocument(filename, ext, folder) {

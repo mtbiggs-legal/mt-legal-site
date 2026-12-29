@@ -1269,6 +1269,9 @@ button.doc-file-name:hover { text-decoration: underline; }
 }
 .doc-menu-item:hover, .doc-menu-item:focus-visible { background: var(--gray-1); }
 .doc-menu-del { color: #c0392b; }
+.doc-collection-pick { text-transform: none; letter-spacing: normal; display: flex; align-items: center; gap: .55rem; padding: .45rem .4rem; border-radius: 4px; font-family: Arial, sans-serif; font-size: .88rem; color: var(--navy); cursor: pointer; }
+.doc-collection-pick:hover { background: var(--gray-1); }
+#collection-list { margin: .4rem 0 .9rem; max-height: 40vh; overflow-y: auto; }
 @media (max-width: 600px) {
   .doc-file-row { flex-wrap: wrap; }
   .doc-file-main { flex: 1 1 70%; }

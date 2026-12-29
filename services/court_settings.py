@@ -11,6 +11,7 @@ and the model reports a setting only when the document matches them.
 """
 
 import json
+import logging
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -191,11 +192,48 @@ def sync_calendar(username: str) -> str:
     description = (f"{what or 'Court date'} for {name}" + (f", case {client['case_no']}" if client.get("case_no") else "")
                    + (f". {where}" if where else "") + ". MT Legal")
     old_id = client.get("court_date_gcal_event_id")
-    outcome, event_id = gcal.gcal_court_event(old_id, summary, description, day, setting.get("time") or None)
+    outcome, event_id = gcal.gcal_court_event(old_id, summary, description, day, setting.get("time") or None,
+                                              client.get("court_alert_days") or [])
     if event_id and event_id != old_id:
         storage.update_client_field_atomic(username, "court_date_gcal_event_id", event_id)
-    return outcome
+    return "error" if outcome == "ok" and not move_blocks(username) else outcome
 
+
+def court_at(client: dict) -> str:
+    """The next court date as YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time is on file."""
+    day, time = str(client.get("next_court_date") or ""), setting_for(client).get("time")
+    return f"{day}T{time}" if day and time else day
+
+
+def move_blocks(username: str) -> bool:
+    """Move the travel and prep time blocked for this client's court date to where the date is now.
+    Call after the date or time changes. False if Google didn't take a change."""
+    from services import gcal, storage
+    client = storage.load_client(username) or {}
+    now = court_at(client)
+    if not now or not client.get("court_blocks") or not gcal.gcal_connected():
+        return True
+    try:
+        for b in gcal.court_blocks(username):
+            was = b["court"]
+            to = now if "T" in now or "T" not in was else now + was[10:]      # no time yet: keep the old hour
+            if to == was:
+                continue
+            both = "T" in was and "T" in to
+            start = b["start"] + (datetime.fromisoformat(to if both else to[:10])
+                                  - datetime.fromisoformat(was if both else was[:10]))
+            ev = b["event"]
+            length = gcal.central(ev["end"]["dateTime"]) - b["start"]
+            ev.update(gcal.timed(start, int(length.total_seconds() // 60)))
+            ev["extendedProperties"]["private"]["mtl_court"] = to
+            gcal.gcal_assistant_update(b["id"], ev)
+    except Exception as exc:
+        log.warning("Time blocked around court couldn't be moved: %s", type(exc).__name__)
+        return False
+    return True
+
+
+log = logging.getLogger(__name__)
 
 _COURT_WORDS = re.compile(r"court|hearing|trial|plea|arraign|motion|docket|sentenc|prelim|setting|status|review", re.I)
 

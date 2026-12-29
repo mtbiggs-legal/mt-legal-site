@@ -2,7 +2,7 @@
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
-from services import document_recovery
+from services import doc_collections, document_recovery
 
 
 @portal_attorney_bp.route("/portal/attorney/documents/<username>")
@@ -30,7 +30,34 @@ def list_documents(username):
                         "client_can_see": cat not in shared.ATTORNEY_ONLY_CATEGORIES,
                     })
         result[cat] = files
-    return jsonify({"categories": DOCS_CATEGORIES, "files": result})
+    return jsonify({"categories": DOCS_CATEGORIES, "files": result, "collections": doc_collections.listing(uname)})
+
+
+@portal_attorney_bp.route("/portal/attorney/document-collections", methods=["POST"])
+@require_attorney
+def change_document_collections():
+    """Put one document in the collections named, and take it out of the others."""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    client = load_client_for_attorney(str(data.get("username") or ""))
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    username, ref, wanted = client["username"], str(data.get("document") or ""), data.get("collections")
+    if not isinstance(wanted, list):
+        return jsonify({"error": "Missing parameters."}), 400
+    try:
+        names = list(dict.fromkeys(doc_collections.clean_name(username, n) for n in wanted))
+        holding = [n for n, refs in doc_collections.listing(username).items() if ref in refs]
+        for name in names:
+            if name not in holding:
+                doc_collections.change(username, name, add=[ref])
+        for name in holding:
+            if name not in names:
+                doc_collections.change(username, name, remove=[ref])
+    except doc_collections.CollectionError as exc:
+        return jsonify({"error": str(exc)}), 400
+    log_access_atomic(username, "document_collection_changed", ref)
+    return jsonify({"success": True, "collections": doc_collections.listing(username)})
 
 
 @portal_attorney_bp.route("/portal/attorney/upload-document", methods=["POST"])

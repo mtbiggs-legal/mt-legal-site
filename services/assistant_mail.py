@@ -33,7 +33,7 @@ from datetime import datetime
 from email.utils import getaddresses
 
 import shared
-from services import assistant, assistant_office, assistant_tools as tools, audit, gmail, storage
+from services import assistant, assistant_desk, assistant_office, assistant_tools as tools, audit, gmail, storage
 
 log = logging.getLogger(__name__)
 
@@ -158,10 +158,12 @@ ALLOWED = frozenset({
     "add_task", "complete_task", "remember_fact", "forget_fact", "save_preference", "forget_preference",
     "add_calendar_event", "remove_calendar_event", "draft_email", "set_flat_fee",
     "sign_document", "file_email_attachment", "set_court_reminders", "approve_intake", "issue_statement",
-    "prepare_filing", "edit_time_entry", "add_lead", "edit_lead", "send_scheduling_link"})
+    "prepare_filing", "edit_time_entry", "add_lead", "edit_lead", "send_scheduling_link",
+    "add_follow_up", "update_follow_up", "block_court_time", "move_calendar_event", "update_collection"})
 # Once she has read text other people wrote, these need the client named in the attorney's own words.
 NAMED_CLIENT = ALLOWED - {"complete_firm_admin_item", "save_preference", "forget_preference",
-                          "add_calendar_event", "remove_calendar_event", "draft_email", "approve_intake",
+                          "add_calendar_event", "remove_calendar_event", "move_calendar_event", "draft_email",
+                          "add_follow_up", "update_follow_up", "approve_intake",
                           "add_lead", "edit_lead"}       # not clients yet
 # These need the client named every time, whatever she has read (approve_intake: _intake_blocked).
 ALWAYS_NAMED = frozenset({"sign_document", "prepare_filing"})
@@ -180,7 +182,7 @@ LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_matter_checklist
 # any other tool returns may hold text other people wrote, so a new tool counts as that.
 OWN_TEXT_TOOLS = frozenset({
     "find_clients", "get_billing_status", "get_billing_report", "practice_trends", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
-    "get_court_reminders", "save_draft_document",
+    "get_court_reminders", "save_draft_document", "report_steps",
     "get_time_entries"})      # notes on time the portal logged itself come back marked untrusted_
 
 
@@ -308,6 +310,11 @@ _ORDERS = {
     "forget_fact": r"forget|remove|delete|no longer|wrong",
     "add_calendar_event": r"calendar|schedule|add|put|set|book|block|meeting|appointment|event|remind",
     "remove_calendar_event": r"calendar|remove|delete|cancel\w*|take|clear|off|moved?|reschedule",
+    "move_calendar_event": r"mov(?:e|ed|ing)|push(?:ed)?|bump|reschedule|shift|make it|change .*\b(?:to|time|date|calendar)",
+    "block_court_time": r"block\w*|travel|prep\w*|drive|alert\w*|remind\w*|calendar|reserve|hold time|set aside",
+    "add_follow_up": r"follow(?:ing)? ?-?up|remind|check (?:back|in|on|with)|chase|nudge|hear back|if (?:he|she|they)|don't forget",
+    "update_follow_up": r"follow(?:ing)? ?-?ups?|answered|replied|responded|heard (?:back )?from|got back to|called (?:me )?back",
+    "update_collection": r"collections?|group|gather|pull together|put|add|remove|take|sort|bundle|set",
     "draft_email": r"draft|email|write|reply|respond|send|answer|tell|ask|let|thank|follow up|nudge",
     "prepare_filing": r"prepare|filing|file|package|serve|certificate|motion|put together",
 }
@@ -560,6 +567,15 @@ def _doubt(attorney: str, action: dict, own: str, others_text: bool = False, car
             notes.append(f"The address {address} came from what I read, not from your own email.")
         elif inp.get("lead") and not {w for w in re.findall(r"\w{3,}", who.lower())} & set(re.findall(r"\w{3,}", words)):
             notes.append(f"Your email didn't name the lead. I took it to be {who}.")
+    if name in ("move_calendar_event", "update_follow_up") and others_text:
+        # Which one may have come from what she read, so say so unless his words point to it.
+        if name == "move_calendar_event":
+            about = title = assistant_desk._prep_move(attorney, inp)[1]
+        else:
+            item = assistant_desk._prep_change_follow_up(attorney, inp)[0]
+            about, title = f"{item['who']} {item['about']}", item["who"]
+        if not (set(re.findall(r"\w{3,}", about.lower())) - _COMMON - _PLAIN) & set(re.findall(r"\w{3,}", words)):
+            notes.append(f"Your email didn't say which one. I took it to be {title}.")
     if name == "file_email_attachment":
         notes.append(assistant_office.sender_problem(attorney, inp))
     if name == "approve_intake":
@@ -613,7 +629,11 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
 
     def take(out):
         entry["reply"] = "\n\n".join(p for p in (entry.get("reply", ""), _unmarked(out["reply"])) if p)
-        entry["documents"] += [f"{d['title']} ({d['username']}, {d['category']}/{d['filename']})" for d in out.get("documents") or []]
+        for d in out.get("documents") or []:
+            entry["documents"].append(f"{d['title']} ({d['username']}, {d['category']}/{d['filename']})")
+            # A later version of the same draft takes the earlier one's place on the email.
+            entry["files"] = [f for f in entry["files"] if (f[0], f"{f[1]}/{f[2]}") != (d["username"], d.get("replaces"))]
+            entry["files"].append([d["username"], d["category"], d["filename"], d["title"]])
 
     out = assistant.send_message(conv, text, note=EMAIL_NOTE)
     take(out)
@@ -643,7 +663,12 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
         for a in actions:
             if a.get("blocked"):                 # now in the report, so a yes to it counts
                 ctx["shown"].append({k: a[k] for k in ("name", "input", "summary")})
-            entry["actions"].append({"summary": a["summary"], "done": bool(a.get("completed")),
+            if a["name"] == "draft_engagement_letter" and a.get("completed") and not str(a.get("receipt")).startswith("Not "):
+                c = tools.resolve_client(attorney, a["input"].get("client"))
+                letter = c.get("engagement_letter") or {}
+                entry["files"] = [f for f in entry["files"] if (f[0], f[3]) != (c["username"], letter.get("title"))]
+                entry["files"].append([c["username"], letter.get("category", ""), letter.get("filename", ""), letter.get("title", "")])
+            entry["actions"].append({"name": a["name"], "summary": a["summary"], "done": bool(a.get("completed")),
                                      "check": a.get("check", ""),
                                      "event": _event_ref(attorney, a),
                                      "result": a.get("blocked") or a.get("receipt", "Unverified; check it.")})
@@ -653,11 +678,27 @@ def _carry_out(attorney: str, conv: dict, text: str, own: str, entry: dict, save
         entry["problem"] = "I stopped before finishing because this took too many steps."
 
 
+def _steps(conv: dict, start: int, entry: dict) -> list:
+    """The status of each part of a long order: the last list she gave for this email,
+    held to what actually ran. [] for an order with one part."""
+    steps = []
+    for m in conv["messages"][start:]:
+        for b in m["content"] if isinstance(m["content"], list) else []:
+            if b.get("type") == "tool_use" and b.get("name") == "report_steps":
+                try:
+                    steps = assistant_desk.clean_steps((b.get("input") or {}).get("steps"))
+                except (tools.ToolError, AttributeError):
+                    pass                         # refused; an earlier good list still stands
+    ran = [{**a, "done": _took(a)} for a in entry["actions"]]
+    lines = assistant_desk.step_lines(steps, ran, bool(entry["documents"]))
+    return [_LINK.sub(r"\1", _unmarked(line)) for line in lines] if len(lines) > 1 else []
+
+
 def _process(service, state: dict, msg: dict, account: str, now: float, clock=time.time) -> None:
     attorney = shared.MANAGING_PARTNER["username"]
     thread = state["threads"].get(msg["thread_id"]) or {}
     entry = {"at": now, "status": "started", "subject": msg["subject"][:200], "thread": msg["thread_id"],
-             "message_id": msg["message_id"][:500], "actions": [], "documents": [], "trying": [],
+             "message_id": msg["message_id"][:500], "actions": [], "documents": [], "files": [], "steps": [], "trying": [],
              "reply": "", "problem": "", "notes": []}
     state["mail"][msg["id"]] = entry
     _save(state)                                 # from here on this email is never run again
@@ -691,6 +732,7 @@ def _process(service, state: dict, msg: dict, account: str, now: float, clock=ti
             with audit.acting_as(attorney):
                 audit.record("assistant_email_instructions", detail=msg["subject"][:200])
                 _carry_out(attorney, conv, text, said, entry, lambda: _save(state), ctx)
+                entry["steps"] = _steps(conv, ctx["start"], entry)
         except (assistant.AssistantError, ValueError) as exc:       # ValueError: no API key
             entry["problem"] = f"I couldn't finish: {exc} {UNSURE}"
         except Exception as exc:
@@ -699,7 +741,7 @@ def _process(service, state: dict, msg: dict, account: str, now: float, clock=ti
         if conv and msg["thread_id"] in state["threads"]:      # what the attorney is about to read
             state["threads"][msg["thread_id"]].update(
                 asked=own[:400], offered=ctx["shown"], others=_read_others_text(conv),
-                told="\n".join([_LINK.sub(r"\1", entry["reply"]), *(a["summary"] for a in entry["actions"] if a["done"])]).strip())
+                told="\n".join([_LINK.sub(r"\1", entry["reply"]), *entry["steps"], *(a["summary"] for a in entry["actions"] if a["done"])]).strip())
     _finish(service, state, msg["id"], clock)
 
 
@@ -768,7 +810,7 @@ def _event_ref(attorney: str, action: dict) -> str:
     if action["name"] == "update_case_info" and "Google Calendar was updated" in result:
         client = tools.resolve_client(attorney, action["input"].get("client"))
         return "cal:" + (client.get("court_date_gcal_event_id") or client.get("next_court_date") or "")
-    if action["name"] == "add_calendar_event":
+    if action["name"] in ("add_calendar_event", "move_calendar_event"):
         try:
             return "cal:" + (json.loads(result).get("event_id") or "")
         except (ValueError, AttributeError):
@@ -785,16 +827,23 @@ def _result(action: dict) -> str:
         except ValueError:
             data = {}
         text = ("Added to Google Calendar." if data.get("added") else
-                data.get("note") or text if data.get("drafted") else text)
+                data.get("note") or text if data.get("drafted") or data.get("moved") else text)
     url = _calendar_url(action.get("event") or "")
     return text + (f"\n   {_made(OPEN_EVENT, url)}" if url else "")
+
+
+CLOSING = "If anything's off or you need more, just reply here."
+
+
+def _took(action: dict) -> bool:
+    """A tool can finish by saying it changed nothing ("Not recorded: ...")."""
+    return action["done"] and not action["result"].startswith("Not ")
 
 
 def _report(entry: dict) -> str:
     """Her email: hello, her own words, then the exact record of what the code ran."""
     entry = _unmarked(entry)
-    # A tool can finish by saying it changed nothing ("Not recorded: ...").
-    done = [a for a in entry["actions"] if a["done"] and not a["result"].startswith("Not ")]
+    done = [a for a in entry["actions"] if _took(a)]
     not_done = [a for a in entry["actions"] if a not in done]
     parts = [_greeting(entry)]
     if entry["problem"]:
@@ -802,6 +851,8 @@ def _report(entry: dict) -> str:
     said = _calendar_links(_GREETED.sub("", entry["reply"]))
     if said:
         parts.append(said[0].upper() + said[1:])
+    if entry.get("steps"):
+        parts.append("Part by part:\n\n" + "\n".join(f"- {s}" for s in entry["steps"]))
     if done:
         parts.append("Here's exactly what I did:\n\n" + "\n\n".join(
             f"{i}. {a['summary']}\n   Result: {_result(a)}"
@@ -816,7 +867,7 @@ def _report(entry: dict) -> str:
     parts += entry["notes"]
     if not (entry["actions"] or entry["documents"] or entry["trying"] or UNSURE in entry["problem"]):
         parts.append("I didn't change anything in your client files.")
-    parts.append("If anything's off or you need more, just reply here.")
+    parts.append(CLOSING)
     parts.append(shared.ASSISTANT_NAME.split()[0])
     return "\n\n".join(parts)
 
@@ -869,6 +920,40 @@ def _text(report: str) -> str:
     return _MADE.sub(r"\1: \2", report)
 
 
+# ── Drafts attached to the report ────────────────────────────────────────────
+
+MAX_ATTACHED = 2_500_000     # bytes for the whole email: Gmail refuses a big one, and then nothing arrives
+_KINDS = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          ".pdf": "application/pdf", ".txt": "application/octet-stream"}
+
+
+def _attachments(entry: dict) -> tuple:
+    """([(file name, bytes, mime type)], a line about them for the report). These are the drafts she made for
+    this email, read when it goes out. After three failed tries it goes without them."""
+    from services import client_files
+    files, left, size = [], [], 0
+    for username, category, filename, title in entry.get("files") or []:
+        data = None
+        if entry.get("tries", 0) < 3 and category in shared.DOCS_CATEGORIES:
+            try:
+                data = client_files.read_bytes(client_files.folder(username, category) / filename)
+            except Exception as exc:
+                log.warning("A draft couldn't be attached: %s", type(exc).__name__)
+        if data and size + len(data) <= MAX_ATTACHED:
+            size += len(data)
+            files.append((filename, data, _KINDS.get(filename[filename.rfind("."):].lower(), "application/octet-stream")))
+        else:
+            left.append(title or filename)
+    lines = []
+    if files:
+        lines.append(("The draft is" if len(files) == 1 else f"All {len(files)} drafts are") + " attached. "
+                     "Reply with your changes and I'll save a new version."
+                     if not left else f"Attached: {', '.join(n for n, _, _ in files)}.")
+    if left:
+        lines.append(f"I couldn't attach {', '.join(left)}. Open it in the client's Documents tab.")
+    return files, "\n\n".join(lines)
+
+
 def report_ids() -> set:
     """Gmail ids of her reports, which the Inbox reviewer skips."""
     state = storage.read_encrypted_json(_path(), None) or {}
@@ -880,21 +965,25 @@ def _finish(service, state: dict, msg_id: str, clock=time.time) -> None:
     entry = state["mail"][msg_id]
     if entry["status"] == "started":
         entry.update(status="finished", report=_report(entry))
-        for k in ("actions", "documents", "reply", "notes", "trying", "problem"):
+        for k in ("actions", "documents", "steps", "reply", "notes", "trying", "problem"):
             entry.pop(k, None)                   # the chat and the report hold these now
         _save(state)
     subject = " ".join(entry["subject"].split()) or "Your instructions"
     if not re.match(r"(?i)re\s*:", subject):
         subject = "Re: " + subject
+    files, about = _attachments(entry)
+    before, closing, sign_off = entry["report"].rpartition(CLOSING)
+    report = before + (_unmarked(about) + "\n\n" if about else "") + closing + sign_off
+    entry["tries"] = entry.get("tries", 0) + 1
     entry["report_id"], placed_in = gmail.deliver_report(
-        service, subject, _text(entry["report"]),
-        _html(entry["report"]),
-        thread_id=entry["thread"], in_reply_to=entry["message_id"])
+        service, subject, _text(report), _html(report),
+        thread_id=entry["thread"], in_reply_to=entry["message_id"], files=files)
     if entry["thread"] in state["threads"]:
         state["threads"][entry["thread"]]["sent_at"] = clock()
         if placed_in:                            # so a reply there continues the chat
             state["threads"][placed_in] = dict(state["threads"][entry["thread"]])
-    entry.pop("report")
+    for k in ("report", "files", "tries"):
+        entry.pop(k, None)
     entry["status"] = "reported"
     _save(state)
 
@@ -920,6 +1009,7 @@ def check(service, now: float | None = None) -> int:
                 _finish(service, state, msg_id, clock)
             except Exception:
                 log.warning("An assistant report is still unsent", exc_info=True)
+                _save(state)                     # keeps count of the tries
 
     since = max(state["since"], state["checked"] - MAX_AGE)
     # A reply can end up addressed to the attorney (Reply on his own message), so mail

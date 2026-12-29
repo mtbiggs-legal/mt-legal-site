@@ -308,7 +308,7 @@ def get_attention_items(attorney: str) -> str:
     drafts = [{"client": d["client_name"], "document": f"{d['category']}/{d['filename']}", "note": d["text"]}
               for d in felony.pending_reviews(_my_clients(attorney))]
     leads, intakes = _leads(attorney), _intakes(attorney)
-    from services import case_tasks, daily_picture
+    from services import case_tasks, daily_picture, follow_ups
     court = daily_picture.court_checks(_my_clients(attorney))
     recent = today - timedelta(days=14)
     doubled = [g for c in _my_clients(attorney) for g in daily_picture.duplicate_time(c, recent, unbilled_only=True)]
@@ -316,6 +316,8 @@ def get_attention_items(attorney: str) -> str:
                   "days_left": t["days_left"]}
                  for c in _my_clients(attorney) for t in case_tasks.due_soon(c["username"])]
     return _dump({"tasks_due_within_7_days": sorted(tasks_due, key=lambda t: t["days_left"]),"court_within_7_days": sorted(soon, key=lambda x: x["days"]),
+                  "follow_ups_due": [{k: i[k] for k in ("id", "who", "about", "due", "days_left", "client")}
+                                     for i in follow_ups.open_items(attorney, within=1)],
                   "need_follow_up": sorted(follow_up, key=lambda x: -x["days_since_contact"]),
                   "unanswered_client_messages": unanswered, "unresolved_conflicts": conflicts,
                   "open_leads": len(leads),
@@ -939,6 +941,25 @@ def _run_forget_preference(attorney, inp):
 
 # ── Calendar and email (after the attorney approves) ─────────────────────────
 
+_ALERT_DAYS = {"type": "array", "items": {"type": "integer"},
+               "description": "Calendar alerts this many days before, 1 to 28, up to 4. [7, 1] is a week and a day before."}
+
+
+def _alert_days(inp) -> list:
+    days = inp.get("alert_days") or []
+    try:
+        days = sorted({int(n) for n in (days if isinstance(days, list) else [days])}, reverse=True)
+    except (TypeError, ValueError):
+        raise ToolError("alert_days must be whole numbers of days.") from None
+    if len(days) > 4 or any(not 1 <= n <= 28 for n in days):
+        raise ToolError("alert_days takes up to 4 numbers from 1 to 28.")
+    return days
+
+
+def _alert_words(days: list) -> str:
+    return " and ".join(f"{n} day{'s' * (n != 1)}" for n in days)
+
+
 def _cal_inp(inp):
     title = " ".join(str(inp.get("title") or "").split())[:200]
     if not title:
@@ -970,7 +991,9 @@ def _prep_calendar(attorney, inp):
         c = resolve_client(attorney, inp.get("client"))
         details = (details + "\n\n" if details else "") + f"Client: {_name(c)}"
     when = f"{d:%a %b} {d.day}, {d.year}" + (f" at {t} for {minutes} min" if t else " (all day)")
-    summary = f"Add to Google Calendar: {title}, {when}" + (f", at {location}" if location else "")
+    alerts = _alert_days(inp)
+    summary = (f"Add to Google Calendar: {title}, {when}" + (f", at {location}" if location else "")
+               + (f", with an alert {_alert_words(alerts)} before" if alerts else ""))
     return (title, d, t, minutes, location, details), summary
 
 
@@ -978,7 +1001,8 @@ def _run_calendar(attorney, inp):
     from services import gcal
     (title, d, t, minutes, location, details), _ = _prep_calendar(attorney, inp)
     body = gcal.assistant_event_body(title, d.isoformat(), t, minutes, location,
-                                     (details + "\n\n" if details else "") + "Added by the portal assistant.")
+                                     (details + "\n\n" if details else "") + "Added by the portal assistant.",
+                                     _alert_days(inp))
     try:
         event_id = gcal.gcal_assistant_create(body)
     except Exception as exc:
@@ -1199,7 +1223,10 @@ def _run_case_update(attorney, inp):
                 "error": " Google Calendar couldn't be updated; add or move the court date there by hand.",
                 "not_connected": " Google Calendar isn't connected, so it was not updated.",
                 "": " Any earlier court date is still on Google Calendar; remove it there."
-                }[court_settings.sync_calendar(c["username"])]
+                }[outcome := court_settings.sync_calendar(c["username"])]
+        if c.get("court_blocks") and {"next_court_date", "next_court_time"} & set(changes) and changes.get("next_court_date") != "":
+            note += (" Upcoming travel or prep time blocked for it moved with it; check the new time still works." if outcome == "ok"
+                     else " Check any travel or prep time blocked for it." if outcome == "error" else "")
     return f"Updated {_name(c)}: " + ", ".join(CASE_FIELDS[k] for k in changes) + "." + note
 
 
@@ -1736,6 +1763,7 @@ ACTION_TOOLS = {
                                     "time": {"type": "string", "description": "HH:MM, 24-hour"},
                                     "minutes": {"type": "integer", "description": "Length, default 60"},
                                     "location": {"type": "string"}, "details": {"type": "string"},
+                                    "alert_days": _ALERT_DAYS,
                                     "client": _CLIENT}, ["title", "date"])),
     "remove_calendar_event": (_prep_remove_calendar, _run_remove_calendar, "Remove calendar event",
                               "Remove an event that the assistant added to Google Calendar "
@@ -1765,10 +1793,12 @@ ACTION_TOOLS = {
 
 # Signing, attachments, reminders, intakes, statements and filings (services/assistant_office.py
 # imports this module, so it comes last).
-from services import assistant_inbox, assistant_office  # noqa: E402
+from services import assistant_desk, assistant_inbox, assistant_office  # noqa: E402
+DATA_TOOLS.update(assistant_desk.DATA_TOOLS)
 DATA_TOOLS.update(assistant_office.DATA_TOOLS)
 DATA_TOOLS.update(assistant_inbox.DATA_TOOLS)      # the firm mailbox, read only
 ACTION_TOOLS.update(assistant_office.ACTION_TOOLS)
+ACTION_TOOLS.update(assistant_desk.ACTION_TOOLS)
 
 
 def tool_definitions() -> list:

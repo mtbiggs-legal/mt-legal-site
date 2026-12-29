@@ -28,6 +28,8 @@
     <div class="doc-toolbar">
       <input type="search" id="doc-search" placeholder="Search by file name" aria-label="Search documents by file name">
       <label class="doc-control">Show <select id="doc-type-filter"><option value="">All types</option></select></label>
+      <label class="doc-control" id="doc-collection-control" style="display:none">Collection
+        <select id="doc-collection-filter"><option value="">Any</option></select></label>
       <label class="doc-control">Sort by
         <select id="doc-sort">
           <option value="newest">Newest first</option>
@@ -40,6 +42,28 @@
     </div>
     <div id="doc-file-list">
       <p class="doc-empty">Select a client from the sidebar to view documents.</p>
+    </div>
+  </div>
+
+  <!-- Put a document in the attorney's private collections -->
+  <div id="collection-modal" class="modal-overlay" style="display:none" data-on-click='[["$ifSelf",[]],["closeCollections",[]]]'>
+    <div class="modal-box" style="max-width:440px">
+      <div class="modal-header">
+        <h2>Collections</h2>
+        <button class="modal-close" data-on-click='[["closeCollections",[]]]' title="Close">✕</button>
+      </div>
+      <div class="modal-body" style="padding:1.25rem 1.5rem 1.5rem">
+        <p class="sec-note" id="collection-doc"></p>
+        <p class="sec-note">Only you see collections. The file stays where it is.</p>
+        <div id="collection-list"></div>
+        <div class="form-group"><label for="collection-new">New collection</label>
+          <input type="text" id="collection-new" maxlength="60" placeholder="e.g. Trial exhibits"></div>
+        <div id="collection-error" class="esign-error" role="alert"></div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-primary" id="collection-save" data-on-click='[["saveCollections",[]]]'>Save</button>
+          <button type="button" class="btn btn-secondary" data-on-click='[["closeCollections",[]]]'>Cancel</button>
+        </div>
+      </div>
     </div>
   </div>
 

@@ -51,7 +51,7 @@ def notice(make_client, tmp_path):
 def cal(monkeypatch):
     log = []
 
-    def event(event_id, summary, desc, date, time):
+    def event(event_id, summary, desc, date, time, alert_days=()):
         log.append((event_id, summary, date, time))
         return "ok", event_id or "ev1"
     monkeypatch.setattr(pa, "gcal_court_event", event)
@@ -217,7 +217,7 @@ def test_court_event_moves_or_recreates(monkeypatch):
 def gcal_log(monkeypatch):
     log = []
 
-    def event(event_id, summary, desc, date, time=None):
+    def event(event_id, summary, desc, date, time=None, alert_days=()):
         log.append((event_id, summary, date, time))
         return "ok", event_id or "ev1"
     monkeypatch.setattr(gcal, "gcal_court_event", event)

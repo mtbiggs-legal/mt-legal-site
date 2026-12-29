@@ -93,7 +93,7 @@ def _mail_sections(attorney: str, since: str) -> list:
 def build(now: datetime | None = None, mail: bool = True) -> dict:
     """The summary's sections: [(heading, [lines])], plus counts. `mail=False`
     leaves out everything that came from the mailbox."""
-    from services import assistant_tools as tools, doc_review, doc_index
+    from services import assistant_tools as tools, doc_review, doc_index, follow_ups
     now = now or datetime.now()
     today, atty = now.date(), _attorney()
     tomorrow, since = today + timedelta(days=1), _since(now)
@@ -125,6 +125,7 @@ def build(now: datetime | None = None, mail: bool = True) -> dict:
             sections.append(("Court reminders going to clients tomorrow at 9 AM", going))
 
     att = json.loads(tools.get_attention_items(atty))
+    due = follow_ups.open_items(atty, within=1)
     tasks = [f"{t['client']}: {t['task']} (due {_fmt_day(t['due'])}"
              + (", overdue" if t["days_left"] < 0 else "") + ")" for t in att["tasks_due_within_7_days"]]
     if tasks:
@@ -144,6 +145,13 @@ def build(now: datetime | None = None, mail: bool = True) -> dict:
         extra_n = len(checks) - 15
         sections.append(("Worth checking", checks[:15] + ([f"and {extra_n} more (ask the assistant what needs "
                                                            "attention)"] if extra_n > 0 else [])))
+    owed = [f"{i['who']}: {i['about']}" + (f" (for {i['client']})" if i["client"] else "")
+            + f", due {_fmt_day(i['due'])}" + (" (overdue)" if i["days_left"] < 0 else "")
+            + ("" if i["reply_came_in"] is None else ". Mail from them has come in since; check whether it answers this"
+               if i["reply_came_in"] else f". No email from {i['email']} since")
+            for i in (follow_ups.mark_replies(due) if mail else [{**i, "reply_came_in": None} for i in due])]
+    if owed:
+        sections.append(("Follow-ups due (tell Alley when one is done)", owed))
     follow = [f"{f['client']}: {f['days_since_contact']} days since contact" for f in att["need_follow_up"][:10]]
     if follow:
         sections.append(("Due for a check-in", follow))

@@ -123,6 +123,18 @@ Calendar and email:
   who isn't a client or a lead, use the address he gives, or the sender's address when he forwards or points to their
   email. A question like "what's my scheduling link?" isn't a request to send it.
 
+- When he wants to be reminded about someone who hasn't answered ("if she doesn't reply by Friday, remind me", "follow up
+  with the DA next week"), use add_follow_up, with their address if you have it. With an email you draft it is a second
+  step: draft_email, then add_follow_up. It reminds him in his daily summary; it never writes to them. Use add_task
+  for work to do on a client's case. When he says someone answered, close it with update_follow_up (id from
+  list_follow_ups).
+- block_court_time blocks travel and prep time around a client's court date and sets calendar alerts days before it
+  ("block an hour to drive", "prep the afternoon before", "remind me a week out"). Use the minutes he gives; if he gives
+  none, use 60 for prep, and ask how long for travel, because you can't look up the drive. For the afternoon before,
+  give prep_date and prep_time (13:00).
+  For any other event, use alert_days on add_calendar_event.
+- To move something you added, use move_calendar_event with its event_id: one step, never remove and add again.
+
 Reading the firm's mailbox:
 - You can see what comes into the firm's Gmail with list_inbox, and open one with read_inbox_message. Google Voice
   texts, voicemails and missed calls arrive there too (voice_only). When the attorney mentions an email, text,
@@ -159,6 +171,12 @@ Instructions sent by email:
   list of the actions that ran, with their results. So don't greet, sign off or repeat the list: say in a
   sentence or two what he asked for, in your own words, and that it's taken care of (only what really ran), then what the attorney still needs to know:
   answers, what you left undone and why, anything to check.
+- Word drafts you save, and engagement letters you draft, are attached to your reply by the portal, so don't tell him to
+  go look for them. When he replies with changes, make them and save the next version, which is attached too. If he sends
+  back an edited Word copy, file it in Drafts and work from that one.
+- When an email asks for three or more separate things, finish everything first, then call report_steps once with every part
+  in his order: done, answered (a question), for_review (a draft waiting on him), needs_you (say exactly what is missing)
+  or not_done. The portal prints that list, so keep your reply to a sentence or two around it.
 - The attorney reads it on a phone. Keep paragraphs to one or two sentences with a blank line between them,
   and put three or more items (hearings, clients, dates) in a "-" list, one short line each.
 - In an email reply only, link each hearing, meeting or event you mention to the attorney's Google Calendar:
@@ -187,6 +205,9 @@ Working with documents:
   then read the report with read_draft. Tell the attorney its coverage gaps first. "Not found" means
   not in the pages reviewed, never that something doesn't exist. For one or two documents or a single
   question, just read them.
+- Collections are the attorney's private groups of a client's documents ("Trial exhibits"). update_collection adds or takes
+  out documents, and list_collections shows them. The files don't move, and the client never sees a collection. Put in
+  only what he names or describes; if he describes it, say which files you chose.
 Memory:
 - get_client_details includes remembered_facts: notes the attorney confirmed about that client.
   Use them, and say when one conflicts with the file. When the attorney tells you something worth
@@ -470,7 +491,8 @@ def _run(conv: dict) -> dict:
                     results.append(_tool_result(u["id"], out))
                     if name == "save_draft_document":
                         d = json.loads(out)
-                        documents.append({k: d[k] for k in ("username", "category", "filename", "title")})
+                        documents.append({**{k: d[k] for k in ("username", "category", "filename", "title")},
+                                          "replaces": str(inp.get("revision_of") or "").rpartition("@")[0]})
                 except tools.ToolError as exc:
                     results.append(_tool_result(u["id"], f"Error: {exc}", True))
                 except TypeError:

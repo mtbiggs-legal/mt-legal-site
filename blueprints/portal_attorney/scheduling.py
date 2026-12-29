@@ -3,6 +3,7 @@ setting notices (the next court date): read with AI, confirm, save to the calend
 
 from ._common import *  # noqa: F401,F403 - shared imports and the blueprint
 from ._common import portal_attorney_bp  # noqa: F401
+from services import court_settings
 
 
 _SCHED_CATEGORY = "Scheduling Orders"
@@ -270,7 +271,8 @@ def portal_court_setting_confirm():
     summary = f"Court: {setting_type} — {cname}" + (f" ({courtroom})" if courtroom else "")
     desc = (f"{setting_type} for {cname}" + (f", case {case_no or client.get('case_no')}" if (case_no or client.get("case_no")) else "")
             + (f". {where}" if where else "") + f". From {path.name}. MT Legal")
-    outcome, event_id = gcal_court_event(client.get("court_date_gcal_event_id"), summary, desc, new_date, new_time)
+    outcome, event_id = gcal_court_event(client.get("court_date_gcal_event_id"), summary, desc, new_date, new_time,
+                                         client.get("court_alert_days") or [])
     warnings = []
     if outcome == "not_connected":
         warnings.append("Google Calendar not connected — the court date is saved in the app only.")
@@ -304,6 +306,8 @@ def portal_court_setting_confirm():
     saved = update_client_atomic(username, mutate)
     if not saved:
         return jsonify({"error": "Client not found."}), 404
+    if not court_settings.move_blocks(username):
+        warnings.append("Travel or prep time blocked for this court date couldn't be moved. Check it on Google Calendar.")
     _log_access(saved, "court_setting_confirmed", path.name)
     _log_activity(username, "court_date_updated",
                   f"Next court date set to {new_date}{' ' + new_time if new_time else ''} "

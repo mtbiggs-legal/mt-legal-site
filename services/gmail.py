@@ -463,11 +463,11 @@ def send_to_self(service, subject: str, text_body: str, html_body: str) -> str:
 
 
 def deliver_report(service, subject: str, text_body: str, html_body: str, *,
-                   thread_id: str, in_reply_to: str) -> tuple:
+                   thread_id: str, in_reply_to: str, files: list = ()) -> tuple:
     """Put the assistant's report in this mailbox's Inbox, in the same thread as the
     instructions, from her name. Gmail's insert and import calls place a message in
     this mailbox only and send nothing, so it can't reach anyone else.
-    Returns its (message id, thread id)."""
+    `files` are attached: (file name, bytes, mime type). Returns its (message id, thread id)."""
     msg = EmailMessage()
     msg["To"] = account_email(service)
     msg["From"] = formataddr((shared.ASSISTANT_NAME, shared.ASSISTANT_FROM))
@@ -482,6 +482,9 @@ def deliver_report(service, subject: str, text_body: str, html_body: str, *,
         msg["References"] = ref
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
+    for name, data, kind in files:
+        maintype, _, subtype = kind.partition("/")
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=name)
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
     body = {"raw": raw, "labelIds": ["INBOX", "UNREAD"]}
     placed = service.users().messages()

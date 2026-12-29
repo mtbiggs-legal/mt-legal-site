@@ -1,6 +1,7 @@
 """Phase 6: calendar events and Gmail drafts from the assistant, only after approval."""
 
 import base64
+import copy
 import email
 import json
 import re
@@ -43,6 +44,15 @@ class FakeCalendar:
 
     def delete(self, calendarId, eventId):
         return _Exec(lambda: self.events.pop(eventId) and {})
+
+    def update(self, calendarId, eventId, body):
+        return _Exec(lambda: self.events.update({eventId: {**body, "id": eventId, "status": "confirmed"}}))
+
+    def list(self, calendarId, privateExtendedProperty, singleEvents, timeMin, maxResults):
+        key, value = privateExtendedProperty.split("=")
+        return _Exec(lambda: {"items": [copy.deepcopy(e) for e in self.events.values()
+                                        if ((e.get("extendedProperties") or {}).get("private") or {}).get(key) == value
+                                        and e["start"].get("dateTime", "9") > timeMin[:10]]})
 
 
 class _Exec:
