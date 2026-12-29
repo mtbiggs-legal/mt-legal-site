@@ -30,6 +30,11 @@
     </div>
   </div>
 
+  <details class="memo-input">
+    <summary>Voice memo or dictation</summary>
+    <p id="memo-status" role="status">Use keyboard dictation, a transcript (.txt), or a clip under two minutes on supported devices. Only import your own instructions.</p>
+    <input type="file" id="alley-memo" accept="audio/*,.txt" aria-label="Import my voice memo">
+  </details>
   <form id="asst-form" class="asst-form" data-on-submit='[["$prevent",[]],["sendAssistant",[]]]'>
     <textarea id="asst-input" rows="2" maxlength="8000"
               placeholder="e.g. Did Travis Greer pay his bill?"></textarea>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alley · MT Legal</title>
+<link rel="stylesheet" href="{{url_for('static',filename='css/alley.css')}}">
+<script defer src="{{url_for('static',filename='js/alley.js')}}"></script>
+</head>
+<body>
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro file(u,label) %}<a href="?view=packet&amp;client={{u|urlencode}}">{{ label }}</a>{% endmacro %}
+{% macro money(v) %}${{ "{:,.2f}".format(v) }}{% endmacro %}
+<header><div><a href="/attorney-portal">← Attorney portal</a><strong>MT LEGAL &nbsp; / &nbsp; ALLEY</strong></div>
+<nav>{% for key,name in [('today','Today'),('court','Court'),('revenue','Revenue'),('marketing','Marketing'),('register','Register'),('search','Research')] %}
+<a href="?view={{key}}" {% if page==key %}aria-current="page"{% endif %}>{{name}}</a>{% endfor %}</nav></header>
+<main>
+{% if error %}<h1>Review needed</h1><section>{{error}} <a href="?view=register">Return to register</a></section>
+{% elif page=='court' %}{% include 'attorney/_alley_court.html' %}
+{% elif page=='marketing' %}{% include 'attorney/_alley_marketing.html' %}
+{% elif page=='today' %}
+<small>{{today}} · NASHVILLE</small><h1>Morning review</h1>
+<section><h2>Court · today and next two days</h2>
+{% for r in data.court %}<article><b>{{r.next_court_date}} {{r.time}} · {{r.court}} {{r.county}}</b>
+<h3>{{file(r.username,r.client)}} · {{r.case_no}}</h3>{{r.charges or r.case_type}}
+{% if not r.current %}<p>Other setting. The packet opens the current matter. Check the case number first.</p>{% endif %}</article>
+{% else %}No upcoming settings recorded in this window.{% endfor %}</section>
+{% if page=='today' %}
+<section><h2>Next seven days · deadlines</h2>{% for d,name,label in data.dates %}<p>{{d}} · {{name}} · {{label}}</p>{% else %}No upcoming case dates recorded.{% endfor %}</section>
+<section><h2>Follow-ups and reviews</h2><p>{{data.intakes}} pending intake forms</p>
+{% for r in data.follow %}<p>{{r.due}} · {{r.who}} · {{r.about}}</p>{% endfor %}
+{% for name,u,reason in data.alerts %}<article>{{ file(u,name) if u else name }} · {{reason}}</article>{% endfor %}</section>
+<section><h2>Time to verify · 30 days</h2><p>Activity without a same-day entry. Verify actual work and duration before logging time.</p>
+{% for name,u,d,what in data.gaps %}<article><a href="/attorney-portal/clients/{{u|urlencode}}/time">{{name}}</a> · {{d}} · {{what}}</article>{% else %}No unmatched activity detected.{% endfor %}</section>
+{% endif %}
+{% elif page=='revenue' %}
+{% set s=data.score %}
+<small>2027 · THROUGH {{today}}</small><h1>Firm performance</h1>
+<div class="grid">{% for label,val,goal in [('Modeled fees',s.gross,s.target),('Portal payments',s.payments,s.cash_target),('Expenses entered',s.expenses,9000)] %}
+<section><small>{{label}}</small><h2>{{money(val)}}</h2>of {{money(goal)}}</section>{% endfor %}</div>
+<section><h2>Annual pace</h2><p>Linear goal to date {{money(s.pace)}} · Annualized {{money(s.projected) if s.projected!=none else 'Not started'}} · Remaining fees {{money(s.gap)}} · Remaining receipts {{money(s.cash_gap)}}</p>
+<p>Enter signed private fees and compensable hours in the register. Hours use a $70 planning rate before caps. Portal payments include all recorded receipts for accessible accounts. Reconcile with deposits and earned fees separately.</p>
+<p>Consultations this week · {{s.weekly_consults}} / 4</p><p>Appointed hours {{s.hours}} / 690 · This week {{s.weekly}} / 15</p>
+{% for k,v in s.claims.items() %}{{k}} · {{v}} h &nbsp;{% endfor %}
+{% for k,v in goals.items() %}<p>{{k}} · {{s.counts[k]}} / {{v}}</p>{% endfor %}</section>
+<section><h2>Monthly performance</h2>
+<p>{{s.inquiries}} inquiries received in 2027 · {{money(s.expected)}} estimated collections from recorded fees at 85% appointed and 90% private. Actual portal receipts are shown separately.</p>
+{% for key,value in s.practice_fees.items() %}<p>{{key}} · {{money(value)}}</p>{% endfor %}
+<details><summary>Monthly fees, receipts and expenses</summary>
+{% for m in s.monthly %}<article><b>{{m.month}}</b> · {{m.wins}} signed · Fees {{money(m.cents/100)}} · Receipts {{money(m.paid/100)}} · Expenses {{money(m.expenses/100)}}</article>{% endfor %}
+</details></section>
+<section><h2>Pipeline · all dates</h2>{% for k,v in s.stages.items() %}{{k}} · {{v}} &nbsp;{% else %}No opportunities yet.{% endfor %}</section>
+<section><h2>Marketing by source · 2027 inquiries</h2><a href="?view=marketing&amp;start=2027-01-01&amp;end=2027-12-31">Analyze sources</a>
+{% for r in s.channels %}<article><h3>{{r.source}}</h3>{{r.retained}} retained of {{r.leads}} inquiries · {{r.conversion|string+'%' if r.conversion!=none else 'No conversion data'}}
+<p>Fees {{money(r.fees)}} · Spend {{money(r.spend)}} · Cost per signed matter {{money(r.cost_per_win) if r.cost_per_win!=none else '—'}}</p></article>
+{% else %}No activity entered for 2027.{% endfor %}</section>
+{% elif page=='register' %}
+<h1>Practice register</h1>{% if request.args.get('saved') %}<p role="status">Desk record saved.</p>{% endif %}
+{% set k=edit.kind or request.args.get('kind','Assignment') %}
+{% if k not in stages %}{% set k='Assignment' %}{% endif %}
+<nav>{% for kind in stages %}<a href="?view=register&amp;kind={{kind}}">+ {{kind}}</a>{% endfor %}</nav>
+<section><h2>{{'Edit' if edit else 'New'}} · {{k}}</h2>
+<p>{{{'Contact':'Select a client and the actual date. Attempted contact does not reset the substantive update clock.', 'Opportunity':'Update the existing inquiry through retention. Use the signing date and full agreed fee when retained. Closed means previously retained.','Appointment':'Enter verified compensable hours once per work date. Update that same row as the claim progresses.','Relationship':'Use the last contact date. A reminder appears after 60 days.','Assignment':'Record a task and its next review date. Link private case work to the client.','Expense':'Enter an operating or marketing expense. Match the source to your referral channel.'}[k]}}</p>
+<form method="post">{{token()}}<input type="hidden" name="kind" value="{{k}}">
+<input type="hidden" name="id" value="{{edit.id or ''}}"><input type="hidden" name="revision" value="{{edit.revision or ''}}">
+<div class="grid">
+<label>Name or item<input required maxlength="160" name="label" value="{{edit.label or ''}}"></label>
+<label>Status<select name="status">{% for v in stages[k] %}<option {{'selected' if v==edit.status or (not edit and v=='Marketing' and request.args.get('marketing'))}}>{{v}}</option>{% endfor %}</select></label>
+<label>Activity date<input type="date" required name="on" value="{{edit.on or today}}"></label>
+<label>Next review<input type="date" name="due" value="{{edit.due or ''}}"></label>
+<label>Source<input name="source" maxlength="160" value="{{edit.source or ''}}"></label>
+<label>Client<select name="client"><option value="">Unlinked</option>{% for c in clients %}<option value="{{c.username}}" {{'selected' if c.username==(edit.client if edit else request.args.get("client"))}}>{{c.client_name}} · {{c.username}}</option>{% endfor %}</select></label>
+{% if k=='Opportunity' %}<label>Consultation held<input type="date" name="consult" value="{{edit.consult or ''}}"></label><label>Practice<select name="track"><option value="">Unclassified</option>{% for v in goals|list+['Other'] %}<option {{'selected' if v==edit.track}}>{{v}}</option>{% endfor %}</select></label>{% endif %}
+{% if k in ('Opportunity','Expense','Appointment') %}{% set field='hours' if k=='Appointment' else 'amount' %}<label>{{field|title}}<input type="number" min="0" step=".01" name="{{field}}" value="{{edit[field] or 0}}"></label>{% endif %}</div>
+<label>Notes<textarea rows="3" name="note" maxlength="1000">{{edit.note or ''}}</textarea></label><button>Save {{k|lower}}</button></form></section>
+<section><h2>Practice records</h2>{% if request.args.get("source") %}Source · {{request.args.get("source")}} · <a href="?view=register">Clear</a>{% endif %}<label>Filter<input type="search" id="filter" placeholder="Name, type, source or status"></label>
+{% for i in data.register if not request.args.get("source") or (i.kind in ("Opportunity","Expense") and (" ".join(i.source.casefold().split()) or "unknown")==request.args.get("source")) %}<article data-row><a href="?view=register&amp;edit={{i.id}}">{{i.label}}</a> · {{i.kind}} · {{i.status}} · {{i.source}} · {{i.on}} {% if i.due %} · Next {{i.due}}{% endif %}
+{% if i.client %} · {{file(i.client,'Packet')}}{% endif %}<p>{{i.note}}</p>{% if i.history %}<details><summary>Prior activity</summary>{% for e in i.history|reverse %}<p>{{e.on}} · {{e.status}} · {{e.note}}</p>{% endfor %}</details>{% endif %}</article>{% endfor %}</section>
+{% elif page=='search' %}
+<h1>Work product search</h1><section><form method="post">{{token()}}<div class="grid"><label>Account<select name="client"><option value="">All accessible accounts</option>{% for c in clients %}<option value="{{c.username}}" {{'selected' if request.form.get('client')==c.username}}>{{c.client_name}} · {{c.username}}</option>{% endfor %}</select></label>
+<label>Folder<select name="category"><option value="">All folders</option>{% for cat in categories %}<option {{'selected' if request.form.get('category')==cat}}>{{cat}}</option>{% endfor %}</select></label></div><label>Exact phrase across indexed files<input name="q" required minlength="3" maxlength="120" value="{{request.form.get('q','')}}"></label><button>Search files</button></form>
+{% if results %}<p>{{results.hits|length}} matches · {{results.skipped}} missing or stale indexes. {{'First 30 only.' if results.truncated}} Verify outcomes separately.</p>
+{% for i in results.hits %}<article>{{file(i.username,i.client)}} · <a href="/attorney-portal/clients/{{i.username|urlencode}}/documents">{{i.document}}</a>{% if i.pages %} · pp. {{i.pages|join(', ')}}{% if i.total_pages_matched>20 %} and more{% endif %}{% endif %} {{'OCR' if i.ocr}}<p>{{i.snippet}}</p></article>{% endfor %}{% endif %}</section>
+{% elif page=='packet' %}
+{% set c=p.info %}<small>ATTORNEY WORK PRODUCT · CURRENT MATTER</small><h1>{{c.client}}</h1>
+<nav><a href="?view=register&amp;kind=Contact&amp;client={{c.username|urlencode}}">Log contact</a><a href="/attorney-portal/clients/{{c.username|urlencode}}/documents">Documents</a><a href="/attorney-portal/clients/{{c.username|urlencode}}/time">Time & notes</a><a href="?view=closeout&amp;client={{c.username|urlencode}}">Closeout</a><button id="print">Print packet</button></nav>
+<section><h2>{{c.next_court_date or 'No setting'}} · {{c.next_court_setting.time}} {{c.court}} {{c.county}}</h2>
+<p>{{c.case_no}} · {{c.charges or c.case_type}} · {{c.next_court_setting.setting_type}}</p><p>{{c.summary or c.legal_issue}}</p>
+{% for k,v in p.facts.items() %}<p><b>{{k|replace('_',' ')|title}}</b> · {{v or c.next_court_setting.get(k) or 'Verify'}}</p>{% endfor %}
+{% for f in c.remembered_facts %}<p>{{f.fact}}</p>{% endfor %}</section>
+<section><h2>Prior settings · account history</h2>
+{% for h in p.previous|reverse %}<p>{{h.date}} · {{h.court}} {{h.courtroom}} {{h.setting_type}}</p>{% else %}No prior settings recorded.{% endfor %}</section>
+<section><h2>Preparation</h2>
+{% if p.multiple %}<p>Multiple matters share this account. Check the case number before relying on account records.</p>{% endif %}{% for k,v in c.case_dates.items() %}<p>{{k}} · {{v}}</p>{% endfor %}
+{% for i in p.tasks %}<p>{{i.due}} · {{i.text}}</p>{% endfor %}{% for i in p.checklist %}<p>□ {{i}}</p>{% endfor %}</section>
+<section><h2>File index · account</h2>
+{% for document in c.documents %}<p>{{document}}</p>{% else %}No documents listed.{% endfor %}
+<a href="/attorney-portal/clients/{{c.username|urlencode}}/documents">Full file and attachments</a></section>
+<section><h2>Recent activity · account</h2>{% for i in p.recent|reverse %}<p>{{i.date}} · {{i.type}} · {{i.what}} {{i.untrusted_note}}</p>{% endfor %}</section>
+{% elif page=='closeout' %}
+<h1>Closeout review</h1>{% if request.args.get('saved') %}<p>Three private drafts saved. The account remains unchanged.</p>{% endif %}
+{% for title,lines in drafts.items() %}<section><h2>{{title}}</h2>{% for line in lines %}<p>{{line}}</p>{% endfor %}</section>{% endfor %}
+<form method="post">{{token()}}<button name="draft" value="yes">Save three attorney-only drafts</button></form>
+{% endif %}
+</main></body></html>

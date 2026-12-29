@@ -1,0 +1,28 @@
+<small>Inquiries by source · Outcomes through {{m.through}}</small>
+<h1>Marketing performance</h1>
+<form class="datebar" method="get"><input type="hidden" name="view" value="marketing">
+<label>From<input name="start" type="date" required value="{{m.start}}"></label>
+<label>Through<input name="end" type="date" required value="{{m.end}}"></label>
+<button>Apply dates</button></form>
+<nav class="touch"><a href="?view=marketing">Year to date</a><a href="?view=marketing&amp;start=2027-01-01&amp;end=2027-03-31">Q1 2027</a>
+<a href="?view=register&amp;kind=Opportunity">+ Inquiry</a><a href="?view=register&amp;kind=Expense&amp;marketing=1">+ Marketing expense</a></nav>
+{% set t=m.totals %}
+<div class="grid">{% for label,val in [('Inquiries',t.leads),('Consultations held',t.consults),('Retained',t.retained),('Signed fees',money(t.fees)),('Marketing spend',money(t.spend)),('Inquiry to retained',t.conversion|string+'%' if t.conversion!=none else '—')] %}
+<section><small>{{label}}</small><h2>{{val}}</h2></section>{% endfor %}</div>
+<p>Includes inquiries received in the selected dates and their outcomes through today. Spend uses expense dates in the same period. Signed fees are agreed amounts before collections and costs. A dash indicates insufficient data.</p>
+{% if m.undated %}<p>{{m.undated}} undated records excluded. Review the register.</p>{% endif %}
+{% for r in m.channels %}
+<section><h2>{{r.source}}</h2>
+<p>{{r.leads}} inquiries · {{r.consults}} consultations held · {{r.retained}} retained · {{r.active}} open · {{r.declined}} declined</p>
+{% if r.leads %}<label>Conversion · {{r.conversion}}% <progress max="{{r.leads}}" value="{{r.retained}}"></progress></label>{% endif %}
+<div class="grid">{% for label,val in [('Signed fees',r.fees),('Spend',r.spend),('Cost per inquiry',r.cost_per_lead),('Cost per signed matter',r.cost_per_win)] %}
+<div><small>{{label}}</small><br><b>{{money(val) if val!=none else '—'}}</b></div>{% endfor %}</div>
+<p>Signed fees per dollar spent · {{r.fee_multiple|string+'×' if r.fee_multiple!=none else '—'}}</p>
+{% if r.source=='unknown' %}<p>Missing attribution. Enter the same source on inquiries and expenses before comparing results.</p>{% endif %}
+{% if r.missing_fee %}<p>{{r.missing_fee}} signed matters have no fee entered.</p>{% endif %}
+{% if r.spend and not r.leads %}<p>Spend without matching inquiries. Check source names and dates.</p>
+{% elif r.spend and not r.retained %}<p>No signed matters yet. Review open inquiries before increasing spend.</p>{% endif %}
+{% if r.follow %}<p>{{r.follow}} open inquiries have a follow-up due or no next date.</p>{% endif %}
+<a href="?view=register&amp;source={{r.source|urlencode}}">Review source records</a>
+</section>
+{% else %}<section>No inquiries or marketing expenses recorded for these dates.</section>{% endfor %}

@@ -1,0 +1,23 @@
+<div class="courtbar"><div><small>Nashville · {{settings|length}} settings</small><h1>Courthouse</h1></div>
+<button id="conceal" type="button">Hide all</button></div>
+<form class="datebar" method="get"><input type="hidden" name="view" value="court">
+<input aria-label="Docket date" type="date" name="day" required value="{{selected}}"><button>Go</button></form>
+<nav class="touch"><a href="?view=court&amp;day={{previous}}">← Previous</a><a href="?view=court">Today</a><a href="?view=court&amp;day={{following}}">Next →</a></nav>
+<h2>{{selected.strftime('%A, %B %d')}}</h2>
+<p>Portal settings only. Verify with the court. Tap a setting to reveal the client.</p>
+{% for r in settings %}
+<details class="hearing">
+<summary><b>{{r.time or 'Verify time'}}</b> · {{r.court or 'Verify court'}} {{r.county}}
+{% if r.room %} · {{r.room}}{% endif %}
+{% if r.overlap %}<strong class="warn">Same time as another setting</strong>{% endif %}</summary>
+<div><h2>{{r.client}}</h2><b>{{r.case_no or 'Verify case number'}}</b> · {{r.hearing or r.case_type}}
+{% if r.judge %}<p>Judge · {{r.judge}}</p>{% endif %}<p>{{r.charges}}</p>
+{% if r.current %}
+<nav class="touch"><a href="?view=packet&amp;client={{r.username|urlencode}}">Prep packet</a>
+<a href="/attorney-portal/clients/{{r.username|urlencode}}/documents">Documents</a>
+<a href="/attorney-portal/clients/{{r.username|urlencode}}/time">Time &amp; notes</a>
+<a href="?view=register&amp;kind=Contact&amp;client={{r.username|urlencode}}">Log contact</a>
+<a href="?view=register&amp;kind=Assignment&amp;client={{r.username|urlencode}}">Add follow-up</a></nav>
+{% else %}<p>Secondary matter. Verify the case number in the portal before recording work.</p>{% endif %}
+</div></details>
+{% else %}<section>No settings recorded for this date.</section>{% endfor %}
