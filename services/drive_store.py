@@ -252,6 +252,19 @@ def _client_folder(svc, idx: dict, username: str) -> str:
     return fid
 
 
+def ensure_client_folder(username: str) -> dict:
+    """Return the shared-drive client folder, creating it if needed."""
+    if not enabled():
+        raise DriveError("Shared Drive storage is not enabled or configured for this portal.")
+    svc = _service()
+    with _index_lock:
+        idx = _load_index()
+        folder_id = _client_folder(svc, idx, username)
+        _save_index(idx)
+    return {"id": folder_id,
+            "url": f"https://drive.google.com/drive/folders/{folder_id}"}
+
+
 def _category_folder(svc, idx: dict, username: str, category: str) -> str:
     key = f"{username}/{category}"
     fid = idx["categories"].get(key)

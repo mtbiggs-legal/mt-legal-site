@@ -193,6 +193,12 @@ def portal_create_client():
         "must_change_password": False,
         "client_name":          data.get("client_name", ""),
         "case_type":            case_type,
+        "client_role":          (data.get("client_role") or "").strip(),
+        "case_no":              (data.get("case_no") or "").strip(),
+        "county":               (data.get("county") or "").strip(),
+        "court":                (data.get("court") or "").strip(),
+        "charges":              (data.get("charges") or "").strip(),
+        "charge_level":         (data.get("charge_level") or "").strip(),
         "assigned_attorney":    assigned_atty,
         "opposing_parties":     clean_names(data.get("opposing_parties")
                                             or [data.get("opposing_party", "")]),
@@ -238,6 +244,15 @@ def portal_create_client():
                          related_names=[r["name"] for r in record["related_parties"]])
     visible_hits = redact_hits(check["hits"], session["username"])
     save_client(record)
+    drive_folder = {}
+    try:
+        from services import drive_store
+        drive_folder = drive_store.ensure_client_folder(username)
+        record["google_drive_folder_id"] = drive_folder["id"]
+        record["google_drive_url"] = drive_folder["url"]
+        save_client(record)
+    except Exception:
+        log.warning("Could not create client Shared Drive folder", exc_info=True)
     _log_activity(username, "intake", f"Client profile created — {case_type}.")
     engagement.auto_draft(username)
 
@@ -277,7 +292,31 @@ def portal_create_client():
     return jsonify({"success": True, "username": username,
                     "invite_sent": invite["sent"], "invite_link": invite["link"],
                     "conflict_warnings": [hit_message(h) for h in visible_hits],
-                    "conflict_hits": visible_hits})
+                    "conflict_hits": visible_hits,
+                    "google_drive_url": drive_folder.get("url", "")})
+
+
+@portal_attorney_bp.route("/portal/attorney/client/<username>/drive-folder", methods=["POST"])
+@require_attorney
+def portal_create_client_drive_folder(username):
+    client = load_client_for_attorney(username)
+    if not client:
+        return jsonify({"error": "Client not found."}), 404
+    if client.get("google_drive_folder_id") and client.get("google_drive_url"):
+        return jsonify({"success": True, "url": client["google_drive_url"], "created": False})
+    try:
+        from services import drive_store
+        folder = drive_store.ensure_client_folder(client["username"])
+    except drive_store.DriveError as exc:
+        return jsonify({"error": str(exc)}), 503
+    except Exception:
+        current_app.logger.exception("Could not create client Shared Drive folder")
+        return jsonify({"error": "Could not create the Drive folder. Check Shared Drive access and sync settings."}), 502
+    client["google_drive_folder_id"] = folder["id"]
+    client["google_drive_url"] = folder["url"]
+    save_client(client)
+    _log_access(client, "edit_record", "Client Shared Drive folder linked.")
+    return jsonify({"success": True, "url": folder["url"], "created": True})
 
 
 def _send_invite(client: dict) -> dict:
@@ -330,7 +369,7 @@ def portal_update_client():
     _prev_court = (client.get("next_court_date", ""), dict(court_settings.setting_for(client)))
     _prev_name = client.get("client_name", "")
     for field in ("client_name", "case_type", "legal_issue", "next_court_date",
-                  "phone", "email", "google_drive_url", "next_meeting",
+                  "phone", "email", "google_drive_url", "google_drive_folder_id", "client_role", "next_meeting",
                   "case_no", "charges", "charge_level", "county", "court"):
         if field in data:
             client[field] = data[field]

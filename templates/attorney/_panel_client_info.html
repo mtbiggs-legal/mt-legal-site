@@ -54,6 +54,11 @@
       <div class="form-group full">
         <label>Google Drive Folder URL</label>
         <input type="url" id="ci-drive-url" placeholder="https://drive.google.com/drive/folders/…" />
+        <p class="intake-status" style="margin:.45rem 0 0">When Shared Drive storage is enabled, client documents sync between the portal and Drive. Check Insights for sync status.</p>
+        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.55rem">
+          <a id="ci-drive-link" class="btn btn-secondary" href="#" target="_blank" rel="noopener" style="display:none">Open client Drive folder</a>
+          <button type="button" id="ci-create-drive-folder" class="btn btn-secondary" data-on-click='[["createClientDriveFolder",[]]]'>Create / Link Drive folder</button>
+        </div>
       </div>
     </div>
     <div id="ci-result" style="margin-top:.75rem"></div>

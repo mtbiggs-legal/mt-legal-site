@@ -26,6 +26,12 @@ function convertLead(btn) {
   document.getElementById("nc-phone").value       = l.phone      || "";
   document.getElementById("nc-email").value       = l.email      || "";
   document.getElementById("nc-legal-issue").value = l.message || l.notes || "";
+  [["nc-case-no", "case_no"], ["nc-county", "county"], ["nc-court", "court"],
+   ["nc-client-role", "client_role"], ["nc-charges", "charges"],
+   ["nc-charge-level", "charge_level"], ["nc-next-court-date", "next_court_date"]].forEach(function (p) {
+    var el = document.getElementById(p[0]);
+    if (el && l[p[1]] != null) el.value = l[p[1]];
+  });
   const ct = document.getElementById("nc-case-type");
   if (l.case_type) {
     for (let i = 0; i < ct.options.length; i++) {
@@ -54,7 +60,8 @@ function confirmNewClient() {
 function resetNewClientForm() {
   document.getElementById("nc-success-card").style.display = "none";
   document.getElementById("nc-form-card").style.display    = "block";
-  ["nc-name","nc-phone","nc-email","nc-username","nc-legal-issue"].forEach(id => {
+  ["nc-name","nc-phone","nc-email","nc-username","nc-legal-issue","nc-case-no","nc-county",
+   "nc-court","nc-client-role","nc-charges","nc-charge-level","nc-next-court-date"].forEach(id => {
     document.getElementById(id).value = "";
   });
   document.getElementById("nc-opposing").value = "";
@@ -81,6 +88,13 @@ function createClient() {
       client_name:          name,
       username,
       case_type:            document.getElementById("nc-case-type").value,
+      case_no:              document.getElementById("nc-case-no").value,
+      county:               document.getElementById("nc-county").value,
+      court:                document.getElementById("nc-court").value,
+      client_role:          document.getElementById("nc-client-role").value,
+      charges:              document.getElementById("nc-charges").value,
+      charge_level:         document.getElementById("nc-charge-level").value,
+      next_court_date:      document.getElementById("nc-next-court-date").value,
       phone:                document.getElementById("nc-phone").value,
       email:                document.getElementById("nc-email").value,
       legal_issue:          document.getElementById("nc-legal-issue").value,
@@ -95,6 +109,15 @@ function createClient() {
       document.getElementById("nc-success-invite").textContent = d.invite_sent
         ? "Emailed to the client." : "Not emailed (no address, or email isn't set up).";
       document.getElementById("nc-success-link").value = d.invite_link || "";
+      var driveText = document.getElementById("nc-success-drive");
+      if (driveText) {
+        driveText.replaceChildren();
+        if (String(d.google_drive_url || "").indexOf("https://drive.google.com/") === 0) {
+          var driveLink = document.createElement("a");
+          driveLink.href = d.google_drive_url; driveLink.target = "_blank"; driveLink.rel = "noopener";
+          driveLink.textContent = "Open client Drive folder"; driveText.appendChild(driveLink);
+        } else driveText.textContent = "Drive folder not created. Link it from Client Info.";
+      }
       document.getElementById("nc-success-card").style.display  = "block";
       // Surface any conflict-of-interest matches
       if (d.conflict_hits && d.conflict_hits.length) {

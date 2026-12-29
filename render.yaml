@@ -51,6 +51,8 @@ services:
         sync: false
       - key: FIRM_EMAIL
         sync: false
+      - key: ATTORNEY_EMAIL
+        value: Mtbiggs@midtennlegal.com
       - key: FIRM_PHONE
         sync: false
       - key: FIRM_WEBSITE             # must be the live https URL: blog review links are built from it

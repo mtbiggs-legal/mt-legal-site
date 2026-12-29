@@ -249,7 +249,41 @@ function populateClientInfo(c) {
   document.getElementById("ci-next-meeting").value = c.next_meeting     || "";
   document.getElementById("ci-legal-issue").value  = c.legal_issue      || "";
   document.getElementById("ci-drive-url").value    = c.google_drive_url || "";
+  renderClientDriveLink(c.google_drive_url || "");
   document.getElementById("ci-result").innerHTML   = "";
+}
+
+function renderClientDriveLink(url) {
+  var link = document.getElementById("ci-drive-link");
+  var create = document.getElementById("ci-create-drive-folder");
+  if (!link || !create) return;
+  var valid = /^https:\/\/drive\.google\.com\//.test(String(url || ""));
+  link.href = valid ? url : "#";
+  link.style.display = valid ? "inline-flex" : "none";
+  create.style.display = valid ? "none" : "inline-flex";
+}
+
+function createClientDriveFolder() {
+  if (!_currentClient) return;
+  var button = document.getElementById("ci-create-drive-folder");
+  var result = document.getElementById("ci-result");
+  button.disabled = true;
+  button.textContent = "Creating folder…";
+  fetch("/portal/attorney/client/" + encodeURIComponent(_currentClient.username) + "/drive-folder", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.success) throw new Error(d.error || "Could not create Drive folder.");
+    _currentClient.google_drive_folder_id = d.id || _currentClient.google_drive_folder_id || "";
+    _currentClient.google_drive_url = d.url;
+    document.getElementById("ci-drive-url").value = d.url;
+    renderClientDriveLink(d.url);
+    result.innerHTML = '<p style="color:var(--green);font-family:Arial,sans-serif;font-size:.88rem">Drive folder linked.</p>';
+  }).catch(function (err) {
+    result.innerHTML = '<p style="color:var(--red);font-family:Arial,sans-serif;font-size:.88rem">' + escHtml(err.message) + '</p>';
+  }).finally(function () {
+    button.disabled = false;
+    button.textContent = "Create / Link Drive folder";
+  });
 }
 
 function _catClass(cat) {
@@ -785,6 +819,7 @@ function saveClientInfo() {
     const res = document.getElementById("ci-result");
     if (d.success) {
       Object.assign(_currentClient, payload, {next_court_setting: d.next_court_setting});
+      renderClientDriveLink(payload.google_drive_url || "");
       populateOverview(_currentClient);
       if (window.populateChecklist) populateChecklist(_currentClient);   // the case type picks the list
       populateDocuments(_currentClient);

@@ -17,6 +17,7 @@
     </div>
     <p style="font-family:Arial,sans-serif;font-size:.8rem;color:var(--gray-3);margin:.65rem 0 0">The link works once. If the client didn't get the email, copy the link and send it another way, or resend it from Client Info.</p>
     <input type="text" id="nc-success-link" readonly style="width:100%;box-sizing:border-box;margin-top:.5rem;font-size:.8rem" />
+    <p id="nc-success-drive" style="font-family:Arial,sans-serif;font-size:.85rem;margin:.5rem 0 0"></p>
     <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.85rem">
       <button class="btn btn-primary" data-on-click='[["confirmNewClient",[]]]'>Confirm &amp; Close</button>
       <button class="btn btn-secondary" data-on-click='[["resetNewClientForm",[]]]'>Create Another Client</button>
@@ -55,6 +56,34 @@
       <div class="form-group">
         <label for="nc-email">Email</label>
         <input type="email" id="nc-email" placeholder="client@example.com" />
+      </div>
+      <div class="form-group">
+        <label for="nc-case-no">Case / Warrant No.</label>
+        <input type="text" id="nc-case-no" />
+      </div>
+      <div class="form-group">
+        <label for="nc-county">County</label>
+        <input type="text" id="nc-county" />
+      </div>
+      <div class="form-group">
+        <label for="nc-court">Court</label>
+        <input type="text" id="nc-court" />
+      </div>
+      <div class="form-group">
+        <label for="nc-client-role">Client's role</label>
+        <input type="text" id="nc-client-role" placeholder="Defendant, Plaintiff, Petitioner…" />
+      </div>
+      <div class="form-group">
+        <label for="nc-charge-level">Charge level</label>
+        <input type="text" id="nc-charge-level" placeholder="Misdemeanor, felony, or civil" />
+      </div>
+      <div class="form-group">
+        <label for="nc-charges">Charges / claims</label>
+        <input type="text" id="nc-charges" />
+      </div>
+      <div class="form-group">
+        <label for="nc-next-court-date">Next Court Date</label>
+        <input type="date" id="nc-next-court-date" />
       </div>
       <div class="form-group">
         <label for="nc-username">Username <span style="color:var(--gray-3);font-weight:normal;font-size:.8rem">(optional)</span></label>

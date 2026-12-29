@@ -20,7 +20,7 @@ def phone() -> str:
 
 
 def email() -> str:
-    return shared._env("FIRM_EMAIL") or shared.FIRM_EMAIL_DISPLAY
+    return shared.ATTORNEY_EMAIL
 
 
 def bpr() -> str:
@@ -43,7 +43,8 @@ def filing_signature() -> str:
 def letter_signature() -> str:
     """The close of a letter, after "Sincerely,"."""
     p = shared.MANAGING_PARTNER
-    return "\n".join([f"/s/ {p['name']}", p["name"], "Attorney at Law", shared.FIRM_NAME, f"BPR No. {bpr()}"])
+    return "\n".join([f"/s/ {p['name']}", p["name"], "Attorney at Law", shared.FIRM_NAME,
+                      f"BPR No. {bpr()}", f"Email: {email()}"])
 
 
 def firm_facts() -> str:

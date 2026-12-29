@@ -280,7 +280,8 @@ def letter_text(kind: str, client: dict, terms: dict | None = None) -> str:
             lines.append(f"{head} {blocks[0][1]}")
             blocks = blocks[1:]
         lines += [marks[k] + t for k, t in blocks]
-    lines += ["Sincerely,", SIGN_LINE, f"{shared.MANAGING_PARTNER['name']}, Attorney at Law", shared.FIRM_NAME]
+    lines += ["Sincerely,", SIGN_LINE, f"{shared.MANAGING_PARTNER['name']}, Attorney at Law", shared.FIRM_NAME,
+              f"Email: {shared.ATTORNEY_EMAIL}"]
     if letter["accept"]:
         lines += [ACKNOWLEDGMENT, "I have read this letter, had the chance to ask questions, and agree to its terms, "
                   f"{letter['accept']}.", DATE_LINE, x["name"]]

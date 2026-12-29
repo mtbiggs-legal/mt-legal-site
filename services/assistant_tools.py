@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 import shared
 from services import client_files
 from services import billing, court_settings, felony, firm_admin, storage
+from services import court_docket_schedule
 from services.accounts import _log_access, can_access_client
 from services.scheduling_orders import CASE_DATE_LABELS
 
@@ -97,6 +98,16 @@ def _dump(obj) -> str:
 
 
 # ── Data tools ───────────────────────────────────────────────────────────────
+
+def get_general_sessions_schedule(attorney: str, requested_date: str = "",
+                                  courtroom: str = "", judge: str = "") -> str:
+    """Look up the uploaded Davidson County General Sessions rotation."""
+    raw_date = (requested_date or "").strip() or date.today().isoformat()
+    try:
+        selected = _parse_date(raw_date, "date")
+        return _dump(court_docket_schedule.lookup(selected, courtroom=courtroom, judge=judge))
+    except (ToolError, ValueError) as exc:
+        raise ToolError(str(exc))
 
 def get_schedule(attorney: str, start_date: str, end_date: str) -> str:
     start, end = _parse_date(start_date, "start_date"), _parse_date(end_date, "end_date")
@@ -1219,11 +1230,12 @@ def _run_case_update(attorney, inp):
                           "Case info updated: " + ", ".join(CASE_FIELDS[k] for k in changes) + ".")
     note = ""
     if {"next_court_date", "next_court_time", "next_court_type"} & set(changes):
+        outcome = court_settings.sync_calendar(c["username"])
         note = {"ok": " Google Calendar was updated too.",
                 "error": " Google Calendar couldn't be updated; add or move the court date there by hand.",
                 "not_connected": " Google Calendar isn't connected, so it was not updated.",
                 "": " Any earlier court date is still on Google Calendar; remove it there."
-                }[outcome := court_settings.sync_calendar(c["username"])]
+                }[outcome]
         if c.get("court_blocks") and {"next_court_date", "next_court_time"} & set(changes) and changes.get("next_court_date") != "":
             note += (" Upcoming travel or prep time blocked for it moved with it; check the new time still works." if outcome == "ok"
                      else " Check any travel or prep time blocked for it." if outcome == "error" else "")
@@ -1539,6 +1551,13 @@ def _schema(props: dict, required: list) -> dict:
 _CLIENT = {"type": "string", "description": "Client username or name (part of a name works if it is unique)."}
 
 DATA_TOOLS = {
+    "get_general_sessions_schedule": (
+        get_general_sessions_schedule,
+        "Look up the uploaded Davidson County General Sessions courtroom rotation by date, judge, or courtroom. "
+        "Use for which judge is in a room or where a judge is assigned. A rotation is not confirmation of a case setting.",
+        _schema({"requested_date": {"type": "string", "description": "YYYY-MM-DD; defaults to today"},
+                 "courtroom": {"type": "string", "description": "Optional courtroom such as 3C or 5D"},
+                 "judge": {"type": "string", "description": "Optional judge name such as Blackburn"}}, [])),
     "get_schedule": (get_schedule, "Court dates, case deadlines, meetings and Google Calendar events "
                      "between two dates (inclusive), each with client, county and court.",
                      _schema({"start_date": {"type": "string", "description": "YYYY-MM-DD"},

@@ -35,6 +35,7 @@ automatically) and no all-caps headings:
 - Put lists in lines starting "• ". Refer to other sections by number. Write plainly, "you" and "I" or "the Firm".
 - After a nonrefundable fee or a limited scope, a line starting "Client's initials: ________  I understand".
 - End with these lines: "Sincerely,", "______________________________", "Madison T. Biggs, Attorney at Law", "MT Legal",
+  "Email: Mtbiggs@midtennlegal.com",
   "CLIENT ACKNOWLEDGMENT", "I have read this letter, had the chance to ask questions, and agree to its terms, including"
   and the sections that matter most, "______________________________", then the client's name.
 Leave the signature lines blank."""

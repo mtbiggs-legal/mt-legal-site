@@ -27,6 +27,7 @@ These go into Render's environment settings (step 4), not into code:
 |---|---|
 | `FIRM_PHONE` | Firm phone number |
 | `FIRM_EMAIL` | Inbox that receives intake and lead alerts |
+| `ATTORNEY_EMAIL` | Email printed in legal documents (defaults to `Mtbiggs@midtennlegal.com`) |
 | `FROM_EMAIL` | Address emails are sent from (verify it in SendGrid) |
 | `FIRM_WEBSITE` | `https://yourdomain.com` |
 | `CAL_BOOKING_URL` | Your real booking link (Calendly, Cal.com, etc.) |

@@ -69,6 +69,7 @@ class Settings:
         # prompt reads the firm and managing-partner names from here, so a
         # rename is one edit.
         self.FIRM_NAME    = "MT Legal"
+        self.ATTORNEY_EMAIL = get("ATTORNEY_EMAIL") or "Mtbiggs@midtennlegal.com"
         self.FIRM_TAGLINE = "Nashville & Middle Tennessee"
         self.FIRM_CITY    = "Nashville, Tennessee"
         self.MANAGING_PARTNER = {
@@ -267,7 +268,7 @@ class Settings:
         # Letterhead contact line on firm letters (the public numbers on the
         # business card).
         self.FIRM_PHONE_DISPLAY = _phone_display(get("FIRM_PHONE") or "615-606-2603")
-        self.FIRM_EMAIL_DISPLAY = get("FIRM_EMAIL") or "mtbiggs@midtennlegal.com"
+        self.FIRM_EMAIL_DISPLAY = self.ATTORNEY_EMAIL
         self.FIRM_WEBSITE       = "midtennlegal.com"
         # The firm's public listings (Google Business Profile, Avvo, Justia,
         # social accounts). Published as sameAs so search engines join them up.

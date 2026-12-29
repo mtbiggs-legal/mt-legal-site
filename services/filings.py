@@ -112,7 +112,8 @@ def signature_block(approved: bool, role: str) -> list:
     if shared.FIRM_ADDRESS:
         lines += [part.strip() for part in shared.FIRM_ADDRESS.split(";") if part.strip()]
     phone = shared._env("FIRM_PHONE")
-    email = shared._env("FIRM_EMAIL")
+    from services import house_style
+    email = house_style.email()
     if phone:
         lines.append(f"Phone: {phone}")
     if email:
