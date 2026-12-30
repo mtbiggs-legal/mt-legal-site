@@ -292,6 +292,146 @@ def get_billing_report(attorney: str, month: str) -> str:
     })
 
 
+def get_firm_financials(attorney: str, start_date: str = "", end_date: str = "") -> str:
+    """Monthly firm cash and billing report from client ledgers and desk expenses.
+
+    Receipts, invoices and manually entered expenses remain distinct so the
+    assistant doesn't describe billed fees or cash after recorded costs as
+    taxable income.
+    """
+    from services import alley
+
+    today = alley.nashville_today()
+    def period_date(value, field, last_day=False):
+        value = str(value or "").strip()
+        if re.fullmatch(r"\d{4}-\d{2}", value):
+            try:
+                first = datetime.strptime(value, "%Y-%m").date()
+            except ValueError:
+                raise ToolError(f"{field} must be YYYY-MM or YYYY-MM-DD.") from None
+            if not last_day:
+                return first
+            nxt = date(first.year + (first.month == 12), 1 if first.month == 12 else first.month + 1, 1)
+            return nxt - timedelta(days=1)
+        return _parse_date(value, field)
+
+    start = period_date(start_date, "start_date") if start_date else date(today.year, 1, 1)
+    end = period_date(end_date, "end_date", last_day=True) if end_date else today
+    if end < start:
+        raise ToolError("end_date is before start_date.")
+    if (end.year - start.year) * 12 + end.month - start.month > 60:
+        raise ToolError("Choose a period of five years or less.")
+
+    months = {}
+    cursor = date(start.year, start.month, 1)
+    last = date(end.year, end.month, 1)
+    while cursor <= last:
+        key = cursor.strftime("%Y-%m")
+        months[key] = {"month": key, "statements_issued": 0, "payments_received": 0,
+                       "operating_expenses": 0, "marketing_expenses": 0}
+        cursor = date(cursor.year + (cursor.month == 12), 1 if cursor.month == 12 else cursor.month + 1, 1)
+
+    clients = _my_clients(attorney, include_archived=True)
+    client_months = {}
+    for client in clients:
+        username = client["username"]
+        for statement in billing.load_ledger(username)["statements"]:
+            try:
+                issued = date.fromisoformat(str(statement.get("issued_at") or "")[:10])
+            except ValueError:
+                continue
+            if start <= issued <= end:
+                key = issued.strftime("%Y-%m")
+                cents = billing._cents_of(statement)
+                months[key]["statements_issued"] += cents
+                row = client_months.setdefault((key, _name(client)),
+                                               {"month": key, "client": _name(client),
+                                                "statements_issued": 0, "payments_received": 0})
+                row["statements_issued"] += cents
+        for payment in client.get("payments") or []:
+            try:
+                paid_on = date.fromisoformat(str(payment.get("date") or "")[:10])
+            except ValueError:
+                continue
+            if start <= paid_on <= end:
+                key = paid_on.strftime("%Y-%m")
+                cents = storage.payment_cents(payment)
+                months[key]["payments_received"] += cents
+                row = client_months.setdefault((key, _name(client)),
+                                               {"month": key, "client": _name(client),
+                                                "statements_issued": 0, "payments_received": 0})
+                row["payments_received"] += cents
+
+    expense_rows = []
+    for item in alley.rows(attorney, clients):
+        if item.get("kind") != "Expense":
+            continue
+        try:
+            on = date.fromisoformat(str(item.get("on") or ""))
+        except ValueError:
+            continue
+        if not start <= on <= end:
+            continue
+        key = on.strftime("%Y-%m")
+        category = "marketing_expenses" if item.get("status") == "Marketing" else "operating_expenses"
+        cents = storage.to_cents(item.get("amount", 0))
+        months[key][category] += cents
+        expense_rows.append({"date": on.isoformat(), "category": item.get("status", "Operating"),
+                             "description": item.get("label", ""), "source": item.get("source", ""),
+                             "amount": cents / 100})
+
+    quarterly = {}
+    for key, row in months.items():
+        year, month = map(int, key.split("-"))
+        quarter_key = f"{year}-Q{(month - 1) // 3 + 1}"
+        q = quarterly.setdefault(quarter_key, {"quarter": quarter_key,
+                                                "statements_issued": 0, "payments_received": 0,
+                                                "recorded_expenses": 0})
+        q["statements_issued"] += row["statements_issued"]
+        q["payments_received"] += row["payments_received"]
+        q["recorded_expenses"] += row["operating_expenses"] + row["marketing_expenses"]
+
+    for row in months.values():
+        row["statements_issued"] = _money(row["statements_issued"] / 100)
+        row["payments_received"] = _money(row["payments_received"] / 100)
+        row["operating_expenses"] = _money(row["operating_expenses"] / 100)
+        row["marketing_expenses"] = _money(row["marketing_expenses"] / 100)
+        row["cash_after_recorded_expenses"] = _money(
+            row["payments_received"] - row["operating_expenses"] - row["marketing_expenses"])
+    for row in quarterly.values():
+        row["statements_issued"] = _money(row["statements_issued"] / 100)
+        row["payments_received"] = _money(row["payments_received"] / 100)
+        row["recorded_expenses"] = _money(row["recorded_expenses"] / 100)
+        row["cash_after_recorded_expenses"] = _money(row["payments_received"] - row["recorded_expenses"])
+
+    tax = next((item for item in firm_admin.overview()["obligations"]
+                if item.get("id") == "estimated_tax"), {})
+    tax_records = [{k: record.get(k, "") for k in ("due", "completed_on", "amount", "confirmation", "note")}
+                   for record in firm_admin.overview()["records"]
+                   if record.get("obligation_id") == "estimated_tax"]
+    by_client = sorted(client_months.values(), key=lambda row: (row["month"], row["client"]))
+    for row in by_client:
+        row["statements_issued"] = _money(row["statements_issued"] / 100)
+        row["payments_received"] = _money(row["payments_received"] / 100)
+
+    return _dump({
+        "period": {"start": start.isoformat(), "end": end.isoformat()},
+        "monthly": list(months.values()), "quarterly": list(quarterly.values()),
+        "by_client": by_client,
+        "expenses": sorted(expense_rows, key=lambda row: row["date"], reverse=True)[:100],
+        "expense_records_returned": min(len(expense_rows), 100),
+        "expense_records_total": len(expense_rows),
+        "expense_source": "Alley desk Expense records; only entered expenses are included.",
+        "tax_tracking": {"estimated_tax_due": tax.get("next_due", ""),
+                         "estimated_tax_status": tax.get("status", "not configured"),
+                         "scheduled_due_dates": ([d.isoformat() for d in firm_admin.occurrences(
+                             tax, date(today.year + 1, 12, 31)) if d.year in (today.year, today.year + 1)]
+                             if tax else []),
+                         "recorded_estimated_tax_payments": tax_records[:12]},
+        "tax_note": "Cash after recorded expenses is a tracking subtotal, not taxable income or a tax estimate. Tax basis, deductions, withholding, other income, and prior-year tax may change estimated payments.",
+    })
+
+
 def get_attention_items(attorney: str) -> str:
     from services import inbox
     today = date.today()
@@ -377,9 +517,13 @@ def get_firm_admin(attorney: str) -> str:
     """Firm compliance items (bar, tax, entity filings), their next due dates,
     reminder status, and the records of what was done."""
     data = firm_admin.overview()
+    today = date.today()
     items = [{"id": o["id"], "title": o["title"], "category": o["category"], "status": o["status"],
               "next_due": o["next_due"], "days_left": o["days_left"], "usual_amount": o["amount"],
-              "notes": o["notes"], "last_done": (o["last_record"] or {}).get("completed_on", "")}
+              "notes": o["notes"], "last_done": (o["last_record"] or {}).get("completed_on", ""),
+              "scheduled_dates": ([d.isoformat() for d in firm_admin.occurrences(
+                  o, date(today.year + 1, 12, 31)) if d.year in (today.year, today.year + 1)]
+                  if o["id"] == "estimated_tax" else [])}
              for o in data["obligations"]]
     records = [{k: r.get(k, "") for k in ("title", "due", "completed_on", "amount", "confirmation", "note")}
                for r in data["records"][:40]]
@@ -1590,6 +1734,12 @@ DATA_TOOLS = {
                            "their value at the hourly rate, statements issued, payments received, and "
                            "who currently owes money.",
                            _schema({"month": {"type": "string", "description": "YYYY-MM"}}, ["month"])),
+    "get_firm_financials": (get_firm_financials, "Attorney-only monthly and quarterly firm financial tracking for a date range. "
+                            "Combines client statements issued and payments received with operating and marketing expenses entered in the Alley desk. "
+                            "Includes month totals, quarter totals, client billing detail, expense entries, and estimated-tax due/payment records. "
+                            "Defaults to year to date. Recorded expenses may be incomplete. Cash after recorded expenses is not taxable income or a tax estimate.",
+                            _schema({"start_date": {"type": "string", "description": "YYYY-MM or YYYY-MM-DD"},
+                                     "end_date": {"type": "string", "description": "YYYY-MM or YYYY-MM-DD"}}, [])),
     "get_attention_items": (get_attention_items, "What needs the attorney now: court within 7 days, "
                             "clients not contacted in 30+ days, unanswered client messages, unresolved "
                             "conflict checks, open leads, website intakes awaiting review, court dates in the next 30 days with no notice found "
