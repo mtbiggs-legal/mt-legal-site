@@ -68,8 +68,8 @@
     window.fetch = window.apiFetch;
   })();
   </script>
-  <title>{% block title %}{{ firm_name }} | Nashville Criminal Defense, Estate &amp; Crypto Planning Attorney{% endblock %}</title>
-  <meta name="description" content="{% block meta_description %}Arrested or charged? Need a will? Want to protect your crypto? {{ firm_name }} is a client-centered Nashville law firm for criminal defense, estate planning, and digital assets across Middle Tennessee. Free 30-minute phone consultation.{% endblock %}" />
+  <title>{% block title %}{{ firm_name }} | Nashville Debt Defense &amp; Criminal Defense Attorney{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Sued over a debt or facing a garnishment? Arrested or charged? {{ firm_name }} helps people respond to debt lawsuits and defend criminal charges across Nashville and Middle Tennessee. Free phone consultation.{% endblock %}" />
   <link rel="canonical" href="{{ request.base_url }}" />
   <!-- Let Google show full-size image previews of these pages in search -->
   <meta name="robots" content="max-image-preview:large" />
@@ -113,7 +113,7 @@
     "founder": {"@type": "Person", "@id": {{ (site_link('public.meet_the_firm', _external=True) ~ '#person') | tojson }}, "name": {{ partner.display | tojson }}, "jobTitle": {{ partner.title | tojson }}},
     "address": {"@type": "PostalAddress", {% if firm_address|length > 1 %}"streetAddress": {{ firm_address[:-1] | join(', ') | tojson }}, {% endif %}{% if firm_postal_code %}"postalCode": {{ firm_postal_code | tojson }}, {% endif %}"addressLocality": "Nashville", "addressRegion": "TN", "addressCountry": "US"},
     "areaServed": [{% for c in service_counties %}{"@type": "AdministrativeArea", "name": {{ (c ~ " County, Tennessee") | tojson }}}{% if not loop.last %}, {% endif %}{% endfor %}],
-    "knowsAbout": ["Criminal defense", "DUI defense", "Probation violations", "Domestic assault defense", "Orders of protection", "Estate planning", "Cryptocurrency estate planning", "Bitcoin inheritance", "Digital asset trusts", "Digital asset structuring", "Decentralized finance (DeFi)", "Stablecoins and agentic commerce", "Real-world asset tokenization", "Crypto tax", "Civil litigation", "Small claims", "Garnishments", "Liens", "Civil rights litigation"]
+    "knowsAbout": ["Debt defense", "Debt collection lawsuits", "Credit card debt lawsuits", "Medical debt lawsuits", "Wage garnishments", "Bank levies", "Criminal defense", "DUI defense", "Probation violations", "Domestic assault defense", "Orders of protection", "Estate planning", "Cryptocurrency estate planning", "Bitcoin inheritance", "Digital asset trusts", "Digital asset structuring", "Decentralized finance (DeFi)", "Stablecoins and agentic commerce", "Real-world asset tokenization", "Crypto tax", "Civil litigation", "Small claims", "Garnishments", "Liens", "Civil rights litigation"]
   }
   </script>
   <!-- Fonts are needed for the first paint; fetch them alongside the CSS. -->

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ firm_name }} | Nashville Criminal Defense, Estate &amp; Crypto Planning Attorney{% endblock %}
+{% block title %}{{ firm_name }} | Nashville Debt Defense &amp; Criminal Defense Attorney{% endblock %}
 
 {% block styles %}
 <link rel="preload" as="image" type="image/webp" fetchpriority="high"
@@ -32,7 +32,7 @@
 </section>
 
 <!-- ── The three ways in; everything else is in the Practice Areas menu ─────── -->
-{% set estate_intake = site_link('intake.intake') ~ '?case_type=' ~ ('Estate Planning' | urlencode) %}
+{% set debt_intake = site_link('intake.intake') ~ '?case_type=' ~ ('Civil Litigation' | urlencode) %}
 <div class="ed-paths-band">
 <section class="ed-section ed-section--tight ed-section--overlap" id="practice">
   <div class="ed-paths">
@@ -62,15 +62,15 @@
         <a href="{{ firm_tel }}" class="btn ed-call-btn">Call {{ firm_phone }}</a>
         <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-path-more">What to do now</a>
         {% else %}
-        <a href="{{ estate_intake }}" class="btn ed-book-btn">Book a free call</a>
+        <a href="{{ debt_intake }}" class="btn ed-book-btn">Book a free call</a>
         <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-path-more">Read more</a>
         {% endif %}
       </div>
     </div>
     {% endmacro %}
     {# Criminal defense anchors the middle; stacked tablets show it first (CSS). #}
-    {{ path('nashville-estate-planning-attorney', 'I need a will or estate plan.',
-            'Wills, trusts, guardians for your children, and powers of attorney.') }}
+    {{ path('civil-litigation', 'I was sued over a debt.',
+            'Credit card or medical debt lawsuit? Get help responding before your court date.') }}
     {{ path('dui-drugs-probation', 'I or someone I love has been arrested or charged.',
             'DUI, drugs, domestic assault, probation violations, and other criminal charges.', urgent=True) }}
     {{ path('tennessee-cryptocurrency-estate-planning-attorney', 'I want to protect and pass on my crypto.',
