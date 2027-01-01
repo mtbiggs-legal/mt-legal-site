@@ -92,10 +92,11 @@ def test_homepage_leads_with_three_ways_in(client):
     html = client.get("/").get_data(as_text=True)
     paths = html.split('class="ed-paths"', 1)[1].split('class="ed-paths-more"', 1)[0]
     assert paths.count("<h2>") == 3
-    assert "arrested or charged" in paths and "will or estate plan" in paths and "my crypto" in paths
-    # Criminal defense sits in the middle and calls; planning books a call with the case type set.
-    assert paths.index("will or estate plan") < paths.index("tel:+1") < paths.index("my crypto")
-    assert paths.count("/intake?case_type=Estate%20Planning") == 2
+    assert "sued over a debt" in paths and "arrested or charged" in paths and "my crypto" in paths
+    # Criminal defense sits in the middle and calls; the others book a call with their own case type.
+    assert paths.index("sued over a debt") < paths.index("tel:+1") < paths.index("my crypto")
+    assert paths.count("/intake?case_type=Civil%20Litigation") == 1
+    assert paths.count("/intake?case_type=Estate%20Planning") == 1
 
 
 def test_other_practice_areas_stay_in_the_menu(client):

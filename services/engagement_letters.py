@@ -512,7 +512,7 @@ def same_title(a: str, b_: str) -> bool:
 def _plain(v):
     if isinstance(v, list):
         return [_plain(i) for i in v]
-    return v.replace("**", "").replace("{s:", "{") if isinstance(v, str) else v
+    return re.sub(r"\*{2,}", "", re.sub(r"[{}]", "", v)) if isinstance(v, str) else v
 
 
 def build(kind: str, x: dict, ai_use: bool = False, changes=()) -> dict:

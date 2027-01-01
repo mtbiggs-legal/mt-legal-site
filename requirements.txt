@@ -18,3 +18,4 @@ sendgrid==6.12.5
 bcrypt==5.0.0
 cryptography==46.0.5
 gunicorn==26.2.0
+tzdata==2026.6  # time zones on Windows; Linux has its own

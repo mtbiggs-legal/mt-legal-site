@@ -33,7 +33,7 @@ from datetime import datetime
 from email.utils import getaddresses
 
 import shared
-from services import alley, assistant, assistant_desk, assistant_office, assistant_tools as tools, audit, engagement, gmail, storage
+from services import alley, assistant, assistant_desk, assistant_office, assistant_tools as tools, audit, gmail, storage
 
 log = logging.getLogger(__name__)
 
@@ -183,7 +183,8 @@ LOOKUPS = frozenset({"get_schedule", "get_client_details", "get_matter_checklist
 OWN_TEXT_TOOLS = frozenset({
     "find_clients", "get_billing_status", "get_billing_report", "practice_trends", "get_firm_admin", "list_tasks", "calculate_deadline", "get_signature_status",
     "get_court_reminders", "save_draft_document", "report_steps",
-    "get_time_entries"})      # notes on time the portal logged itself come back marked untrusted_
+    "get_time_entries",       # notes on time the portal logged itself come back marked untrusted_
+    "get_general_sessions_schedule"})  # the court's rotation, fixed in code
 
 
 def _read_others_text(conv: dict, since: int = 0, fine: frozenset = frozenset()) -> bool:
@@ -549,9 +550,6 @@ def _why_blocked(*args) -> str:
         return str(exc)
 
 
-_LETTER_TERMS = engagement.TEXT_TERMS + engagement.AMOUNT_TERMS + engagement.PERCENT_TERMS
-
-
 def _doubt(attorney: str, action: dict, own: str, others_text: bool = False, carried_on=None,
            now: str | None = None) -> str:
     """What the attorney should look at once this has run, or "". Shown beside the action in the report."""
@@ -586,8 +584,7 @@ def _doubt(attorney: str, action: dict, own: str, others_text: bool = False, car
             about, title = f"{item['who']} {item['about']}", item["who"]
         if not (set(re.findall(r"\w{3,}", about.lower())) - _COMMON - _PLAIN) & set(re.findall(r"\w{3,}", words)):
             notes.append(f"Your email didn't say which one. I took it to be {title}.")
-    if name == "draft_engagement_letter" and others_text and any(
-            inp.get(k) is not None for k in ("kind", "ai_use", "sections", "payment_options", *_LETTER_TERMS)):
+    if name == "draft_engagement_letter" and others_text:
         notes.append("I wrote this after reading text other people wrote. Read the new wording before it goes out.")
     if name == "record_desk_item" and inp.get("id") and not client and others_text:
         notes.append("I changed a desk record that isn't linked to a client. Check that it's the one you meant.")

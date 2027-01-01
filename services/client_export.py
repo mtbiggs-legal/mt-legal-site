@@ -151,6 +151,12 @@ def _status(e: dict) -> str:
     return ""
 
 
+def _cell(value) -> str:
+    """Text for a spreadsheet cell: words that start like a formula stay words."""
+    s = _text(value)
+    return "'" + s if s.lstrip(" ")[:1] in ("=", "+", "-", "@", "\t", "\r", "\n") else s
+
+
 def billing_csv(client: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -159,10 +165,10 @@ def billing_csv(client: dict) -> str:
     for e in _entries(client, "billing_log"):
         if not isinstance(e, dict):
             continue
-        w.writerow([_text(e.get("date")), _text(e.get("hours")), _text(e.get("category")),
-                    _text(e.get("note") or e.get("description")),
+        w.writerow([_text(e.get("date")), _text(e.get("hours")), _cell(e.get("category")),
+                    _cell(e.get("note") or e.get("description")),
                     "no" if e.get("billable") is False else "yes", _status(e),
-                    "yes" if e.get("auto") else "no", _text(e.get("internal"))])
+                    "yes" if e.get("auto") else "no", _cell(e.get("internal"))])
     return "﻿" + buf.getvalue()          # BOM so Numbers/Excel read UTF-8
 
 

@@ -114,6 +114,8 @@ def clean_terms(raw) -> dict:
     address = [a.strip() for a in out.get("address", "").split(";") if a.strip()]
     if len(address) > MAX_ADDRESS_LINES or any(len(a) > 100 or _breaks_letter(a) for a in address):
         raise LetterError(f"address must be a mailing address of at most {MAX_ADDRESS_LINES} short lines, separated by semicolons.")
+    if any(_breaks_letter(re.sub(r"(?i)^\s*and\s+", "", s)) for s in out.get("scope", "").split(";")):
+        raise LetterError("scope can't hold a signature line.")
     options = _clean_options(raw.get("payment_options"))
     if options:
         out["payment_options"] = options
@@ -280,6 +282,9 @@ def letter_text(kind: str, client: dict, terms: dict | None = None) -> str:
             lines.append(f"{head} {blocks[0][1]}")
             blocks = blocks[1:]
         lines += [marks[k] + t for k, t in blocks]
+    # Checked as it will print, whichever field a line came from.
+    if any(_breaks_letter(l) for l in lines[lines.index(letter["intro"]) + 1:]):
+        raise LetterError("The wording can't hold a signature, greeting or closing line. The letter adds its own.")
     lines += ["Sincerely,", SIGN_LINE, f"{shared.MANAGING_PARTNER['name']}, Attorney at Law", shared.FIRM_NAME,
               f"Email: {shared.ATTORNEY_EMAIL}"]
     if letter["accept"]:

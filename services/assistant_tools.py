@@ -1450,14 +1450,14 @@ def _run_flat_fee(attorney, inp):
 def _prep_letter(attorney, inp):
     from services import engagement
     c = resolve_client(attorney, inp.get("client"))
-    kind = (inp.get("kind") or engagement.default_kind(c)).strip()
+    current = c.get("engagement_letter") if isinstance(c.get("engagement_letter"), dict) else {}
+    kind = (inp.get("kind") or current.get("kind") or engagement.default_kind(c)).strip()
     if kind not in engagement.KINDS:
         raise ToolError("kind must be one of: " + ", ".join(engagement.KINDS))
     given = {k: inp[k] for k in engagement.AMOUNT_TERMS + engagement.TEXT_TERMS + engagement.PERCENT_TERMS
              if inp.get(k) not in (None, "")}
     # Start from what the current letter of this type says, so changing one
     # amount keeps the others.
-    current = c.get("engagement_letter") if isinstance(c.get("engagement_letter"), dict) else {}
     base = dict(current.get("terms") or {}) if current.get("kind") == kind else engagement.default_terms(c, kind)
     given = {k: str(v) for k, v in given.items()}
     for k in ("payment_options", "ai_use"):

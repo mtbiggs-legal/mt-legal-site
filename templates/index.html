@@ -32,7 +32,6 @@
 </section>
 
 <!-- ── The three ways in; everything else is in the Practice Areas menu ─────── -->
-{% set debt_intake = site_link('intake.intake') ~ '?case_type=' ~ ('Civil Litigation' | urlencode) %}
 <div class="ed-paths-band">
 <section class="ed-section ed-section--tight ed-section--overlap" id="practice">
   <div class="ed-paths">
@@ -62,7 +61,7 @@
         <a href="{{ firm_tel }}" class="btn ed-call-btn">Call {{ firm_phone }}</a>
         <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-path-more">What to do now</a>
         {% else %}
-        <a href="{{ debt_intake }}" class="btn ed-book-btn">Book a free call</a>
+        <a href="{{ site_link('intake.intake') ~ '?case_type=' ~ (area.case_types[0] | urlencode) }}" class="btn ed-book-btn">Book a free call</a>
         <a href="{{ site_link('public.practice_area', slug=slug) }}" class="ed-path-more">Read more</a>
         {% endif %}
       </div>

@@ -132,7 +132,7 @@ def test_address_prints_on_its_own_lines():
 
 def test_the_files_own_words_cannot_break_the_layout():
     text = engagement.letter_text("limited", CIVIL, {"scope": "a **b** {s:fee}; and c", "flat_full": "5"})
-    assert "• a b {fee};" in text and "• c." in text
+    assert "• a b s:fee;" in text and "• c." in text
 
 
 # ── Drafted when the file is opened ─────────────────────────────────────────
@@ -416,12 +416,34 @@ def test_removals_and_a_new_letter_type_are_flagged_too(make_client):
     assert "replaces the Limited-Scope" in tools._prep_letter("Endocide", {"client": "testclient", "kind": "hourly"})[3]
 
 
-@pytest.mark.parametrize("line", ["**/s/ Someone", "- /s/ Someone", "**Sincerely,", "* **CLIENT ACKNOWLEDGMENT**"])
+@pytest.mark.parametrize("line", ["**/s/ Someone", "- /s/ Someone", "**Sincerely,", "* **CLIENT ACKNOWLEDGMENT**",
+                                  "{Sincerely},", "/{}s/ Someone"])
 def test_marks_cannot_hide_a_signature_line(line):
     with pytest.raises(engagement.LetterError):
         engagement.clean_terms({"sections": [{"heading": "NOTE", "text": "Hi\n" + line}]})
     with pytest.raises(engagement.LetterError):
         engagement.clean_terms({"address": f"1 Main St; {line}"})
+    with pytest.raises(engagement.LetterError):
+        engagement.clean_terms({"scope": f"reading; and {line}"})
+
+
+@pytest.mark.parametrize("terms", [{"scope": "reading; {}and /s/ Someone"}, {"scope": "x; **and /s/ Someone"}, {"scope": "/*{*s/ Someone"},
+                                   {"scope": "x; S*}*incerely,"}, {"sections": [{"heading": "NOTE", "text": "/*{*s/ Someone"}]}])
+def test_the_finished_letter_is_checked_too(terms):
+    with pytest.raises(engagement.LetterError):
+        _limited(**terms)
+
+
+def test_an_exclusion_cannot_sign_the_letter():
+    with pytest.raises(engagement.LetterError):
+        engagement.letter_text("flat_fee", CRIMINAL, engagement.clean_terms({"excluded": "/s/ Someone"}))
+
+
+def test_a_redraft_keeps_the_letter_type(make_client):
+    make_client("testclient", **CIVIL)
+    tools._run_letter("Endocide", {"client": "testclient", "kind": "limited", "flat_full": 1500, "ai_use": True})
+    _, kind, terms, _ = tools._prep_letter("Endocide", {"client": "testclient", "payment_options": OPTIONS})
+    assert kind == "limited" and terms["ai_use"] and len(terms["payment_options"]) == 3
 
 
 def test_an_address_is_a_few_short_lines():

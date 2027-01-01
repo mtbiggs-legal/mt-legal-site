@@ -312,3 +312,9 @@ def test_mac_init_prints_matching_setting(tmp_path, capsys):
     setting = mac.init(f)
     assert export_crypto.public_setting(export_crypto.load_key_file(f.read_text())) == setting
     assert mac.init(f) == setting                                # keeps the existing key
+
+
+def test_billing_csv_keeps_formulas_as_words():
+    rows = list(csv.reader(io.StringIO(client_export.billing_csv({"billing_log": [
+        {"date": "d1", "hours": 1, "category": "@a", "note": "+1 call", "internal": " =private"}]}))))
+    assert [rows[1][i] for i in (2, 3, 7)] == ["'@a", "'+1 call", "'=private"] and rows[1][1] == "1"
